@@ -1,11 +1,14 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState } from "react";
+import { CONTENT, type Content, type Market } from "./content";
 
-export type Market = "latam" | "world";
+export type { Market };
 
 type MarketState = {
   market: Market;
+  /** Every visible string for the chosen market. */
+  content: Content;
   setMarket: (market: Market) => void;
   /** True once someone has used a switch, so nothing animates just because the page loaded. */
   switched: boolean;
@@ -22,6 +25,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(
     () => ({
       market: state.market,
+      content: CONTENT[state.market],
       switched: state.switched,
       setMarket: (market: Market) => setState({ market, switched: true }),
     }),

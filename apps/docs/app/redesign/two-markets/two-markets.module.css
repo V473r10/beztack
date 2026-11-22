@@ -1702,37 +1702,37 @@
   white-space: nowrap;
 }
 
-/* From 1101 px up the names would not fit in one row, so the band shows logos and the name
-   appears on hover. The text stays in the DOM for screen readers. */
-@media (min-width: 1101px) {
+/* From 1240 px up the 13 tools fit in one row. Every tool is a cell of the same width (logo on
+   top, short name under it) and every group is separated by the same space, so the gaps match.
+   Below that the groups wrap into a grid with the name beside each logo, and on a phone they
+   scroll sideways. */
+@media (min-width: 1240px) {
+  .bandInner {
+    display: flex;
+    justify-content: center;
+    column-gap: 1.1rem;
+  }
+
+  .bandGroup + .bandGroup {
+    padding-left: 1.1rem;
+  }
+
   .bandTools,
   .bandWide .bandTools {
     display: flex;
-    gap: 1.1rem;
+    gap: 0.25rem;
   }
 
   .bandTools li {
-    position: relative;
-  }
-
-  .bandTools li span {
-    position: absolute;
-    left: 50%;
-    top: calc(100% + 0.45rem);
-    z-index: 3;
-    transform: translateX(-50%);
-    padding: 0.2rem 0.55rem;
-    border-radius: 0.4rem;
-    background: var(--navy);
-    color: #fff;
-    font-size: 0.75rem;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 120ms;
-  }
-
-  .bandTools li:hover span {
-    opacity: 1;
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 4.4rem;
+    gap: 0.4rem;
+    text-align: center;
+    white-space: normal;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    text-wrap: balance;
   }
 }
 
@@ -2032,7 +2032,7 @@
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 1100px) {
+@media (max-width: 1239px) {
   .bandInner {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.5rem 1.4rem;

@@ -3,6 +3,7 @@
 import { useInView, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Amount, Count } from "./amount";
+import { CONTENT, type Content } from "./content";
 import { type Market, useMarket } from "./market-context";
 import styles from "./two-markets.module.css";
 
@@ -21,88 +22,7 @@ const PLAN_NAMES: Record<PlanId, string> = {
   team: "Team",
 };
 
-type Locale = {
-  lang: string;
-  intl: string;
-  currency: string;
-  /** Example prices in minor units, the way the API stores them. */
-  prices: Record<PlanId, number>;
-  provider: string;
-  title: string;
-  example: string;
-  current: string;
-  next: string;
-  days: string;
-  daysLeft: (days: number) => string;
-  receiptTitle: string;
-  rowDays: string;
-  rowCredit: string;
-  rowNew: string;
-  rowFirst: string;
-  formula: string;
-  providerNote: string;
-  downgradeTitle: string;
-  downgradeText: string;
-  ledgerStatus: string;
-  samePlan: string;
-  switchTo: string;
-};
-
-const LOCALES: Record<Market, Locale> = {
-  latam: {
-    lang: "es",
-    intl: "es-UY",
-    currency: "UYU",
-    prices: { starter: 59000, pro: 129000, team: 299000 },
-    provider: "Mercado Pago",
-    title: "Probá el prorrateo",
-    example: "Números de ejemplo",
-    current: "Plan actual",
-    next: "Plan nuevo",
-    days: "Días que quedan del período",
-    daysLeft: (days) => `Quedan ${days} de ${PERIOD_DAYS} días`,
-    receiptTitle: "Vista previa del cambio",
-    rowDays: "Días restantes",
-    rowCredit: "Crédito por esos días",
-    rowNew: "Precio del plan nuevo",
-    rowFirst: "Primer pago",
-    formula:
-      "Crédito = precio actual × días restantes ÷ días del período. Primer pago = precio nuevo − crédito, con mínimo 0.",
-    providerNote:
-      "En Mercado Pago el upgrade es una suscripción nueva que se paga en un redirect. Pasar de mensual a anual todavía no se puede.",
-    downgradeTitle: "No se cobra nada ahora",
-    downgradeText: "Bajar de plan queda en el ledger y se activa al renovar. La fila no se borra.",
-    ledgerStatus: "pending",
-    samePlan: "Elegí un plan nuevo distinto del actual para ver la vista previa.",
-    switchTo: "I sell worldwide",
-  },
-  world: {
-    lang: "en",
-    intl: "en-US",
-    currency: "USD",
-    prices: { starter: 1200, pro: 2900, team: 6900 },
-    provider: "Polar",
-    title: "Play with proration",
-    example: "Example numbers",
-    current: "Current plan",
-    next: "New plan",
-    days: "Days left in the period",
-    daysLeft: (days) => `${days} of ${PERIOD_DAYS} days left`,
-    receiptTitle: "Plan change preview",
-    rowDays: "Days left",
-    rowCredit: "Credit for those days",
-    rowNew: "New plan price",
-    rowFirst: "First payment",
-    formula:
-      "Credit = current price × days left ÷ days in the period. First payment = new price − credit, minimum 0.",
-    providerNote: "Polar charges the difference on the existing subscription.",
-    downgradeTitle: "Nothing is charged now",
-    downgradeText: "A downgrade waits in the ledger and is applied at renewal. The row is kept.",
-    ledgerStatus: "pending",
-    samePlan: "Pick a new plan that differs from the current one to see the preview.",
-    switchTo: "Vendo en Latinoamérica",
-  },
-};
+type Locale = Content["play"];
 
 type Preview = {
   kind: "upgrade" | "downgrade" | "same";
@@ -197,8 +117,8 @@ function useThrottled<T>(value: T, ms: number): T {
 
 /** A playable preview of the proration the API returns. It follows the market picked in the hero. */
 export function ProrationPlayground() {
-  const { market, setMarket } = useMarket();
-  const locale = LOCALES[market];
+  const { market, setMarket, content } = useMarket();
+  const locale = content.play;
   const id = useId();
   const [current, setCurrent] = useState<PlanId>("pro");
   const [next, setNext] = useState<PlanId>("team");
@@ -223,7 +143,7 @@ export function ProrationPlayground() {
   const otherMarket: Market = market === "latam" ? "world" : "latam";
 
   return (
-    <div className={styles.play} data-market={market} lang={locale.lang}>
+    <div className={styles.play} data-market={market}>
       <div className={styles.playControls}>
         <div className={styles.playHead}>
           <h3 className={styles.playTitle}>{locale.title}</h3>
@@ -231,11 +151,11 @@ export function ProrationPlayground() {
             <span className={styles.playSample}>{locale.example}</span>
             <button
               className={styles.playSwitch}
-              lang={LOCALES[otherMarket].lang}
+              lang={CONTENT[otherMarket].lang}
               onClick={() => setMarket(otherMarket)}
               type="button"
             >
-              {locale.switchTo}
+              {CONTENT[otherMarket].hero.toggle}
             </button>
           </div>
         </div>
@@ -275,7 +195,7 @@ export function ProrationPlayground() {
               value={days}
             />
           </div>
-          <span className={styles.playDaysText}>{locale.daysLeft(days)}</span>
+          <span className={styles.playDaysText}>{locale.daysLeft(days, PERIOD_DAYS)}</span>
         </div>
       </div>
 
@@ -289,7 +209,7 @@ export function ProrationPlayground() {
           </div>
           <p className={styles.playChange}>
             {PLAN_NAMES[current]} <span aria-hidden="true">{"\u2192"}</span>
-            <span className={styles.srOnly}> to </span> {PLAN_NAMES[next]}
+            <span className={styles.srOnly}>{locale.to}</span> {PLAN_NAMES[next]}
           </p>
 
           {preview.kind === "upgrade" ? (
@@ -342,7 +262,7 @@ export function ProrationPlayground() {
                   <p className={styles.playLedgerTitle}>{locale.downgradeTitle}</p>
                   <p>{locale.downgradeText}</p>
                   <pre aria-label="pending_plan_change">
-                    {`pending_plan_change\n ${current}-${next}  ${locale.ledgerStatus}`}
+                    {`pending_plan_change\n ${current}-${next}  pending`}
                   </pre>
                 </>
               ) : (
