@@ -132,7 +132,7 @@ function StackBand() {
             <ul className={styles.bandTools}>
               {group.tools.map((tool) => (
                 <li key={tool.name}>
-                  <Logo size={22} src={tool.logo} />
+                  <Logo size={26} src={tool.logo} />
                   <span>{tool.name}</span>
                 </li>
               ))}
