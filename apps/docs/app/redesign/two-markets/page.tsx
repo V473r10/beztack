@@ -324,7 +324,8 @@ function formatSample(locale: string, currency: string, amount: number) {
 
 // Test files tracked in git. Count them with:
 //   git ls-files | grep -cE '\.(test|spec)\.tsx?$'
-// Recount on main before publishing, and update the metadata above as well.
+// Counted on 2026-11-21: 131 on this branch and on origin/main (4bd7969). Recount before
+// publishing, and update the metadata above as well.
 const TEST_FILES = 131;
 
 const EMAIL_TEMPLATES = [
