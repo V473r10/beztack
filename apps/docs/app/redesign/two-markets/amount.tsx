@@ -2,6 +2,7 @@
 
 import { useReducedMotion } from "motion/react";
 import { AnimateNumber } from "motion-plus/react";
+import { memo, useMemo } from "react";
 import styles from "./two-markets.module.css";
 
 /** One transition for every number on the page, so they all move the same way. */
@@ -17,15 +18,27 @@ export function useNumberTransition(instant = false) {
 }
 
 /** A plain number (not money) that rolls with the same transition as the amounts. */
-export function Count({ value, instant = false }: { value: number; instant?: boolean }) {
-  return <AnimateNumber transition={useNumberTransition(instant)}>{value}</AnimateNumber>;
-}
+export const Count = memo(function Count({
+  value,
+  instant = false,
+}: {
+  value: number;
+  instant?: boolean;
+}) {
+  // layoutDependency: AnimateNumber measures its layout on every render unless it is told that
+  // only a new value can move it. Measuring is what costs frames while a slider is dragged.
+  return (
+    <AnimateNumber layoutDependency={value} transition={useNumberTransition(instant)}>
+      {value}
+    </AnimateNumber>
+  );
+});
 
 /**
  * A money amount that rolls to its new value. AnimateNumber formats it with Intl, so the digits,
  * the currency symbol and the separators follow the locale. Screen readers get the plain text.
  */
-export function Amount({
+export const Amount = memo(function Amount({
   value,
   currency,
   locale,
@@ -44,13 +57,16 @@ export function Amount({
   instant?: boolean;
 }) {
   const transition = useNumberTransition(instant);
-  const format = {
-    style: "currency" as const,
-    currency,
-    ...(fractionDigits === undefined
-      ? {}
-      : { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }),
-  };
+  const format = useMemo(
+    () => ({
+      style: "currency" as const,
+      currency,
+      ...(fractionDigits === undefined
+        ? {}
+        : { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }),
+    }),
+    [currency, fractionDigits],
+  );
   const plain = `${negative ? "\u2212" : ""}${new Intl.NumberFormat(locale, format).format(value)}`;
   return (
     <>
@@ -58,6 +74,7 @@ export function Amount({
       <AnimateNumber
         aria-hidden="true"
         format={format}
+        layoutDependency={`${locale}:${currency}:${value}`}
         locales={locale}
         prefix={negative ? "\u2212" : undefined}
         transition={transition}
@@ -66,4 +83,4 @@ export function Amount({
       </AnimateNumber>
     </>
   );
-}
+});

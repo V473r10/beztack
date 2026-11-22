@@ -8,6 +8,9 @@ import styles from "./two-markets.module.css";
 
 const PERIOD_DAYS = 30;
 
+/** While the slider is dragged the ticket updates at most once per this many ms. */
+const SLIDER_TICKET_MS = 140;
+
 type PlanId = "starter" | "pro" | "team";
 
 const PLAN_IDS: PlanId[] = ["starter", "pro", "team"];
@@ -168,6 +171,30 @@ function PlanChoice({
   );
 }
 
+/**
+ * Leading and trailing throttle: the first change applies at once, the ones that follow inside
+ * `ms` collapse into a single update at the end. A slider drag fires an event per step, and every
+ * update starts a roll on each digit of each amount, so the ticket follows in fewer, calmer steps.
+ */
+function useThrottled<T>(value: T, ms: number): T {
+  const [shown, setShown] = useState(value);
+  const last = useRef(0);
+  useEffect(() => {
+    const wait = last.current + ms - Date.now();
+    const apply = () => {
+      last.current = Date.now();
+      setShown(value);
+    };
+    if (wait <= 0) {
+      apply();
+      return;
+    }
+    const timer = setTimeout(apply, wait);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return shown;
+}
+
 /** A playable preview of the proration the API returns. It follows the market picked in the hero. */
 export function ProrationPlayground() {
   const { market, setMarket } = useMarket();
@@ -191,7 +218,8 @@ export function ProrationPlayground() {
   const waiting = armed && !inView;
   const entered = armed && inView;
 
-  const preview = previewPlanChange(locale.prices[current], locale.prices[next], days);
+  const ticketDays = useThrottled(days, SLIDER_TICKET_MS);
+  const preview = previewPlanChange(locale.prices[current], locale.prices[next], ticketDays);
   const otherMarket: Market = market === "latam" ? "world" : "latam";
 
   return (
@@ -269,7 +297,7 @@ export function ProrationPlayground() {
               <div>
                 <dt>{locale.rowDays}</dt>
                 <dd>
-                  <Count instant={waiting} value={waiting ? 0 : days} />
+                  <Count instant={waiting} value={waiting ? 0 : ticketDays} />
                 </dd>
               </div>
               <div>
