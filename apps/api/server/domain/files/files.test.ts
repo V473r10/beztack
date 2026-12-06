@@ -775,3 +775,81 @@ describe("the File-count cap", () => {
     ).resolves.toBeDefined();
   });
 });
+
+describe("a Storage allowance", () => {
+  const OTHER_MEMBER = { userId: "user_other", activeOrganizationId: "org_1" };
+
+  function allowanceWorld(allowanceBytes: Parameters<typeof world>[0] = {}) {
+    return createFilesTestModule({
+      memberships: [
+        { userId: MEMBER.userId, organizationId: "org_1" },
+        { userId: OTHER_MEMBER.userId, organizationId: "org_1" },
+      ],
+      quotaBytes: () => 1000,
+      // A fake allowance source: only MEMBER has one, of two photos.
+      allowanceBytes: ({ userId }) => (userId === MEMBER.userId ? 2 * PHOTO.byteLength : null),
+      ...allowanceBytes,
+    });
+  }
+  const request = (files: ReturnType<typeof allowanceWorld>, actor = MEMBER) =>
+    files.requestUpload({
+      actor,
+      kind: "product-photo",
+      size: PHOTO.byteLength,
+      type: "image/jpeg",
+    });
+
+  it("refuses only that member's uploads once they pass it, showing their usage", async () => {
+    const files = allowanceWorld();
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await request(files);
+
+    const error = await refusal(request(files));
+
+    expect(error.code).toBe("storage_allowance_reached");
+    expect(error.message).toBe(
+      "You have used 16 bytes of your storage allowance of 16 bytes in this organization; this file is 8 bytes.",
+    );
+    await expect(request(files, OTHER_MEMBER)).resolves.toBeDefined();
+  });
+
+  it("never stands for the File owner being over its quota", async () => {
+    const files = allowanceWorld();
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+
+    expect((await refusal(request(files))).code).not.toBe("storage_quota_reached");
+    for (let index = 0; index < 5; index += 1) {
+      await files.upload(OTHER_MEMBER, "product-photo", PHOTO, "image/jpeg");
+    }
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
+      7 * PHOTO.byteLength,
+    );
+  });
+
+  it("counts the member's Trashed Files until they are purged", async () => {
+    const registry = createMemoryFileRegistry();
+    const files = allowanceWorld({ registry });
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const [first] = registry.files;
+    if (!first) {
+      throw new Error("expected a File");
+    }
+    // Files has no trash or purge yet: set the states the way they will.
+    first.state = "trashed";
+    expect((await refusal(request(files))).code).toBe("storage_allowance_reached");
+
+    first.state = "purged";
+
+    await expect(request(files)).resolves.toBeDefined();
+  });
+
+  it("leaves personal Files alone: an allowance lives inside an organization", async () => {
+    const files = allowanceWorld({ allowanceBytes: () => 0 });
+
+    await expect(
+      files.upload(MEMBER, "avatar", new Uint8Array([0x89, 0x50, 0x4e, 0x47]), "image/png"),
+    ).resolves.toBeDefined();
+  });
+});

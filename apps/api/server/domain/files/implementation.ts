@@ -75,6 +75,13 @@ export type FilesDependencies = {
    * every request, so an upgrade raises the room at once. Default: 0 bytes.
    */
   storageQuota?: (input: { owner: FileOwner; actorUserId: string }) => Promise<number | null>;
+  /**
+   * A member's Storage allowance inside an organization's quota, in bytes,
+   * or `null` when they have none. Passing it refuses only that member's
+   * uploads; it never makes the organization over its quota. Default: no
+   * member has one (no seat tiers exist yet).
+   */
+  storageAllowance?: (input: { organizationId: string; userId: string }) => Promise<number | null>;
   /** Membership check for organization-owned kinds. Default: nobody is a member. */
   isMember?: (userId: string, organizationId: string) => Promise<boolean>;
   /**
@@ -114,6 +121,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
   const registry = dependencies.registry ?? refusingRegistry;
   const isMember = dependencies.isMember ?? (async () => false);
   const storageQuota = dependencies.storageQuota ?? (async () => 0);
+  const storageAllowance = dependencies.storageAllowance ?? (async () => null);
   const relayUrl = dependencies.relayUrl ?? ((uploadId) => `/api/files/uploads/${uploadId}`);
   const now = dependencies.now ?? (() => new Date());
   const newId = dependencies.newId ?? (() => randomUUID());
@@ -242,7 +250,12 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         status: "uploading",
       };
       const cap = kind.pendingCap ?? DEFAULT_PENDING_FILE_CAP;
-      const quota = await storageQuota({ owner, actorUserId: actor.userId });
+      const [quota, allowance] = await Promise.all([
+        storageQuota({ owner, actorUserId: actor.userId }),
+        owner.type === "organization"
+          ? storageAllowance({ organizationId: owner.id, userId: actor.userId })
+          : null,
+      ]);
       const refusal = await registry.reserveUpload(
         { upload, inFlightSince: new Date(at.getTime() - COMPLETION_GRACE_MS) },
         (usage) => {
@@ -264,6 +277,12 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             return new FilesError(
               "storage_quota_reached",
               `There are ${formatBytes(left)} of storage left; this file is ${formatBytes(size)}. Free up space or upgrade to upload it.`,
+            );
+          }
+          if (allowance !== null && usage.uploaderBytes + size > allowance) {
+            return new FilesError(
+              "storage_allowance_reached",
+              `You have used ${formatBytes(usage.uploaderBytes)} of your storage allowance of ${formatBytes(allowance)} in this organization; this file is ${formatBytes(size)}.`,
             );
           }
           return null;

@@ -6,10 +6,15 @@
  *   into the caller's Active organization, a user-owned kind into the caller.
  *   The owner is fixed when the link is signed, so switching the Active
  *   organization during an upload changes nothing.
- * - Signing a link is one transaction: it checks the declared size and type
- *   against the File kind and the Pending File cap, then reserves the upload.
- *   Uploads still in flight count against the cap, so parallel requests cannot
- *   all pass it.
+ * - Signing a link is one transaction, serialized per File owner: it checks
+ *   the Pending File cap, the File-count cap, the Storage quota and any
+ *   Storage allowance, then reserves the declared size. Uploads still in
+ *   flight count against all four until their completion window closes, so
+ *   parallel requests cannot together pass them. Trashed Files count until
+ *   they are purged. A Storage allowance refuses only its member's uploads.
+ * - The quota is read on every request, so an upgrade raises the room at once.
+ * - Completion refuses a Staged upload whose size differs from the reserved
+ *   one, so the bytes stored never exceed what the quota check allowed.
  * - The browser only ever writes to `staging/<uploadId>`. Completing an upload
  *   checks the Staged upload and copies it to a key under the File owner's
  *   prefix that no browser was given, then deletes the staging object.
@@ -79,6 +84,7 @@ export type FilesErrorCode =
   | "pending_file_cap_reached"
   | "storage_quota_reached"
   | "file_count_cap_reached"
+  | "storage_allowance_reached"
   | "upload_not_found"
   | "upload_expired"
   | "upload_already_completed"
@@ -98,6 +104,7 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   pending_file_cap_reached: 409,
   storage_quota_reached: 409,
   file_count_cap_reached: 409,
+  storage_allowance_reached: 409,
   upload_not_found: 404,
   upload_expired: 410,
   upload_already_completed: 409,
@@ -123,8 +130,9 @@ export class FilesError extends Error {
 
 export interface Files {
   /**
-   * Resolve the File owner, check the declared size and type and the
-   * Pending File cap, reserve the upload and sign a link to its staging key.
+   * Resolve the File owner, check the declared size and type, the Pending
+   * File and File-count caps, the Storage quota and any Storage allowance,
+   * reserve the upload and sign a link to its staging key.
    */
   requestUpload(input: {
     actor: FilesActor;

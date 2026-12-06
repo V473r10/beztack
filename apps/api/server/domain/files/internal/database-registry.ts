@@ -56,6 +56,7 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
             pendingOfKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind} and ${fileTable.state} = 'pending')::int`,
             ofKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind})::int`,
             bytes: sql<string>`coalesce(sum(${fileTable.size}), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileTable.size}) filter (where ${fileTable.uploaderId} = ${upload.uploaderId}), 0)`,
           })
           .from(fileTable)
           .where(
@@ -69,6 +70,7 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
           .select({
             ofKind: sql<number>`count(*) filter (where ${fileUploadTable.kind} = ${upload.kind})::int`,
             bytes: sql<string>`coalesce(sum(${fileUploadTable.size}), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileUploadTable.size}) filter (where ${fileUploadTable.uploaderId} = ${upload.uploaderId}), 0)`,
           })
           .from(fileUploadTable)
           .where(
@@ -85,6 +87,7 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
           pendingOfKind: (files?.pendingOfKind ?? 0) + (inFlight?.ofKind ?? 0),
           filesOfKind: (files?.ofKind ?? 0) + (inFlight?.ofKind ?? 0),
           storedBytes: Number(files?.bytes ?? 0) + Number(inFlight?.bytes ?? 0),
+          uploaderBytes: Number(files?.uploaderBytes ?? 0) + Number(inFlight?.uploaderBytes ?? 0),
         });
         if (refusal === null) {
           await tx.insert(fileUploadTable).values(upload);

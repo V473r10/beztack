@@ -38,6 +38,8 @@ export type OwnerUsage = {
   filesOfKind: number;
   /** Bytes of Files not purged plus bytes reserved by uploads in flight. */
   storedBytes: number;
+  /** The part of `storedBytes` the upload's Uploader put there. */
+  uploaderBytes: number;
 };
 
 /** What to do with an upload once its row is locked. */
