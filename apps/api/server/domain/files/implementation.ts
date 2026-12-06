@@ -98,6 +98,7 @@ function toSummary(file: FileRecord): FileSummary {
     uploaderId: file.uploaderId,
     size: file.size,
     type: file.contentType,
+    hash: file.hash,
     state: file.state,
     path: filePath(file.id),
   };
@@ -319,7 +320,11 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           const owner: FileOwner = { type: upload.ownerType, id: upload.ownerId };
           const key = `${ownerPrefix(owner)}/${upload.kind}/${fileId}`;
           const kind = declaration.kinds[upload.kind];
-          const stored = { size: upload.size, contentType: upload.contentType };
+          const stored = {
+            size: upload.size,
+            contentType: upload.contentType,
+            hash: null as string | null,
+          };
           if (kind && inspects(kind)) {
             const staged = await instance.adapter.download(stagingKey(upload.id));
             const inspection = await inspect(
@@ -345,6 +350,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             });
             stored.size = bytes.byteLength;
             stored.contentType = type;
+            stored.hash = inspection.file.hash;
           } else if (instance.copy) {
             await instance.copy(stagingKey(upload.id), key, { contentType: upload.contentType });
           } else {
@@ -363,6 +369,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             key,
             size: stored.size,
             contentType: stored.contentType,
+            hash: stored.hash,
             state: "pending",
             createdAt: now(),
           };

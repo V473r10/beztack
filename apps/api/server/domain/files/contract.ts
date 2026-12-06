@@ -64,8 +64,12 @@ export type FileSummary = {
   kind: string;
   owner: FileOwner;
   uploaderId: string;
+  /** The stored bytes' size, in bytes. */
   size: number;
+  /** For an inspected File, detected from its bytes. */
   type: string;
+  /** SHA-256 of the stored bytes, hex. `null` for kinds that do not inspect. */
+  hash: string | null;
   state: FileState;
   /** The stable link, `/files/<id>`. */
   path: string;

@@ -8,6 +8,7 @@
  * database whose name ends in `_test` (the schema is dropped and rebuilt from
  * the real migrations); skipped otherwise, except on CI, where it must run.
  */
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -92,6 +93,22 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     expect(await files.resolveLink(file.id)).toEqual({
       type: "redirect",
       url: `memory://${stored?.key}`,
+    });
+  });
+
+  it("keeps the real size, hash and detected type of an inspected File", async () => {
+    const files = world();
+    const photo = await testImage("jpeg", { gps: true });
+
+    const file = await files.upload(MEMBER, "product-photo", photo, "image/jpeg");
+
+    const [stored] = await files.storage.list();
+    const bytes = await files.storage.bytes(stored?.key ?? "");
+    const registry = modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db);
+    expect(await registry.findFile(file.id)).toMatchObject({
+      size: bytes.byteLength,
+      contentType: "image/jpeg",
+      hash: createHash("sha256").update(bytes).digest("hex"),
     });
   });
 

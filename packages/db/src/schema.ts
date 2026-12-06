@@ -470,8 +470,12 @@ export const file = pgTable(
     storageLocation: text("storage_location").notNull(),
     /** Under the File owner's prefix. Never given to a browser to write. */
     key: text("key").notNull(),
+    /** The stored size: for an inspected File, of the bytes Beztack wrote. */
     size: bigint("size", { mode: "number" }).notNull(),
+    /** Detected from the bytes for an inspected File; declared otherwise. */
     contentType: text("content_type").notNull(),
+    /** SHA-256 of the stored bytes, hex. Null when promotion did not inspect. */
+    hash: text("hash"),
     /** `pending | attached | trashed | purged`. */
     state: text("state").default("pending").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

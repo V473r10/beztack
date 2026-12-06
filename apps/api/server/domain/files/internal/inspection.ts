@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import type { FileKindDeclaration } from "../contract";
 
 /** Document types: their kinds always inspect, like image kinds. */
@@ -36,7 +36,7 @@ export type Inspection =
   | { outcome: "refused"; detectedType: string | null };
 
 /** Image types promotion re-encodes, and how. */
-const REENCODERS: Record<string, (image: sharp.Sharp) => sharp.Sharp> = {
+const REENCODERS: Record<string, (image: Sharp) => Sharp> = {
   "image/jpeg": (image) => image.jpeg({ quality: 90 }),
   "image/png": (image) => image.png(),
   "image/webp": (image) => image.webp({ quality: 90 }),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
@@ -637,5 +638,24 @@ describe("inspecting bytes during promotion", () => {
     const { channels } = await sharp(bytes).stats();
     // The fixture is a flat red: r 200, g 40, b 40.
     expect(channels.map((channel) => Math.round(channel.mean / 10))).toEqual([20, 4, 4]);
+  });
+
+  it("records the real size, hash and type of the stored bytes, not the browser's claims", async () => {
+    const registry = createMemoryFileRegistry();
+    const files = world({ registry });
+    const photo = await testImage("jpeg", { gps: true });
+
+    const file = await files.upload(MEMBER, "product-photo", photo, "image/jpeg");
+
+    const [stored] = await files.storage.list();
+    const bytes = await files.storage.bytes(stored?.key ?? "");
+    expect(bytes.byteLength).not.toBe(photo.byteLength);
+    const expected = {
+      size: bytes.byteLength,
+      contentType: "image/jpeg",
+      hash: createHash("sha256").update(bytes).digest("hex"),
+    };
+    expect(await registry.findFile(file.id)).toMatchObject(expected);
+    expect(file).toMatchObject({ size: expected.size, type: "image/jpeg", hash: expected.hash });
   });
 });
