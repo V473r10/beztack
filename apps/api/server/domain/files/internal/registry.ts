@@ -30,6 +30,18 @@ export type FileRecord = {
   createdAt: Date;
 };
 
+/** A File owner's usage, as measured when reserving an upload. */
+export type OwnerUsage = {
+  /** Pending Files of the upload's kind plus uploads of that kind in flight. */
+  pendingOfKind: number;
+  /** Files of the upload's kind not purged plus uploads of that kind in flight. */
+  filesOfKind: number;
+  /** Bytes of Files not purged plus bytes reserved by uploads in flight. */
+  storedBytes: number;
+  /** The part of `storedBytes` the upload's Uploader put there. */
+  uploaderBytes: number;
+};
+
 /** What to do with an upload once its row is locked. */
 export type UploadDecision = { status: "completed"; file: FileRecord } | { status: "refused" };
 
@@ -39,16 +51,15 @@ export type UploadDecision = { status: "completed"; file: FileRecord } | { statu
  */
 export interface FileRegistry {
   /**
-   * In one transaction, serialized per owner and kind: count the owner's
-   * Pending Files of the kind plus its uploads still in flight (status
-   * `uploading` and `inFlightSince` < link expiry), and add the upload only
-   * when that count is below `cap`.
+   * In one transaction, serialized per File owner: measure the owner's usage,
+   * pass it to `check`, and add the upload only when `check` returns `null`.
+   * Uploads still in flight (status `uploading` and `inFlightSince` < link
+   * expiry) count as reserved; expired ones count for nothing.
    */
-  reserveUpload(input: {
-    upload: UploadRecord;
-    cap: number;
-    inFlightSince: Date;
-  }): Promise<"reserved" | "cap_reached">;
+  reserveUpload<Refusal>(
+    input: { upload: UploadRecord; inFlightSince: Date },
+    check: (usage: OwnerUsage) => Refusal | null,
+  ): Promise<Refusal | null>;
 
   findUpload(uploadId: string): Promise<UploadRecord | null>;
 

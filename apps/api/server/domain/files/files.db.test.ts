@@ -22,6 +22,7 @@ if (process.env.CI && !TEST_DATABASE_URL) {
 
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../../../../../packages/db/drizzle");
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
+const OTHER_MEMBER = { userId: "user_other", activeOrganizationId: "org_1" };
 const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 
 type Modules = {
@@ -68,11 +69,21 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     await db.delete(fileStorageAlarm);
   });
 
-  function world(kinds = TEST_FILE_KINDS, storageAlarmBytes?: number) {
+  function world(
+    kinds = TEST_FILE_KINDS,
+    quotaBytes?: number,
+    allowanceBytes?: (input: { userId: string }) => number | null,
+    storageAlarmBytes?: number,
+  ) {
     return createFilesTestModule({
       storageAlarmBytes,
-      memberships: [{ userId: MEMBER.userId, organizationId: "org_1" }],
+      memberships: [
+        { userId: MEMBER.userId, organizationId: "org_1" },
+        { userId: OTHER_MEMBER.userId, organizationId: "org_1" },
+      ],
       kinds,
+      quotaBytes: () => quotaBytes ?? null,
+      allowanceBytes,
       registry: modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db),
       // Postgres compares expiry against real time.
       now: new Date(),
@@ -180,6 +191,86 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     expect(await files.storage.list()).toHaveLength(1);
   });
 
+  it("never lets parallel upload requests together pass the Storage quota", async () => {
+    const files = world(TEST_FILE_KINDS, 5 * PHOTO.byteLength);
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const requests = Array.from({ length: 20 }, () =>
+      files.requestUpload({
+        actor: MEMBER,
+        kind: "product-photo",
+        size: PHOTO.byteLength,
+        type: "image/jpeg",
+      }),
+    );
+
+    const results = await Promise.allSettled(requests);
+
+    const refused = results.filter((result) => result.status === "rejected");
+    expect(results.length - refused.length).toBe(4);
+    for (const result of refused) {
+      expect((result as PromiseRejectedResult).reason).toMatchObject({
+        code: "storage_quota_reached",
+      });
+    }
+  });
+
+  it("holds the File-count cap, Trashed Files included, under parallel requests", async () => {
+    const files = world({
+      "product-photo": { ...TEST_FILE_KINDS["product-photo"], fileCap: 4 } as never,
+    });
+    const trashed = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const { db, file } = modules.dbModule;
+    // Files has no trash yet: set the state the way it will.
+    await db
+      .update(file)
+      .set({ state: "trashed" })
+      .where(sql`${file.id} = ${trashed.id}`);
+    const requests = Array.from({ length: 10 }, () =>
+      files.requestUpload({
+        actor: MEMBER,
+        kind: "product-photo",
+        size: PHOTO.byteLength,
+        type: "image/jpeg",
+      }),
+    );
+
+    const results = await Promise.allSettled(requests);
+
+    const refused = results.filter((result) => result.status === "rejected");
+    expect(results.length - refused.length).toBe(3);
+    for (const result of refused) {
+      expect((result as PromiseRejectedResult).reason).toMatchObject({
+        code: "file_count_cap_reached",
+      });
+    }
+  });
+
+  it("holds a member's Storage allowance under parallel requests, leaving other members alone", async () => {
+    const files = world(TEST_FILE_KINDS, undefined, ({ userId }) =>
+      userId === MEMBER.userId ? 3 * PHOTO.byteLength : null,
+    );
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(OTHER_MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const request = (actor: typeof MEMBER) =>
+      files.requestUpload({
+        actor,
+        kind: "product-photo",
+        size: PHOTO.byteLength,
+        type: "image/jpeg",
+      });
+
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => request(MEMBER)));
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
+    expect(
+      results.filter(
+        (result) =>
+          result.status === "rejected" && result.reason?.code === "storage_allowance_reached",
+      ),
+    ).toHaveLength(4);
+    await expect(request(OTHER_MEMBER)).resolves.toBeDefined();
+  });
+
   it("sweeps an abandoned upload's row and Staged upload, and keeps one still in flight", async () => {
     const files = world();
     const request = () =>
@@ -226,7 +317,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
   });
 
   it("notifies the operator once when parallel checks see the threshold passed", async () => {
-    const files = world(TEST_FILE_KINDS, PHOTO.byteLength);
+    const files = world(TEST_FILE_KINDS, undefined, undefined, PHOTO.byteLength);
     await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
 

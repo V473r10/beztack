@@ -2,6 +2,7 @@ import { send } from "@beztack/email";
 import { db } from "@beztack/db";
 import declaration from "@/file-kinds";
 import { env } from "@/env";
+import { getStorageQuota } from "@/server/utils/storage-quota";
 import { getAppAdminEmails, organizationAccess } from "../organization-access";
 import type { OperatorNotice } from "./contract";
 import { createFiles } from "./implementation";
@@ -31,6 +32,10 @@ async function emailOperators(notice: OperatorNotice): Promise<void> {
 export const files = createFiles({
   declaration,
   registry: createDatabaseFileRegistry(db),
+  async storageQuota({ owner, actorUserId }) {
+    return (await getStorageQuota({ owner, actorUserId })).bytes;
+  },
+  // No Storage allowance source exists yet: seat tiers come with seat billing.
   async isMember(userId, organizationId) {
     return (await organizationAccess.findMembership(userId, organizationId)) !== null;
   },
