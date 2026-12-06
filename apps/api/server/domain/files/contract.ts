@@ -33,9 +33,16 @@
  *   last Attachment trashes it, keeping that Attachment so restoring the File
  *   puts it back; a File never goes back to pending.
  * - Attaching and removing Attachments lock the File rows they change.
+ * - A kind's visibility is its storage instance's: a kind stored on an
+ *   instance of the other visibility is refused when the instance is built.
+ * - A Private File is never served from a permanent URL. `/files/<id>` runs
+ *   the read check of each record it is attached to (a Pending File: only
+ *   its Uploader) and sends an allowed reader to a link that expires within
+ *   minutes, signed by the backend or, for one that cannot sign, by Beztack
+ *   for `/files/<id>` itself. Every refusal reads like a missing File.
  */
 
-import type { FileOwnerType } from "@beztack/files";
+import type { FileOwnerType, FileVisibility } from "@beztack/files";
 
 // The declaration vocabulary (File kinds, storage instances) lives in
 // @beztack/files, the one place Beztack uses files-sdk. Callers keep
@@ -47,6 +54,9 @@ export {
   type FileOwnerType,
   type FilesDeclaration,
   type FileVisibility,
+  type LinkSigner,
+  type PrivateStorageInstance,
+  type PublicStorageInstance,
   type RecordAccess,
   type RecordTypeDeclaration,
   type StorageInstance,
@@ -96,9 +106,26 @@ export type FileSummary = {
 /** A record's Attachment, as the record reads it: the File through its stable link. */
 export type AttachmentSummary = { slot: string; file: FileSummary };
 
+/**
+ * How `/files/<id>` answers a reader. `redirect` is a Public File's storage
+ * URL, the same for everyone and cacheable. `signed` is a Private File's link
+ * for this reader only, which expires at `expiresAt`. `stream` serves the
+ * bytes from Beztack itself.
+ */
 export type FileLink =
   | { type: "redirect"; url: string }
-  | { type: "stream"; body: ReadableStream<Uint8Array>; contentType: string; size: number };
+  | { type: "signed"; url: string; expiresAt: Date }
+  | {
+      type: "stream";
+      body: ReadableStream<Uint8Array>;
+      contentType: string;
+      size: number;
+      /** A private stream must not be cached for other readers. */
+      visibility: FileVisibility;
+    };
+
+/** The query of a link Beztack signed to `/files/<id>`. */
+export type SignedLinkQuery = { expires: string; signature: string };
 
 export type FilesErrorCode =
   | "organization_required"
@@ -238,8 +265,20 @@ export interface Files {
    */
   restore(input: { actor: FilesActor; fileId: string }): Promise<FileSummary>;
 
-  /** Where `/files/<id>` sends a reader. Public Files only, for now. */
-  resolveLink(fileId: string): Promise<FileLink>;
+  /**
+   * Where `/files/<id>` sends a reader. A Public File goes to its storage URL
+   * (or its bytes). A Private File goes to a link that expires shortly, only
+   * for a `viewer` the read check of one of its records allows, or, while it
+   * is pending, for its Uploader. `viewer` is asked only for Private Files,
+   * and answers `null` for an anonymous reader. A link Beztack signed comes
+   * back with its `signed` query and is served while it has not expired.
+   * Every refusal is `file_not_found`, so it never tells whether the File
+   * exists.
+   */
+  resolveLink(
+    fileId: string,
+    options?: { viewer?: () => Promise<FilesActor | null>; signed?: SignedLinkQuery },
+  ): Promise<FileLink>;
 
   /**
    * The bytes a File owner keeps, as its Storage quota counts them: every

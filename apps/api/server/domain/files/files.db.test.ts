@@ -240,6 +240,24 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     ).toEqual([first.id, second.id]);
   });
 
+  it("lets only the readers of a Private File's live Attachments read it", async () => {
+    const files = world();
+    const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+    const invoice = await files.upload(MEMBER, "invoice", pdf, "application/pdf");
+    await files.attach({ actor: MEMBER, fileId: invoice.id, record: PRODUCT, slot: "invoice" });
+    const outsider = { userId: "user_outsider", activeOrganizationId: null };
+
+    const link = await files.resolveLink(invoice.id, { viewer: async () => OTHER_MEMBER });
+
+    expect(link.type).toBe("signed");
+    if (link.type === "signed") {
+      expect(await files.browser.read(link.url)).toEqual(pdf);
+    }
+    await expect(
+      files.resolveLink(invoice.id, { viewer: async () => outsider }),
+    ).rejects.toMatchObject({ code: "file_not_found" });
+  });
+
   it("records one Attachment when the same File is attached to one slot in parallel", async () => {
     const files = world();
     const photo = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");

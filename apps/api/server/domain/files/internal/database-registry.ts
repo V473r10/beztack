@@ -232,6 +232,15 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
       }));
     },
 
+    async findFileAttachments(fileId) {
+      const rows = await db
+        .select()
+        .from(attachmentTable)
+        .where(and(eq(attachmentTable.fileId, fileId), isNull(attachmentTable.removedAt)))
+        .orderBy(asc(attachmentTable.createdAt), asc(attachmentTable.id));
+      return rows.map(toAttachment);
+    },
+
     async listFileKeys(storageLocation) {
       return await db
         .select({ id: fileTable.id, key: fileTable.key })
