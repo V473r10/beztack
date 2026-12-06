@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getQuery } from "h3";
 import { z } from "zod";
-import { files } from "@/server/domain/files";
+import { type FileOwner, files } from "@/server/domain/files";
 import { organizationAccess } from "@/server/domain/organization-access";
 import { requireAuth } from "@/server/utils/membership";
 import { toOrganizationAccessActor } from "@/server/utils/organization-access";
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  let owner: { type: "user" | "organization"; id: string };
+  let owner: FileOwner;
   if (query.data.owner === "user") {
     owner = { type: "user", id: auth.user.id };
   } else {

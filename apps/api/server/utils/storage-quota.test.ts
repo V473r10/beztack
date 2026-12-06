@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { MembershipInfo } from "./membership";
 import { getStorageQuota, type StorageQuotaDependencies, tierContributor } from "./storage-quota";
 
 const GIB = 1024 ** 3;
@@ -10,7 +11,7 @@ const CATALOG: Record<string, Record<string, number>> = {
   ultimate: { users: -1, storageBytes: -1 },
 };
 
-type Membership = { tier: string; billingCadence: "monthly" | "yearly" | null };
+type Membership = Pick<MembershipInfo, "tier" | "billingCadence">;
 
 /** A world with one Pricing catalog and the given Memberships, keyed `user:<id>` or `org:<id>`. */
 function world(options: {

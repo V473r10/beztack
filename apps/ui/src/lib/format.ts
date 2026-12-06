@@ -152,6 +152,19 @@ export function formatBytes(bytes: number, locale: string = activeLocale()): str
   }).format(value);
 }
 
+/** The Pricing catalog limit that holds a tier's storage, in bytes. */
+export const STORAGE_BYTES_LIMIT = "storageBytes";
+
+/**
+ * Format one Pricing catalog limit's value: storage as a size, every other
+ * limit as a count. Unlimited (`-1`) is left to the caller, which shows it its own way.
+ */
+export function formatLimit(key: string, value: number, locale: string = activeLocale()): string {
+  return key === STORAGE_BYTES_LIMIT
+    ? formatBytes(value, locale)
+    : formatNumber(value, undefined, locale);
+}
+
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86_400;

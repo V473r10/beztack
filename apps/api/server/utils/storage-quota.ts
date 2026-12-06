@@ -18,7 +18,9 @@
  *   catalog row never grants storage.
  * - Any unlimited contribution makes the quota unlimited (`bytes: null`).
  */
-import type { FileOwner } from "@/server/domain/files/contract";
+// Type-only imports: erased at runtime, so tests never load the production adapters.
+import type { FileOwner } from "@/server/domain/files";
+import type { MembershipBillingCadence, MembershipInfo } from "./membership";
 
 /** The Pricing catalog's `limits` key for a tier's storage, in bytes. */
 export const STORAGE_BYTES_LIMIT = "storageBytes";
@@ -58,15 +60,13 @@ export type StorageQuotaDependencies = {
   contributors?: StorageContributor[];
 };
 
-type BillingCadence = "monthly" | "yearly" | null;
+type BillingCadence = MembershipBillingCadence | null;
+type TierMembership = Pick<MembershipInfo, "tier" | "billingCadence">;
 
 export type TierContributorDependencies = {
   subscriptionMode: "user" | "organization";
   /** The Membership of a user, or of an organization when `organizationId` is set. */
-  membershipOf(input: {
-    userId: string;
-    organizationId?: string;
-  }): Promise<{ tier: string; billingCadence: BillingCadence }>;
+  membershipOf(input: { userId: string; organizationId?: string }): Promise<TierMembership>;
   /** The Pricing catalog's limits for a tier, or `null` when it has no such tier. */
   tierLimitsOf(
     tier: string,
@@ -91,7 +91,7 @@ function toContributionBytes(value: unknown): number | "unlimited" {
 /** The tier of the File owner's Membership, or of its Admin tier override. */
 export function tierContributor(dependencies: TierContributorDependencies): StorageContributor {
   return async ({ owner, actorUserId }) => {
-    let membership: { tier: string; billingCadence: BillingCadence } = {
+    let membership: TierMembership = {
       tier: FREE_TIER,
       billingCadence: null,
     };
@@ -116,9 +116,62 @@ export function tierContributor(dependencies: TierContributorDependencies): Stor
   };
 }
 
+const INTERVAL_BY_CADENCE = { monthly: "month", yearly: "year" } as const;
+
+type CatalogRow = {
+  interval: string | null;
+  status: string | null;
+  limits: Record<string, number> | null;
+};
+
+/**
+ * The catalog row whose limits apply to a tier, among this provider's rows
+ * for it: the Membership's Billing cadence first (the monthly row when it has
+ * none), then an active row over an archived one.
+ */
+function pickTierRow(rows: CatalogRow[], billingCadence: BillingCadence): CatalogRow | null {
+  const interval = billingCadence ? INTERVAL_BY_CADENCE[billingCadence] : "month";
+  const rank = (row: CatalogRow) => [row.interval === interval, row.status === "active"];
+  return (
+    rows.toSorted((left, right) => {
+      const [leftCadence, leftActive] = rank(left);
+      const [rightCadence, rightActive] = rank(right);
+      return Number(rightCadence) - Number(leftCadence) || Number(rightActive) - Number(leftActive);
+    })[0] ?? null
+  );
+}
+
+/** Membership from `getMembershipInfo`, limits from this provider's catalog rows. */
 async function productionContributors(): Promise<StorageContributor[]> {
-  const { productionTierContributorDependencies } = await import("./storage-quota-production");
-  return [tierContributor(await productionTierContributorDependencies())];
+  const [{ db, plan: planTable }, { and, eq }, { env }, { getMembershipInfo }] = await Promise.all([
+    import("@beztack/db"),
+    import("drizzle-orm"),
+    import("@/env"),
+    import("./membership"),
+  ]);
+
+  return [
+    tierContributor({
+      subscriptionMode: env.SUBSCRIPTION_MODE === "organization" ? "organization" : "user",
+      async membershipOf({ userId, organizationId }) {
+        const { tier, billingCadence } = await getMembershipInfo(userId, organizationId);
+        return { tier, billingCadence };
+      },
+      async tierLimitsOf(tier, billingCadence) {
+        const rows = await db
+          .select({
+            interval: planTable.interval,
+            status: planTable.status,
+            limits: planTable.limits,
+          })
+          .from(planTable)
+          .where(
+            and(eq(planTable.provider, env.PAYMENT_PROVIDER), eq(planTable.canonicalTierId, tier)),
+          );
+        return pickTierRow(rows, billingCadence)?.limits ?? null;
+      },
+    }),
+  ];
 }
 
 /** The File owner's Storage quota: the sum of what each of its entitlements contributes. */

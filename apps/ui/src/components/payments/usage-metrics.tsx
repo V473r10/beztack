@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { CustomerMeter } from "@/contexts/membership-context";
-import { formatBytes, formatNumber } from "@/lib/format";
+import { formatLimit, formatNumber, STORAGE_BYTES_LIMIT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MembershipTierConfig } from "@/types/membership";
 
@@ -16,11 +16,6 @@ const PERCENTAGE_MAX = 100;
 const PERCENTAGE_MIN = 0;
 const WARNING_THRESHOLD_DEFAULT = 80;
 const UNLIMITED_LIMIT = -1;
-
-/** How a limit's values read: sizes in bytes, everything else as counts. */
-function formatterForKey(key: string): (value: number) => string {
-  return key === "storageBytes" ? (value) => formatBytes(value) : (value) => formatNumber(value);
-}
 
 export type UsageMetricsProps = {
   meters?: CustomerMeter[];
@@ -40,7 +35,7 @@ type UsageItemProps = {
 
 const usageIcons = {
   users: Users,
-  storageBytes: Database,
+  [STORAGE_BYTES_LIMIT]: Database,
   apiCalls: Zap,
   organizations: TrendingUp,
   teams: Users,
@@ -125,7 +120,7 @@ export function UsageMetrics({ meters = [], tierConfig, onUpgrade, className }: 
     current: getCurrentUsage(key),
     limit,
     icon: usageIcons[key as keyof typeof usageIcons] || Database,
-    format: formatterForKey(key),
+    format: (value: number) => formatLimit(key, value),
   }));
 
   const hasNearLimitUsage = usageData.some(

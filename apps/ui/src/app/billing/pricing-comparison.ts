@@ -1,5 +1,5 @@
 import type { PricingTier } from "@beztack/payments";
-import { formatBytes } from "@/lib/format";
+import { formatLimit } from "@/lib/format";
 
 /** What one tier gets for one row of the comparison table. */
 export type ComparisonValue =
@@ -27,8 +27,6 @@ export type Comparison = {
 type Translate = (key: string, fallback: string) => string;
 
 const UNLIMITED = -1;
-/** The Pricing catalog limit that holds a tier's storage, in bytes. */
-const STORAGE_BYTES = "storageBytes";
 
 function unionInOrder(lists: Array<Iterable<string>>): string[] {
   const seen = new Set<string>();
@@ -51,10 +49,7 @@ function limitValue(key: string, value: number | undefined): ComparisonValue {
   if (value === UNLIMITED) {
     return { kind: "unlimited" };
   }
-  return {
-    kind: "number",
-    text: key === STORAGE_BYTES ? formatBytes(value) : value.toLocaleString(),
-  };
+  return { kind: "number", text: formatLimit(key, value) };
 }
 
 function rowsFor(
