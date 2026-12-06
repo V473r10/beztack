@@ -268,3 +268,15 @@ export const failedPlanChanges = {
     },
   ],
 };
+
+const GIB = 1024 ** 3;
+
+/** `GET /api/files/storage`: some Files stored, so the storage row shows a size and a bar. */
+export function storageUsage(owner: "user" | "organization") {
+  return {
+    owner: { type: owner, id: owner === "user" ? adminUser.id : organization.id },
+    usedBytes: 37.4 * GIB,
+    quotaBytes: 100 * GIB,
+    contributions: [{ source: "tier", tierId: "pro", bytes: 100 * GIB }],
+  };
+}
