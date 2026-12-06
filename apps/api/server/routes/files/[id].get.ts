@@ -5,14 +5,11 @@ import {
   sendStream,
   setResponseHeader,
 } from "h3";
-import { files } from "@/server/domain/files";
+import { FILE_CACHE_MAX_AGE_SECONDS, files } from "@/server/domain/files";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 
-/**
- * Cached at Vercel's edge (and in browsers) for about a minute, so trashing a
- * File or restricting its owner takes effect within that minute.
- */
-const FILE_LINK_CACHE_CONTROL = "public, max-age=60, s-maxage=60";
+/** Cached at Vercel's edge (and in browsers) for about a minute. */
+const FILE_LINK_CACHE_CONTROL = `public, max-age=${FILE_CACHE_MAX_AGE_SECONDS}, s-maxage=${FILE_CACHE_MAX_AGE_SECONDS}`;
 
 /**
  * The stable link of a File. Records never store storage URLs: they store

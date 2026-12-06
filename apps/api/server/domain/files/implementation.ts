@@ -24,18 +24,18 @@ export const COMPLETION_GRACE_MS = 5 * 60 * 1000;
 
 export const DEFAULT_PENDING_FILE_CAP = 50;
 
-export const STAGING_PREFIX = "staging/";
+const STAGING_PREFIX = "staging/";
 
-export function stagingKey(uploadId: string): string {
+function stagingKey(uploadId: string): string {
   return `${STAGING_PREFIX}${uploadId}`;
 }
 
 /** The File owner's prefix: only Beztack ever writes under it. */
-export function ownerPrefix(owner: FileOwner): string {
+function ownerPrefix(owner: FileOwner): string {
   return owner.type === "organization" ? `orgs/${owner.id}` : `users/${owner.id}`;
 }
 
-export function filePath(fileId: string): string {
+function filePath(fileId: string): string {
   return `/files/${fileId}`;
 }
 
@@ -43,7 +43,7 @@ const KB = 1024;
 const MB = KB * KB;
 
 /** "800 bytes", "12.5 KB", "5 MB". */
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
   if (bytes < KB) {
     return `${bytes} bytes`;
   }
@@ -196,6 +196,23 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     }
   }
 
+  /** An upload still accepting bytes or completion until `deadline`. */
+  function requireInFlight(
+    upload: UploadRecord | null,
+    deadline: Date | null | undefined,
+  ): UploadRecord {
+    if (!upload) {
+      throw new FilesError("upload_not_found", "This upload does not exist.");
+    }
+    if (upload.status !== "uploading") {
+      throw new FilesError("upload_already_completed", "This upload is already finished.");
+    }
+    if (deadline && now() > deadline) {
+      throw new FilesError("upload_expired", "This upload expired. Upload the file again.");
+    }
+    return upload;
+  }
+
   const files: Files = {
     async requestUpload({ actor, kind: kindName, size, type }) {
       const kind = fileKind(kindName);
@@ -235,48 +252,46 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       };
     },
 
-    async writeStagedUpload({ uploadId, body, type }) {
+    async writeStagedUpload({ uploadId, size, type, readBody }) {
+      // Every check runs before the body is read, so a caller cannot make
+      // the API buffer bytes it will refuse.
       const upload = await registry.findUpload(uploadId);
-      if (!upload) {
-        throw new FilesError("upload_not_found", "This upload does not exist.");
-      }
-      const instance = storage(upload.storageLocation);
-      if (instance.directUpload) {
+      if (upload && storage(upload.storageLocation).directUpload) {
         throw new FilesError("upload_not_relayed", "This upload does not go through Beztack.");
       }
-      if (upload.status !== "uploading") {
-        throw new FilesError("upload_already_completed", "This upload is already finished.");
-      }
-      if (now() > upload.expiresAt) {
-        throw new FilesError("upload_expired", "This upload link expired. Upload the file again.");
-      }
-      if (baseType(type) !== upload.contentType || body.byteLength > upload.size) {
-        throw new FilesError(
+      const inFlight = requireInFlight(upload, upload?.expiresAt);
+      const instance = storage(inFlight.storageLocation);
+      const mismatch = () =>
+        new FilesError(
           "staged_upload_mismatch",
-          `This upload expects ${formatBytes(upload.size)} of ${upload.contentType}.`,
+          `This upload expects ${formatBytes(inFlight.size)} of ${inFlight.contentType}.`,
         );
+      if (baseType(type) !== inFlight.contentType || size !== inFlight.size) {
+        throw mismatch();
       }
       const key = stagingKey(uploadId);
       if (await instance.adapter.exists(key)) {
         throw new FilesError("upload_already_sent", "This upload was already sent.");
       }
-      await instance.adapter.upload(key, body, { contentType: upload.contentType });
+      const body = await readBody();
+      if (body.byteLength !== inFlight.size) {
+        throw mismatch();
+      }
+      await instance.adapter.upload(key, body, {
+        contentType: inFlight.contentType,
+      });
     },
 
     async completeUpload({ actor, uploadId }) {
       const outcome = await registry.settleUpload<FileRecord | FilesError>(
         uploadId,
-        async (upload) => {
+        async (row) => {
           // Someone else's upload is reported as missing, not as forbidden.
-          if (!upload || upload.uploaderId !== actor.userId) {
-            throw new FilesError("upload_not_found", "This upload does not exist.");
-          }
-          if (upload.status !== "uploading") {
-            throw new FilesError("upload_already_completed", "This upload is already finished.");
-          }
-          if (now().getTime() > upload.expiresAt.getTime() + COMPLETION_GRACE_MS) {
-            throw new FilesError("upload_expired", "This upload expired. Upload the file again.");
-          }
+          const mine = row?.uploaderId === actor.userId ? row : null;
+          const upload = requireInFlight(
+            mine,
+            mine && new Date(mine.expiresAt.getTime() + COMPLETION_GRACE_MS),
+          );
 
           const instance = storage(upload.storageLocation);
           const info = await stagedInfo(instance, stagingKey(upload.id));

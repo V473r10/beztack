@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { UpdatePlan } from "./types.js";
+import { isMissingCustomOwnedTemplateFile } from "./ownership.js";
 import { mergeWithProtectedZones } from "./zone-merger.js";
 
 interface ApplyInput {
@@ -21,7 +22,7 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
   const conflicts: string[] = [];
 
   for (const change of input.plan.changes) {
-    if (change.ownership === "custom-owned" && change.type !== "add") {
+    if (change.ownership === "custom-owned" && !isMissingCustomOwnedTemplateFile(change)) {
       skipped += 1;
       conflicts.push(`${change.path}: ${change.conflictReason}`);
       continue;

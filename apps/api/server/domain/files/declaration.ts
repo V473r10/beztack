@@ -5,26 +5,30 @@ import { copy as copyBlob } from "@vercel/blob";
 import { fs } from "files-sdk/fs";
 import { memory } from "files-sdk/memory";
 import { vercelBlob } from "files-sdk/vercel-blob";
-import type { StorageInstance } from "./contract";
+import { FILE_CACHE_MAX_AGE_SECONDS, type StorageInstance } from "./contract";
 
 export {
   defineFiles,
+  FILE_CACHE_MAX_AGE_SECONDS,
   type FileKindDeclaration,
   type FilesDeclaration,
   type StorageInstance,
 } from "./contract";
 
-/** Files are stored with a short CDN cache, so trashing one takes effect fast. */
-export const FILE_CACHE_MAX_AGE_SECONDS = 60;
-
 /**
  * Public Files on Vercel Blob. Links write once (`allowOverwrite: false`) and
  * bind size and type. Vercel Blob's copy drops the cache time, so promotion
- * sets it again. Reads `BLOB_READ_WRITE_TOKEN`.
+ * sets it again. Both use `BLOB_READ_WRITE_TOKEN`, so links and promotion
+ * always reach the same store.
  */
-export function vercelBlobPublicStorage(): StorageInstance {
+export function vercelBlobPublicStorage(
+  token = process.env.BLOB_READ_WRITE_TOKEN,
+): StorageInstance {
+  if (!token) {
+    throw new Error("Files: BLOB_READ_WRITE_TOKEN is required to store Files on Vercel Blob");
+  }
   return {
-    adapter: vercelBlob({ access: "public", allowOverwrite: false }),
+    adapter: vercelBlob({ access: "public", allowOverwrite: false, token }),
     directUpload: true,
     serve: "redirect",
     async copy(from, to, { contentType }) {
@@ -34,6 +38,7 @@ export function vercelBlobPublicStorage(): StorageInstance {
         allowOverwrite: false,
         cacheControlMaxAge: FILE_CACHE_MAX_AGE_SECONDS,
         contentType,
+        token,
       });
     },
   };

@@ -1,5 +1,5 @@
 import { computeDiff } from "./diff.js";
-import { resolveOwnership } from "./ownership.js";
+import { isMissingCustomOwnedTemplateFile, resolveOwnership } from "./ownership.js";
 import type { TemplateManifest, UpdatePlan } from "./types.js";
 
 interface BuildPlanInput {
@@ -14,9 +14,9 @@ export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan
     const ownership = resolveOwnership(change.path, input.manifest.strategyByPath);
 
     let conflictReason: string | undefined;
-    // A Custom-owned file the project does not have yet is created from the
-    // Template's copy; after that, the project's copy is never touched.
-    if (ownership === "custom-owned" && change.type !== "add") {
+    // A Custom-owned Template file the project does not have yet is created
+    // from the Template's copy; after that, the project's copy is never touched.
+    if (ownership === "custom-owned" && !isMissingCustomOwnedTemplateFile(change)) {
       conflictReason = "custom-owned path must be reviewed manually";
     }
 

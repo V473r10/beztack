@@ -67,4 +67,18 @@ describe("Custom-owned Template files", () => {
 
     expect(await readFile(join(workspace, FILE_KINDS), "utf-8")).toBe("my own kinds\n");
   });
+
+  it("leaves a project's own Custom-owned paths for review, even when missing", async () => {
+    const template = await tree({ "apps/api/src/product.ts": "template product\n" });
+    const workspace = await tree({});
+
+    const { result } = await sync(
+      workspace,
+      template,
+      manifest({ "**": "mixed", "apps/api/src/**": "custom-owned" }),
+    );
+
+    await expect(readFile(join(workspace, "apps/api/src/product.ts"), "utf-8")).rejects.toThrow();
+    expect(result.conflicts).toHaveLength(1);
+  });
 });

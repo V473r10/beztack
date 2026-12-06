@@ -14,6 +14,11 @@ export const CUSTOM_OWNED_TEMPLATE_PATHS: readonly string[] = [
   "apps/api/file-kinds.ts",
 ];
 
+/** A Template file the project owns but has not received yet: create it. */
+export function isMissingCustomOwnedTemplateFile(change: { path: string; type: string }): boolean {
+  return change.type === "add" && CUSTOM_OWNED_TEMPLATE_PATHS.includes(normalize(change.path));
+}
+
 export function resolveOwnership(
   path: string,
   strategyByPath: Record<string, OwnershipStrategy>,

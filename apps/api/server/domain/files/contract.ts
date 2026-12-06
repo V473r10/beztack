@@ -18,6 +18,13 @@ import type { Adapter } from "files-sdk";
  * - Each upload id completes once.
  */
 
+/**
+ * About a minute: how long Files are cached in storage's CDN and how long
+ * `/files/<id>` is cached at the edge, so trashing a File or restricting its
+ * owner takes effect within that minute.
+ */
+export const FILE_CACHE_MAX_AGE_SECONDS = 60;
+
 export type FileOwnerType = "organization" | "user";
 
 export type FileOwner = { type: FileOwnerType; id: string };
@@ -175,9 +182,16 @@ export interface Files {
    * Write relayed bytes to an upload's staging key, for storage instances
    * with `directUpload: false`. The upload id is the capability, like a
    * signed link: it must be in flight, unexpired, and the bytes must match
-   * what was declared. A staging key is written once.
+   * what was declared. A staging key is written once. Every check runs
+   * before `readBody` is called.
    */
-  writeStagedUpload(input: { uploadId: string; body: Uint8Array; type: string }): Promise<void>;
+  writeStagedUpload(input: {
+    uploadId: string;
+    /** The declared length (`Content-Length`): checked before any byte is read. */
+    size: number;
+    type: string;
+    readBody: () => Promise<Uint8Array>;
+  }): Promise<void>;
 
   /**
    * Check the Staged upload, promote it under the File owner's prefix and

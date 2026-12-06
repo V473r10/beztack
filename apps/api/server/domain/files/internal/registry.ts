@@ -31,10 +31,7 @@ export type FileRecord = {
 };
 
 /** What to do with an upload once its row is locked. */
-export type UploadDecision =
-  | { status: "completed"; file: FileRecord }
-  | { status: "refused" }
-  | { status: "unchanged" };
+export type UploadDecision = { status: "completed"; file: FileRecord } | { status: "refused" };
 
 /**
  * The File registry as the Files module needs it. Two adapters: Postgres in

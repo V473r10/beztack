@@ -22,11 +22,12 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const body = (await readRawBody(event, false)) ?? Buffer.alloc(0);
     await files.writeStagedUpload({
       uploadId: getRouterParam(event, "id") ?? "",
-      body: new Uint8Array(body),
+      size: length,
       type: getRequestHeader(event, "content-type") ?? "",
+      // Read only once the upload accepts these bytes.
+      readBody: async () => new Uint8Array((await readRawBody(event, false)) ?? Buffer.alloc(0)),
     });
     setResponseStatus(event, 204);
     return null;

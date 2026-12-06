@@ -102,12 +102,10 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         if (decision.status === "completed") {
           await tx.insert(fileTable).values(decision.file);
         }
-        if (decision.status !== "unchanged") {
-          await tx
-            .update(fileUploadTable)
-            .set({ status: decision.status })
-            .where(eq(fileUploadTable.id, uploadId));
-        }
+        await tx
+          .update(fileUploadTable)
+          .set({ status: decision.status })
+          .where(eq(fileUploadTable.id, uploadId));
         return result;
       });
     },

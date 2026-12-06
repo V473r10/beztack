@@ -73,7 +73,7 @@ export function createMemoryFileRegistry(): FileRegistry & {
         .then(async () => {
           const upload = uploads.find((row) => row.id === uploadId) ?? null;
           const { decision, result } = await decide(upload ? { ...upload } : null);
-          if (upload && decision.status !== "unchanged") {
+          if (upload) {
             upload.status = decision.status;
           }
           if (decision.status === "completed") {
@@ -143,7 +143,12 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
         return;
       }
       const uploadId = url.pathname.split("/").at(-1) ?? "";
-      await files.writeStagedUpload({ uploadId, body: bytes, type: contentType });
+      await files.writeStagedUpload({
+        uploadId,
+        size: bytes.byteLength,
+        type: contentType,
+        readBody: async () => bytes,
+      });
     },
   };
 
@@ -166,9 +171,6 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
       },
       async bytes(key: string) {
         return new Uint8Array(await (await adapter.download(key)).arrayBuffer());
-      },
-      async write(key: string, bytes: Uint8Array, type: string) {
-        await adapter.upload(key, bytes, { contentType: type });
       },
     },
   };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
 import { createFilesTestModule } from "./testing";
 
@@ -464,11 +464,69 @@ describe("relayed uploads, for backends that sign no links", () => {
       type: "image/jpeg",
     });
 
+    const readBody = vi.fn(async () => PHOTO);
+
     expect(
       await refusal(
-        files.writeStagedUpload({ uploadId: upload.uploadId, body: PHOTO, type: "image/jpeg" }),
+        files.writeStagedUpload({
+          uploadId: upload.uploadId,
+          size: PHOTO.byteLength,
+          type: "image/jpeg",
+          readBody,
+        }),
       ),
     ).toMatchObject({ code: "upload_not_relayed" });
+    expect(readBody).not.toHaveBeenCalled();
+  });
+
+  it("refuses before reading a body longer than declared, or for an unknown upload", async () => {
+    const files = world({ directUpload: false });
+    const upload = await files.requestUpload({
+      actor: MEMBER,
+      kind: "product-photo",
+      size: PHOTO.byteLength,
+      type: "image/jpeg",
+    });
+    const readBody = vi.fn(async () => new Uint8Array(10 * MB));
+
+    expect(
+      await refusal(
+        files.writeStagedUpload({
+          uploadId: upload.uploadId,
+          size: 10 * MB,
+          type: "image/jpeg",
+          readBody,
+        }),
+      ),
+    ).toMatchObject({ code: "staged_upload_mismatch" });
+    expect(
+      await refusal(
+        files.writeStagedUpload({ uploadId: "missing", size: 8, type: "image/jpeg", readBody }),
+      ),
+    ).toMatchObject({ code: "upload_not_found" });
+    expect(readBody).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body whose real length differs from the declared one", async () => {
+    const files = world({ directUpload: false });
+    const upload = await files.requestUpload({
+      actor: MEMBER,
+      kind: "product-photo",
+      size: PHOTO.byteLength,
+      type: "image/jpeg",
+    });
+
+    expect(
+      await refusal(
+        files.writeStagedUpload({
+          uploadId: upload.uploadId,
+          size: PHOTO.byteLength,
+          type: "image/jpeg",
+          readBody: async () => new Uint8Array(PHOTO.byteLength + 1),
+        }),
+      ),
+    ).toMatchObject({ code: "staged_upload_mismatch" });
+    expect(await files.storage.list()).toEqual([]);
   });
 });
 

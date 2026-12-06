@@ -95,11 +95,16 @@ describe("PUT /api/files/uploads/:id", () => {
     return (await import("../routes/api/files/uploads/[id].put")).default as Handler;
   }
 
-  it("relays the bytes and their type to the upload's staging key", async () => {
+  it("relays the declared length, the type and the bytes on demand", async () => {
     mocks.getRequestHeader.mockImplementation((_event: unknown, name: string) =>
       name === "content-type" ? "image/png" : "3",
     );
     mocks.readRawBody.mockResolvedValue(Buffer.from([1, 2, 3]));
+    mocks.writeStagedUpload.mockImplementation(
+      async (input: { readBody: () => Promise<Uint8Array> }) => {
+        expect(await input.readBody()).toEqual(new Uint8Array([1, 2, 3]));
+      },
+    );
 
     await (
       await handler()
@@ -107,10 +112,23 @@ describe("PUT /api/files/uploads/:id", () => {
 
     expect(mocks.writeStagedUpload).toHaveBeenCalledWith({
       uploadId: "id_1",
-      body: new Uint8Array([1, 2, 3]),
+      size: 3,
       type: "image/png",
+      readBody: expect.any(Function),
     });
     expect(mocks.setResponseStatus).toHaveBeenCalledWith({}, 204);
+  });
+
+  it("never reads the body when the upload is refused", async () => {
+    mocks.getRequestHeader.mockImplementation((_event: unknown, name: string) =>
+      name === "content-type" ? "image/png" : "3",
+    );
+    mocks.writeStagedUpload.mockRejectedValue(
+      new FilesError("upload_not_relayed", "This upload does not go through Beztack."),
+    );
+
+    expect(await refusal((await handler())({}))).toMatchObject({ statusCode: 404 });
+    expect(mocks.readRawBody).not.toHaveBeenCalled();
   });
 
   it("refuses a body without a length", async () => {
