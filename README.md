@@ -140,7 +140,7 @@ packages/
 - **Database** - Drizzle ORM schema and SQL migrations in `packages/db`.
 - **Email** - Five React Email templates (welcome, password reset, organization invitation, subscription confirmation and a sample) sent through Resend.
 - **Environment validation** - T3 Env schemas for API, UI and docs in `packages/env`.
-- **Agent-friendly docs** - `AGENTS.md`, a domain glossary in `CONTEXT.md` and architecture decisions in `docs/adr`.
+- **Agent-friendly docs** - `AGENTS.md`, a domain glossary in `GLOSSARY.md` and architecture decisions in `docs/adr`.
 
 ## Packages
 

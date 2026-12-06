@@ -14,7 +14,7 @@ Agent skills are not kept in this repo. They live only in Facundo's Home repo, a
 
 ### Domain docs
 
-Single-context layout: use root `CONTEXT.md` and root `docs/adr/` when present. See `docs/agents/domain.md`.
+Single-context layout: use root `GLOSSARY.md` and root `docs/adr/` when present. See `docs/agents/domain.md`.
 
 ## Fresh checkout or worktree
 
@@ -32,4 +32,4 @@ Behaviour that several call sites share, and that has two real implementations, 
 
 Tests import `./testing` or `./implementation` directly, because `index.ts` loads the production adapter (`@beztack/db`, `@/env`). Drive the module through the same interface callers use; a test that must reach past the contract to arrange its setup is evidence the contract is wrong.
 
-**When not to use it.** Two adapters make a real seam; one makes a hypothetical one. A single exported function with one optional dependency defaulted to production is the more common right answer, and the full `contract`/`implementation`/`internal` scaffold around it is ceremony. Packages (`packages/*`) keep their package boundary as the seam and do not follow this shape. Domain language belongs in `CONTEXT.md`, which stays a glossary with no code shape.
+**When not to use it.** Two adapters make a real seam; one makes a hypothetical one. A single exported function with one optional dependency defaulted to production is the more common right answer, and the full `contract`/`implementation`/`internal` scaffold around it is ceremony. Packages (`packages/*`) keep their package boundary as the seam and do not follow this shape. Domain language belongs in `GLOSSARY.md`, which stays a glossary with no code shape.
