@@ -57,6 +57,7 @@ export function createMemoryFileRegistry(): FileRegistry & {
         pendingOfKind:
           ownerFiles.filter((file) => ofKind(file) && file.state === "pending").length +
           inFlight.filter(ofKind).length,
+        filesOfKind: ownerFiles.filter(ofKind).length + inFlight.filter(ofKind).length,
         storedBytes: [...ownerFiles, ...inFlight].reduce((total, row) => total + row.size, 0),
       });
       if (refusal === null) {

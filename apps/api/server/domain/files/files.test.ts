@@ -724,3 +724,54 @@ describe("the Storage quota", () => {
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
   });
 });
+
+describe("the File-count cap", () => {
+  const SMALL_FILE_CAP = {
+    "product-photo": {
+      label: "Product photos",
+      owner: "organization" as const,
+      visibility: "public" as const,
+      storage: "public",
+      maxSize: MB,
+      types: ["image/jpeg"],
+      fileCap: 2,
+    },
+  };
+  const request = (files: ReturnType<typeof world>, actor = MEMBER) =>
+    files.requestUpload({ actor, kind: "product-photo", size: 8, type: "image/jpeg" });
+
+  it("refuses an upload once the File owner keeps the most Files of the kind, Trashed Files included", async () => {
+    const registry = createMemoryFileRegistry();
+    const files = world({ kinds: SMALL_FILE_CAP, registry });
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const [first, second] = registry.files;
+    if (!(first && second)) {
+      throw new Error("expected two Files");
+    }
+    // Files has no Attachments or trash yet: set the states the way they will.
+    first.state = "attached";
+    second.state = "trashed";
+
+    const error = await refusal(request(files));
+
+    expect(error.code).toBe("file_count_cap_reached");
+    expect(error.message).toBe(
+      "There are already 2 product photos, the most one owner may keep. Remove some before uploading more.",
+    );
+
+    second.state = "purged";
+    await expect(request(files)).resolves.toBeDefined();
+  });
+
+  it("counts uploads in flight, and each owner apart", async () => {
+    const files = world({ kinds: SMALL_FILE_CAP });
+    await request(files);
+    await request(files);
+
+    expect((await refusal(request(files))).code).toBe("file_count_cap_reached");
+    await expect(
+      request(files, { ...MEMBER, activeOrganizationId: "org_2" }),
+    ).resolves.toBeDefined();
+  });
+});

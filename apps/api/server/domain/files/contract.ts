@@ -78,6 +78,7 @@ export type FilesErrorCode =
   | "type_not_allowed"
   | "pending_file_cap_reached"
   | "storage_quota_reached"
+  | "file_count_cap_reached"
   | "upload_not_found"
   | "upload_expired"
   | "upload_already_completed"
@@ -96,6 +97,7 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   type_not_allowed: 415,
   pending_file_cap_reached: 409,
   storage_quota_reached: 409,
+  file_count_cap_reached: 409,
   upload_not_found: 404,
   upload_expired: 410,
   upload_already_completed: 409,

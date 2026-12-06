@@ -34,6 +34,8 @@ export type FileRecord = {
 export type OwnerUsage = {
   /** Pending Files of the upload's kind plus uploads of that kind in flight. */
   pendingOfKind: number;
+  /** Files of the upload's kind not purged plus uploads of that kind in flight. */
+  filesOfKind: number;
   /** Bytes of Files not purged plus bytes reserved by uploads in flight. */
   storedBytes: number;
 };

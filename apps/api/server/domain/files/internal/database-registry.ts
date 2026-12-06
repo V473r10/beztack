@@ -54,6 +54,7 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         const [files] = await tx
           .select({
             pendingOfKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind} and ${fileTable.state} = 'pending')::int`,
+            ofKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind})::int`,
             bytes: sql<string>`coalesce(sum(${fileTable.size}), 0)`,
           })
           .from(fileTable)
@@ -82,6 +83,7 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         // sum() answers numeric, which the driver hands over as a string.
         const refusal = check({
           pendingOfKind: (files?.pendingOfKind ?? 0) + (inFlight?.ofKind ?? 0),
+          filesOfKind: (files?.ofKind ?? 0) + (inFlight?.ofKind ?? 0),
           storedBytes: Number(files?.bytes ?? 0) + Number(inFlight?.bytes ?? 0),
         });
         if (refusal === null) {

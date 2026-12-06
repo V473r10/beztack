@@ -24,6 +24,8 @@ export const COMPLETION_GRACE_MS = 5 * 60 * 1000;
 
 export const DEFAULT_PENDING_FILE_CAP = 50;
 
+export const DEFAULT_FILE_CAP = 10_000;
+
 const STAGING_PREFIX = "staging/";
 
 function stagingKey(uploadId: string): string {
@@ -248,6 +250,13 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             return new FilesError(
               "pending_file_cap_reached",
               `There are already ${cap} ${kind.label.toLowerCase()} waiting to be used. Use or remove some before uploading more.`,
+            );
+          }
+          const fileCap = kind.fileCap ?? DEFAULT_FILE_CAP;
+          if (usage.filesOfKind >= fileCap) {
+            return new FilesError(
+              "file_count_cap_reached",
+              `There are already ${fileCap} ${kind.label.toLowerCase()}, the most one owner may keep. Remove some before uploading more.`,
             );
           }
           if (quota !== null && usage.storedBytes + size > quota) {

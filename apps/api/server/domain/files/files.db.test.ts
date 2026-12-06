@@ -201,4 +201,35 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       });
     }
   });
+
+  it("holds the File-count cap, Trashed Files included, under parallel requests", async () => {
+    const files = world({
+      "product-photo": { ...TEST_FILE_KINDS["product-photo"], fileCap: 4 } as never,
+    });
+    const trashed = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const { db, file } = modules.dbModule;
+    // Files has no trash yet: set the state the way it will.
+    await db
+      .update(file)
+      .set({ state: "trashed" })
+      .where(sql`${file.id} = ${trashed.id}`);
+    const requests = Array.from({ length: 10 }, () =>
+      files.requestUpload({
+        actor: MEMBER,
+        kind: "product-photo",
+        size: PHOTO.byteLength,
+        type: "image/jpeg",
+      }),
+    );
+
+    const results = await Promise.allSettled(requests);
+
+    const refused = results.filter((result) => result.status === "rejected");
+    expect(results.length - refused.length).toBe(3);
+    for (const result of refused) {
+      expect((result as PromiseRejectedResult).reason).toMatchObject({
+        code: "file_count_cap_reached",
+      });
+    }
+  });
 });
