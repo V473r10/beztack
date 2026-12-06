@@ -67,10 +67,11 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     await db.delete(fileUpload);
   });
 
-  function world(kinds = TEST_FILE_KINDS) {
+  function world(kinds = TEST_FILE_KINDS, quotaBytes?: number) {
     return createFilesTestModule({
       memberships: [{ userId: MEMBER.userId, organizationId: "org_1" }],
       kinds,
+      quotaBytes: () => quotaBytes ?? null,
       registry: modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db),
       // Postgres compares expiry against real time.
       now: new Date(),
@@ -176,5 +177,28 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       });
     }
     expect(await files.storage.list()).toHaveLength(1);
+  });
+
+  it("never lets parallel upload requests together pass the Storage quota", async () => {
+    const files = world(TEST_FILE_KINDS, 5 * PHOTO.byteLength);
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const requests = Array.from({ length: 20 }, () =>
+      files.requestUpload({
+        actor: MEMBER,
+        kind: "product-photo",
+        size: PHOTO.byteLength,
+        type: "image/jpeg",
+      }),
+    );
+
+    const results = await Promise.allSettled(requests);
+
+    const refused = results.filter((result) => result.status === "rejected");
+    expect(results.length - refused.length).toBe(4);
+    for (const result of refused) {
+      expect((result as PromiseRejectedResult).reason).toMatchObject({
+        code: "storage_quota_reached",
+      });
+    }
   });
 });

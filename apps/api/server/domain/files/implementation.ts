@@ -68,6 +68,11 @@ export type FilesDependencies = {
   declaration?: FilesDeclaration;
   /** The File registry. Default: one that refuses every call. */
   registry?: FileRegistry;
+  /**
+   * The File owner's Storage quota in bytes, `null` when unlimited. Read on
+   * every request, so an upgrade raises the room at once. Default: 0 bytes.
+   */
+  storageQuota?: (input: { owner: FileOwner; actorUserId: string }) => Promise<number | null>;
   /** Membership check for organization-owned kinds. Default: nobody is a member. */
   isMember?: (userId: string, organizationId: string) => Promise<boolean>;
   /**
@@ -106,6 +111,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
   const declaration = dependencies.declaration ?? { storage: {}, kinds: {} };
   const registry = dependencies.registry ?? refusingRegistry;
   const isMember = dependencies.isMember ?? (async () => false);
+  const storageQuota = dependencies.storageQuota ?? (async () => 0);
   const relayUrl = dependencies.relayUrl ?? ((uploadId) => `/api/files/uploads/${uploadId}`);
   const now = dependencies.now ?? (() => new Date());
   const newId = dependencies.newId ?? (() => randomUUID());
@@ -234,16 +240,28 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         status: "uploading",
       };
       const cap = kind.pendingCap ?? DEFAULT_PENDING_FILE_CAP;
-      const reservation = await registry.reserveUpload({
-        upload,
-        cap,
-        inFlightSince: new Date(at.getTime() - COMPLETION_GRACE_MS),
-      });
-      if (reservation === "cap_reached") {
-        throw new FilesError(
-          "pending_file_cap_reached",
-          `There are already ${cap} ${kind.label.toLowerCase()} waiting to be used. Use or remove some before uploading more.`,
-        );
+      const quota = await storageQuota({ owner, actorUserId: actor.userId });
+      const refusal = await registry.reserveUpload(
+        { upload, inFlightSince: new Date(at.getTime() - COMPLETION_GRACE_MS) },
+        (usage) => {
+          if (usage.pendingOfKind >= cap) {
+            return new FilesError(
+              "pending_file_cap_reached",
+              `There are already ${cap} ${kind.label.toLowerCase()} waiting to be used. Use or remove some before uploading more.`,
+            );
+          }
+          if (quota !== null && usage.storedBytes + size > quota) {
+            const left = Math.max(0, quota - usage.storedBytes);
+            return new FilesError(
+              "storage_quota_reached",
+              `There are ${formatBytes(left)} of storage left; this file is ${formatBytes(size)}. Free up space or upgrade to upload it.`,
+            );
+          }
+          return null;
+        },
+      );
+      if (refusal) {
+        throw refusal;
       }
 
       return {
