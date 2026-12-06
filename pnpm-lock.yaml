@@ -54,6 +54,9 @@ importers:
       '@beztack/env':
         specifier: workspace:*
         version: link:../../packages/env
+      '@beztack/files':
+        specifier: workspace:*
+        version: link:../../packages/files
       '@beztack/mercadopago':
         specifier: workspace:*
         version: link:../../packages/payments/mercado-pago
@@ -66,9 +69,6 @@ importers:
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
-      '@vercel/blob':
-        specifier: ^2.9.0
-        version: 2.9.0
       better-auth:
         specifier: ~1.7.19
         version: 1.7.19(@opentelemetry/api@1.9.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(kysely@0.28.19)(pg@8.23.1)(postgres@3.4.9))(next@16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@26.6.6)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@3.2.7)
@@ -81,9 +81,6 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.0)(@types/pg@8.23.1)(kysely@0.28.19)(pg@8.23.1)(postgres@3.4.9)
-      files-sdk:
-        specifier: ^3.2.1
-        version: 3.2.1(@opentelemetry/api@1.9.0)(@vercel/blob@2.9.0)(ai@7.0.170(zod@4.6.7))(h3@1.15.11)(hono@4.13.23)(next@16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@26.6.6)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7)
       mercadopago:
         specifier: ^2.13.0
         version: 2.13.0
@@ -437,7 +434,7 @@ importers:
         version: 7.0.170(zod@4.6.7)
       typescript:
         specifier: ^5
-        version: 5.8.3
+        version: 5.9.3
 
   packages/auth:
     devDependencies:
@@ -557,6 +554,22 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/files:
+    dependencies:
+      '@vercel/blob':
+        specifier: ^2.9.0
+        version: 2.9.0
+      files-sdk:
+        specifier: ^3.2.1
+        version: 3.2.1(@opentelemetry/api@1.9.0)(@vercel/blob@2.9.0)(ai@7.0.170(zod@4.6.7))(h3@1.15.11)(hono@4.13.23)(next@16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/ocr:
     dependencies:
       tesseract.js:
@@ -564,7 +577,7 @@ importers:
         version: 6.0.1
       typescript:
         specifier: ^5
-        version: 5.8.3
+        version: 5.9.3
 
   packages/payments/core:
     dependencies:
@@ -14641,7 +14654,7 @@ snapshots:
     dependencies:
       minimatch: 5.1.9
 
-  files-sdk@3.2.1(@opentelemetry/api@1.9.0)(@vercel/blob@2.9.0)(ai@7.0.170(zod@4.6.7))(h3@1.15.11)(hono@4.13.23)(next@16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@26.6.6)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7):
+  files-sdk@3.2.1(@opentelemetry/api@1.9.0)(@vercel/blob@2.9.0)(ai@7.0.170(zod@4.6.7))(h3@1.15.11)(hono@4.13.23)(next@16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7):
     dependencies:
       aws4fetch: 1.0.20
       commander: 15.1.0
@@ -14657,7 +14670,7 @@ snapshots:
       ai: 7.0.170(zod@4.6.7)
       h3: 1.15.11
       hono: 4.13.23
-      next: 16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@26.6.6)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.65.0)(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       zod: 4.6.7

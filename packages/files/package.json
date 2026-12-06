@@ -1,0 +1,26 @@
+{
+  "name": "@beztack/files",
+  "version": "0.1.0",
+  "description": "Files storage for Beztack: File kinds declaration and files-sdk storage instances",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "files-sdk": "^3.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3"
+  },
+  "packageManager": "pnpm@10.12.1"
+}

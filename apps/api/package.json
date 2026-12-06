@@ -17,16 +17,15 @@
     "@beztack/db": "workspace:*",
     "@beztack/email": "workspace:*",
     "@beztack/env": "workspace:*",
+    "@beztack/files": "workspace:*",
     "@beztack/mercadopago": "workspace:*",
     "@beztack/payments": "workspace:*",
     "@beztack/payments-polar": "workspace:*",
     "@types/react": "^19.3.0",
-    "@vercel/blob": "^2.9.0",
     "better-auth": "~1.7.19",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.4",
-    "files-sdk": "^3.2.1",
     "mercadopago": "^2.13.0",
     "pg": "^8.23.1",
     "postgres": "^3.4.9",
@@ -79,6 +78,12 @@
           {
             "projects": [
               "@beztack/payments-polar"
+            ],
+            "target": "build"
+          },
+          {
+            "projects": [
+              "@beztack/files"
             ],
             "target": "build"
           }

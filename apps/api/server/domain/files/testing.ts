@@ -1,4 +1,4 @@
-import { memory } from "files-sdk/memory";
+import { memoryStorage } from "@beztack/files";
 import type {
   FileKindDeclaration,
   FilesActor,
@@ -103,12 +103,11 @@ export type FilesTestWorld = {
 
 /** The Files module over files-sdk's `memory` adapter and an in-memory registry. */
 export function createFilesTestModule(world: FilesTestWorld = {}) {
-  const adapter = memory();
   const instance: StorageInstance = {
-    adapter,
+    ...memoryStorage(),
     directUpload: world.directUpload ?? true,
-    serve: "redirect",
   };
+  const { adapter } = instance;
   const declaration: FilesDeclaration = {
     storage: { public: () => instance },
     kinds: world.kinds ?? TEST_FILE_KINDS,

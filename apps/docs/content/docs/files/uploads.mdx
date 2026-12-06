@@ -15,6 +15,8 @@ and [ADR 0009](https://github.com/V473r10/beztack/blob/main/docs/adr/0009-beztac
 Template Sync creates it on the first sync and never overwrites it.
 
 ```ts
+import { defineFiles, localDiskStorage, vercelBlobPublicStorage } from "@beztack/files";
+
 export default defineFiles({
   storage: {
     public: () =>
@@ -44,10 +46,11 @@ export default defineFiles({
   scripts.
 - **Pending File cap.** A File nothing is attached to yet is a Pending File. One owner may hold at
   most `pendingCap` of one kind, uploads in progress included.
-- **Storage.** Storage uses [files-sdk](https://www.npmjs.com/package/files-sdk) adapters, so any
-  backend it supports works. The name of a storage instance is recorded with every File, so keep
-  it stable. A File kind never changes visibility: public and private kinds need separate
-  instances.
+- **Storage.** Storage uses [files-sdk](https://www.npmjs.com/package/files-sdk) adapters through
+  `@beztack/files`, so any backend it supports works. Use its storage builders, or your own
+  function that returns a `StorageInstance`. The name of a storage instance is recorded with every
+  File, so keep it stable. A File kind never changes visibility: public and private kinds need
+  separate instances.
 
 ## Upload from the UI
 

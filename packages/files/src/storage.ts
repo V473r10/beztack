@@ -1,19 +1,8 @@
-// What a Derived project's `file-kinds.ts` imports. It is the one file of this
-// module imported directly instead of through the directory: `index.ts` loads
-// the production adapter, which loads `file-kinds.ts`.
 import { copy as copyBlob } from "@vercel/blob";
 import { fs } from "files-sdk/fs";
 import { memory } from "files-sdk/memory";
 import { vercelBlob } from "files-sdk/vercel-blob";
-import { FILE_CACHE_MAX_AGE_SECONDS, type StorageInstance } from "./contract";
-
-export {
-  defineFiles,
-  FILE_CACHE_MAX_AGE_SECONDS,
-  type FileKindDeclaration,
-  type FilesDeclaration,
-  type StorageInstance,
-} from "./contract";
+import { FILE_CACHE_MAX_AGE_SECONDS, type StorageInstance } from "./declaration";
 
 /**
  * Public Files on Vercel Blob. Links write once (`allowOverwrite: false`) and

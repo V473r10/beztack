@@ -1,0 +1,69 @@
+import type { Adapter } from "files-sdk";
+
+/**
+ * What a Derived project declares in its Custom-owned `apps/api/file-kinds.ts`
+ * (docs/adr/0009). The API's Files module reads it; this package only names
+ * its shape, so `file-kinds.ts` depends on `@beztack/files` and never on the
+ * Template's folder layout.
+ */
+
+/**
+ * About a minute: how long Files are cached in storage's CDN and how long
+ * `/files/<id>` is cached at the edge, so trashing a File or restricting its
+ * owner takes effect within that minute.
+ */
+export const FILE_CACHE_MAX_AGE_SECONDS = 60;
+
+export type FileOwnerType = "organization" | "user";
+
+export type FileVisibility = "public" | "private";
+
+/** A declared purpose for uploads (GLOSSARY.md "File kind"). */
+export type FileKindDeclaration = {
+  /** Plural, user-visible name used in refusals, e.g. "Product photos". */
+  label: string;
+  owner: FileOwnerType;
+  /** A File never changes visibility. Private unless declared public. */
+  visibility: FileVisibility;
+  /** Name of the storage instance in `storage` that holds this kind's Files. */
+  storage: string;
+  /** Largest accepted File, in bytes. */
+  maxSize: number;
+  /** Accepted MIME types, exact. SVG is refused in every default kind. */
+  types: readonly string[];
+  /** Most Pending Files one owner may hold of this kind. Default 50. */
+  pendingCap?: number;
+};
+
+/**
+ * One storage backend, built from a files-sdk adapter. Its name is the
+ * Storage location recorded with each File.
+ */
+export type StorageInstance = {
+  adapter: Adapter;
+  /**
+   * `true` when the adapter signs upload links the browser writes to
+   * directly (Vercel Blob, S3…). `false` relays the bytes through Beztack's
+   * own staging route, for backends with no signer (`fs` in development).
+   */
+  directUpload: boolean;
+  /**
+   * How `/files/<id>` answers for a Public File: `redirect` to the adapter's
+   * URL, or `stream` the bytes (for `fs`, whose files have no URL).
+   */
+  serve: "redirect" | "stream";
+  /**
+   * Promotion copy, for an adapter whose own `copy` cannot set the short
+   * cache time Files are stored with. Defaults to `adapter.copy`.
+   */
+  copy?: (from: string, to: string, options: { contentType: string }) => Promise<void>;
+};
+
+export type FilesDeclaration = {
+  storage: Record<string, () => StorageInstance>;
+  kinds: Record<string, FileKindDeclaration>;
+};
+
+export function defineFiles<T extends FilesDeclaration>(declaration: T): T {
+  return declaration;
+}
