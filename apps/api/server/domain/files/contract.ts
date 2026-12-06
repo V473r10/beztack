@@ -183,4 +183,56 @@ export interface Files {
    * completed are not Files and do not count.
    */
   storageUsed(owner: FileOwner): Promise<number>;
+
+  /**
+   * The hourly staging sweep: delete every Staged upload whose upload can no
+   * longer complete (its link and completion grace have passed, or it already
+   * settled), then remove the `uploading` rows past that point, releasing
+   * their reservations. A Staged upload that can still complete is kept.
+   */
+  sweepStaging(): Promise<StagingSweep>;
+
+  /**
+   * The weekly reconciliation of storage with the File registry, under every
+   * File owner's prefix in every storage instance. Objects the registry does
+   * not know are deleted, once they are old enough that no promotion can
+   * still be recording them. Files whose bytes are missing are only
+   * reported, to the operator, for a person to resolve: nothing about them
+   * changes.
+   */
+  reconcile(): Promise<Reconciliation>;
+
+  /**
+   * Compare the total bytes stored, across every File owner, with the
+   * configured alarm threshold. The operator is notified once per crossing:
+   * again only after the total fell back to the threshold or below.
+   */
+  checkStorageAlarm(): Promise<StorageAlarmCheck>;
 }
+
+/** A message for Beztack's operator, not for a File owner. */
+export type OperatorNotice = { subject: string; text: string };
+
+export type StorageAlarmCheck = {
+  totalBytes: number;
+  /** `null` when no threshold is configured and the alarm is off. */
+  thresholdBytes: number | null;
+  /** Whether this check notified the operator. */
+  notified: boolean;
+};
+
+export type StoredObject = { storageLocation: string; key: string };
+
+export type Reconciliation = {
+  /** Objects deleted because the File registry has no File for them. */
+  deletedObjects: StoredObject[];
+  /** Files not yet purged whose bytes storage does not have. */
+  missingFiles: Array<StoredObject & { fileId: string }>;
+};
+
+export type StagingSweep = {
+  /** Staging objects deleted from storage. */
+  deletedObjects: number;
+  /** Expired `uploading` rows removed from the File registry. */
+  removedUploads: number;
+};

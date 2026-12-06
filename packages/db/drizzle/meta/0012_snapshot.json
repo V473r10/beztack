@@ -1,5 +1,5 @@
 {
-  "id": "f6ea572b-293d-480e-8680-a9fcdf53e0be",
+  "id": "0e7d1481-d047-43c9-9c09-0ac3797ece46",
   "prevId": "076ff9c2-6549-4e83-8120-d47dc5396656",
   "version": "7",
   "dialect": "postgresql",
@@ -402,12 +402,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "hash": {
-          "name": "hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "state": {
           "name": "state",
           "type": "text",
@@ -501,6 +495,38 @@
           "with": {}
         }
       },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.file_storage_alarm": {
+      "name": "file_storage_alarm",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "raised_at": {
+          "name": "raised_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
