@@ -85,9 +85,9 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     expect(file).toMatchObject({
       owner: { type: "organization", id: "org_1" },
       state: "pending",
-      size: PHOTO.byteLength,
     });
     const [stored] = await files.storage.list();
+    expect(file.size).toBe(stored?.size);
     expect(stored?.key).toMatch(/^orgs\/org_1\/product-photo\//);
     expect(await files.resolveLink(file.id)).toEqual({
       type: "redirect",
@@ -99,9 +99,9 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     const files = world();
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
 
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const first = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     const purged = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const third = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     const { db, file } = modules.dbModule;
     // Files has no purge yet: set the state the way it will.
     await db
@@ -110,7 +110,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       .where(sql`${file.id} = ${purged.id}`);
 
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
-      2 * PHOTO.byteLength,
+      first.size + third.size,
     );
   });
 

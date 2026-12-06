@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
 import { createFilesTestModule, createMemoryFileRegistry, testImage } from "./testing";
@@ -46,7 +47,6 @@ describe("uploading a Public File", () => {
       kind: "product-photo",
       owner: { type: "organization", id: "org_1" },
       uploaderId: MEMBER.userId,
-      size: PHOTO.byteLength,
       type: "image/jpeg",
       state: "pending",
       path: `/files/${file.id}`,
@@ -54,7 +54,7 @@ describe("uploading a Public File", () => {
     const stored = await files.storage.list();
     expect(stored).toHaveLength(1);
     expect(stored[0]?.key).toMatch(/^orgs\/org_1\//);
-    expect(await files.storage.bytes(stored[0]?.key ?? "")).toEqual(PHOTO);
+    expect((await files.storage.bytes(stored[0]?.key ?? "")).byteLength).toBe(file.size);
   });
 
   it("signs a link to the staging key only, expiring in about five minutes", async () => {
@@ -289,13 +289,14 @@ describe("completing an upload", () => {
     const files = world();
     const upload = await sent(files);
     const file = await files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId });
+    const link = await files.resolveLink(file.id);
+    const finalKey = link.type === "redirect" ? link.url.replace("memory://", "") : "";
+    const promoted = await files.storage.bytes(finalKey);
 
     await files.browser.send(upload.link, new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9]));
 
-    const link = await files.resolveLink(file.id);
-    const finalKey = link.type === "redirect" ? link.url.replace("memory://", "") : "";
     expect(finalKey).not.toContain("staging/");
-    expect(await files.storage.bytes(finalKey)).toEqual(PHOTO);
+    expect(await files.storage.bytes(finalKey)).toEqual(promoted);
   });
 
   it("never links the browser to the final key", async () => {
@@ -406,7 +407,7 @@ describe("relayed uploads, for backends that sign no links", () => {
 
     const [stored] = await files.storage.list();
     expect(stored?.key).toMatch(/^orgs\/org_1\//);
-    expect(file.size).toBe(PHOTO.byteLength);
+    expect(file.size).toBe(stored?.size);
   });
 
   it("writes a staging key once, and never after completion or expiry", async () => {
@@ -551,20 +552,20 @@ describe("a File owner's storage usage", () => {
 
   it("sums the sizes of the File owner's Files only", async () => {
     const files = world();
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const first = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const second = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     await files.upload(
       { ...MEMBER, activeOrganizationId: "org_2" },
       "product-photo",
       PHOTO,
       "image/jpeg",
     );
-    await files.upload(MEMBER, "avatar", AVATAR, "image/png");
+    const avatar = await files.upload(MEMBER, "avatar", AVATAR, "image/png");
 
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
-      2 * PHOTO.byteLength,
+      first.size + second.size,
     );
-    expect(await files.storageUsed({ type: "user", id: MEMBER.userId })).toBe(AVATAR.byteLength);
+    expect(await files.storageUsed({ type: "user", id: MEMBER.userId })).toBe(avatar.size);
   });
 
   it("counts Trashed Files until they are purged", async () => {
@@ -580,7 +581,7 @@ describe("a File owner's storage usage", () => {
     trashed.state = "trashed";
     purged.state = "purged";
 
-    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(PHOTO.byteLength);
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(trashed.size);
   });
 
   it("does not count uploads that were never completed", async () => {
@@ -619,5 +620,22 @@ describe("inspecting bytes during promotion", () => {
     expect(
       await refusal(files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId })),
     ).toMatchObject({ code: "upload_already_completed" });
+  });
+
+  it("stores a phone photo without its location metadata, as the same image", async () => {
+    const files = world();
+    const photo = await testImage("jpeg", { gps: true, width: 24, height: 12 });
+    expect((await sharp(photo).metadata()).exif).toBeDefined();
+
+    await files.upload(MEMBER, "product-photo", photo, "image/jpeg");
+
+    const [stored] = await files.storage.list();
+    const bytes = await files.storage.bytes(stored?.key ?? "");
+    const metadata = await sharp(bytes).metadata();
+    expect(metadata).toMatchObject({ format: "jpeg", width: 24, height: 12 });
+    expect(metadata.exif).toBeUndefined();
+    const { channels } = await sharp(bytes).stats();
+    // The fixture is a flat red: r 200, g 40, b 40.
+    expect(channels.map((channel) => Math.round(channel.mean / 10))).toEqual([20, 4, 4]);
   });
 });
