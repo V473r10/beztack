@@ -4,7 +4,8 @@
  *
  * The in-memory registry in `testing.ts` cannot show what this file proves:
  * the cap holds when requests race on separate connections, and a row lock
- * lets an upload complete once. Runs when TEST_DATABASE_URL names a throwaway
+ * lets an upload complete once, and Attachments change under File row locks.
+ * Runs when TEST_DATABASE_URL names a throwaway
  * database whose name ends in `_test` (the schema is dropped and rebuilt from
  * the real migrations); skipped otherwise, except on CI, where it must run.
  */
@@ -23,6 +24,8 @@ if (process.env.CI && !TEST_DATABASE_URL) {
 
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../../../../../packages/db/drizzle");
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
+const ADMIN = { userId: "user_admin", activeOrganizationId: "org_1" };
+const PRODUCT = { type: "test-product", id: "product_1" };
 const OTHER_MEMBER = { userId: "user_other", activeOrganizationId: "org_1" };
 const PHOTO = await testImage("jpeg");
 
@@ -81,7 +84,9 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       memberships: [
         { userId: MEMBER.userId, organizationId: "org_1" },
         { userId: OTHER_MEMBER.userId, organizationId: "org_1" },
+        { userId: ADMIN.userId, organizationId: "org_1", role: "admin" },
       ],
+      records: { product_1: { organizationId: "org_1" } },
       kinds,
       quotaBytes: () => quotaBytes ?? null,
       allowanceBytes,
@@ -206,6 +211,45 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       });
     }
     expect(await files.storage.list()).toHaveLength(1);
+  });
+
+  it("replaces a record's File, trashing the old one, and restores it with its Attachment", async () => {
+    const files = world();
+    const first = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const second = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.attach({ actor: MEMBER, fileId: first.id, record: PRODUCT, slot: "photo" });
+
+    await files.attach({
+      actor: MEMBER,
+      fileId: second.id,
+      record: PRODUCT,
+      slot: "photo",
+      replace: true,
+    });
+
+    expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toEqual([
+      { slot: "photo", file: expect.objectContaining({ id: second.id, state: "attached" }) },
+    ]);
+    await expect(files.resolveLink(first.id)).rejects.toMatchObject({ code: "file_not_found" });
+
+    const restored = await files.restore({ actor: ADMIN, fileId: first.id });
+
+    expect(restored.state).toBe("attached");
+    expect(
+      (await files.attachments({ actor: MEMBER, record: PRODUCT })).map(({ file }) => file.id),
+    ).toEqual([first.id, second.id]);
+  });
+
+  it("records one Attachment when the same File is attached to one slot in parallel", async () => {
+    const files = world();
+    const photo = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const attach = () =>
+      files.attach({ actor: MEMBER, fileId: photo.id, record: PRODUCT, slot: "photo" });
+
+    const results = await Promise.allSettled([attach(), attach(), attach()]);
+
+    expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+    expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toHaveLength(1);
   });
 
   it("never lets parallel upload requests together pass the Storage quota", async () => {

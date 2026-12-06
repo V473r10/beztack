@@ -74,9 +74,47 @@ export type StorageInstance = {
   copy?: (from: string, to: string, options: { contentType: string }) => Promise<void>;
 };
 
+/** What a record type's checks are asked about: one caller and one record. */
+export type RecordAccess = {
+  userId: string;
+  /**
+   * The caller's Active organization, already checked: `null` when they have
+   * none or are not a member of it.
+   */
+  activeOrganizationId: string | null;
+  recordId: string;
+};
+
+/**
+ * A record type the Derived project attaches Files to (GLOSSARY.md
+ * "Attachment", docs/adr/0008). Beztack makes no permission decisions of its
+ * own about a record: these two checks are the only ones it asks.
+ */
+export type RecordTypeDeclaration = {
+  /**
+   * Who this record type's records belong to: the caller's Active
+   * organization or the caller. Only Files of that same File owner may be
+   * attached, so a record never points at another owner's File.
+   */
+  owner: FileOwnerType;
+  /**
+   * May the caller change this record? Whoever may change it may add and
+   * remove its Attachments. Beztack still refuses an Attachment to a File of
+   * another File owner, whatever this answers.
+   */
+  canChange: (access: RecordAccess) => boolean | Promise<boolean>;
+  /**
+   * May the caller read this record? Whoever may read it may list its
+   * Attachments, and later read the Private Files attached to it.
+   */
+  canRead: (access: RecordAccess) => boolean | Promise<boolean>;
+};
+
 export type FilesDeclaration = {
   storage: Record<string, () => StorageInstance>;
   kinds: Record<string, FileKindDeclaration>;
+  /** The record types Files are attached to, by name. Default: none. */
+  records?: Record<string, RecordTypeDeclaration>;
 };
 
 export function defineFiles<T extends FilesDeclaration>(declaration: T): T {

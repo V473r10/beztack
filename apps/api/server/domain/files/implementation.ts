@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import {
   FILE_CACHE_MAX_AGE_SECONDS,
   type FileKindDeclaration,
+  type FilesActor,
   type FileLink,
   type FileOwner,
   type Files,
   FilesError,
   type FilesDeclaration,
   type FileSummary,
+  type RecordRef,
+  type RecordTypeDeclaration,
   type OperatorNotice,
   type Reconciliation,
   type StagingSweep,
@@ -15,7 +18,13 @@ import {
   type UploadLink,
 } from "./contract";
 import { inspect, inspects } from "./internal/inspection";
-import type { FileRecord, FileRegistry, UploadRecord } from "./internal/registry";
+import type {
+  AttachmentRecord,
+  FileRecord,
+  FileRegistry,
+  LockedFiles,
+  UploadRecord,
+} from "./internal/registry";
 
 /** How long an upload link stays valid. */
 export const UPLOAD_LINK_TTL_SECONDS = 5 * 60;
@@ -109,6 +118,8 @@ export type FilesDependencies = {
   storageAllowance?: (input: { organizationId: string; userId: string }) => Promise<number | null>;
   /** Membership check for organization-owned kinds. Default: nobody is a member. */
   isMember?: (userId: string, organizationId: string) => Promise<boolean>;
+  /** Organization admin check for restoring. Default: nobody is an admin. */
+  isOrganizationAdmin?: (userId: string, organizationId: string) => Promise<boolean>;
   /**
    * Where the browser relays bytes when the backend signs no links. Default:
    * the API's relay route, relative, for the client to resolve against the
@@ -128,6 +139,8 @@ const refusingRegistry: FileRegistry = {
   findUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   settleUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   findFile: () => Promise.reject(new Error("Files: no File registry configured")),
+  withLockedFiles: () => Promise.reject(new Error("Files: no File registry configured")),
+  findAttachments: () => Promise.reject(new Error("Files: no File registry configured")),
   listFileKeys: () => Promise.reject(new Error("Files: no File registry configured")),
   removeExpiredUploads: () => Promise.reject(new Error("Files: no File registry configured")),
   totalStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
@@ -149,11 +162,15 @@ function toSummary(file: FileRecord): FileSummary {
   };
 }
 
+/** A slot names where on a record a File goes, such as `photo`. */
+const SLOT_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
 /** Every dependency is optional and fails closed when omitted. */
 export function createFiles(dependencies: FilesDependencies = {}): Files {
   const declaration = dependencies.declaration ?? { storage: {}, kinds: {} };
   const registry = dependencies.registry ?? refusingRegistry;
   const isMember = dependencies.isMember ?? (async () => false);
+  const isOrganizationAdmin = dependencies.isOrganizationAdmin ?? (async () => false);
   const storageQuota = dependencies.storageQuota ?? (async () => 0);
   const storageAllowance = dependencies.storageAllowance ?? (async () => null);
   const relayUrl = dependencies.relayUrl ?? ((uploadId) => `/api/files/uploads/${uploadId}`);
@@ -221,6 +238,84 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         "type_not_allowed",
         `${kind.label} must be ${describeTypes(kind.types)}; this file is ${type || "of an unknown type"}.`,
       );
+    }
+  }
+
+  function recordType(name: string): RecordTypeDeclaration {
+    const records = declaration.records ?? {};
+    const type = Object.hasOwn(records, name) ? records[name] : undefined;
+    if (!type) {
+      throw new FilesError("unknown_record_type", `There is no record type named "${name}".`);
+    }
+    return type;
+  }
+
+  async function requireRecordAccess(
+    check: "canChange" | "canRead",
+    actor: FilesActor,
+    record: RecordRef,
+  ): Promise<void> {
+    const organizationId = actor.activeOrganizationId;
+    const allowed = await recordType(record.type)[check]({
+      userId: actor.userId,
+      // Only an Active organization the caller is a member of reaches the
+      // checks, so a Derived project never has to verify membership itself.
+      activeOrganizationId:
+        organizationId && (await isMember(actor.userId, organizationId)) ? organizationId : null,
+      recordId: record.id,
+    });
+    if (!allowed) {
+      throw new FilesError(
+        "record_access_denied",
+        check === "canChange"
+          ? "You may not change this record's files."
+          : "You may not read this record's files.",
+      );
+    }
+  }
+
+  function checkSlot(slot: string): void {
+    if (!SLOT_PATTERN.test(slot)) {
+      throw new FilesError(
+        "invalid_slot",
+        "A slot name is lowercase letters, digits, - or _, up to 64 characters.",
+      );
+    }
+  }
+
+  /**
+   * The owner of the caller's current context for a record type: their
+   * Active organization (as a member) or themselves. `null` when there is
+   * none, which no File's owner matches.
+   */
+  async function contextOwner(
+    type: RecordTypeDeclaration,
+    actor: FilesActor,
+  ): Promise<FileOwner | null> {
+    if (type.owner === "user") {
+      return { type: "user", id: actor.userId };
+    }
+    const organizationId = actor.activeOrganizationId;
+    if (!(organizationId && (await isMember(actor.userId, organizationId)))) {
+      return null;
+    }
+    return { type: "organization", id: organizationId };
+  }
+
+  /** Remove an Attachment, trashing its File when it was the File's last. */
+  async function removeAttachment(
+    locked: LockedFiles,
+    attachment: AttachmentRecord,
+    at: Date,
+  ): Promise<void> {
+    await locked.setAttachmentRemovedAt(attachment.id, at);
+    const remaining = await locked.liveAttachments({ fileId: attachment.fileId });
+    if (remaining.length === 0) {
+      await locked.updateFile(attachment.fileId, {
+        state: "trashed",
+        trashedAt: at,
+        trashedBy: "owner",
+      });
     }
   }
 
@@ -453,6 +548,8 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             hash: stored.hash,
             state: "pending",
             createdAt: now(),
+            trashedAt: null,
+            trashedBy: null,
           };
           return { decision: { status: "completed" as const, file }, result: file };
         },
@@ -462,6 +559,99 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         throw outcome;
       }
       return toSummary(outcome);
+    },
+
+    async attach({ actor, fileId, record, slot, replace = false }) {
+      checkSlot(slot);
+      await requireRecordAccess("canChange", actor, record);
+      const owner = await contextOwner(recordType(record.type), actor);
+
+      return await registry.withLockedFiles(async (locked) => {
+        const file = await locked.lockFile(fileId);
+        if (!file || (file.state !== "pending" && file.state !== "attached")) {
+          throw new FilesError("file_not_found", "This file is not available.");
+        }
+        if (!(owner && file.ownerType === owner.type && file.ownerId === owner.id)) {
+          throw new FilesError(
+            "file_owner_mismatch",
+            "This file belongs to another organization or user.",
+          );
+        }
+
+        const at = now();
+        const target = { recordType: record.type, recordId: record.id, slot };
+        const inSlot = await locked.liveAttachments(target);
+        if (!inSlot.some((attachment) => attachment.fileId === fileId)) {
+          await locked.addAttachment({
+            id: newId(),
+            fileId,
+            ...target,
+            createdAt: at,
+            removedAt: null,
+          });
+        }
+        if (file.state === "pending") {
+          await locked.updateFile(fileId, { state: "attached", trashedAt: null, trashedBy: null });
+        }
+        if (replace) {
+          for (const other of inSlot.filter((attachment) => attachment.fileId !== fileId)) {
+            await locked.lockFile(other.fileId);
+            await removeAttachment(locked, other, at);
+          }
+        }
+        return toSummary({ ...file, state: "attached" });
+      });
+    },
+
+    async detach({ actor, fileId, record, slot }) {
+      await requireRecordAccess("canChange", actor, record);
+
+      return await registry.withLockedFiles(async (locked) => {
+        const file = await locked.lockFile(fileId);
+        const attachment = file
+          ? (
+              await locked.liveAttachments({ recordType: record.type, recordId: record.id, slot })
+            ).find((candidate) => candidate.fileId === fileId)
+          : undefined;
+        if (!(file && attachment)) {
+          throw new FilesError("attachment_not_found", "This record has no such attachment.");
+        }
+        const at = now();
+        await removeAttachment(locked, attachment, at);
+        return toSummary((await locked.lockFile(fileId)) ?? file);
+      });
+    },
+
+    async attachments({ actor, record }) {
+      await requireRecordAccess("canRead", actor, record);
+      const rows = await registry.findAttachments({ recordType: record.type, recordId: record.id });
+      return rows.map(({ attachment, file }) => ({ slot: attachment.slot, file: toSummary(file) }));
+    },
+
+    async restore({ actor, fileId }) {
+      return await registry.withLockedFiles(async (locked) => {
+        const file = await locked.lockFile(fileId);
+        if (!file || file.state !== "trashed" || !file.trashedAt) {
+          throw new FilesError("file_not_found", "There is no such file in the trash.");
+        }
+        const allowed =
+          file.ownerType === "user"
+            ? file.ownerId === actor.userId
+            : await isOrganizationAdmin(actor.userId, file.ownerId);
+        if (!allowed) {
+          throw new FilesError(
+            "restore_not_allowed",
+            "Only an organization admin can restore its files.",
+          );
+        }
+        const removed = await locked.attachmentsRemovedAt(fileId, file.trashedAt);
+        for (const attachment of removed) {
+          await locked.setAttachmentRemovedAt(attachment.id, null);
+        }
+        const state = removed.length > 0 ? "attached" : "pending";
+        await locked.updateFile(fileId, { state, trashedAt: null, trashedBy: null });
+        return toSummary({ ...file, state, trashedAt: null, trashedBy: null });
+      });
     },
 
     async resolveLink(fileId) {

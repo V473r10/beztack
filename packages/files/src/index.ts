@@ -9,6 +9,8 @@ export {
   type FileOwnerType,
   type FilesDeclaration,
   type FileVisibility,
+  type RecordAccess,
+  type RecordTypeDeclaration,
   type StorageInstance,
 } from "./declaration";
 export { localDiskStorage, memoryStorage, vercelBlobPublicStorage } from "./storage";

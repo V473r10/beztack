@@ -1,3 +1,4 @@
+import { hasOrganizationRoleAtLeast } from "@beztack/auth";
 import { send } from "@beztack/email";
 import { db } from "@beztack/db";
 import declaration from "@/file-kinds";
@@ -38,6 +39,10 @@ export const files = createFiles({
   // No Storage allowance source exists yet: seat tiers come with seat billing.
   async isMember(userId, organizationId) {
     return (await organizationAccess.findMembership(userId, organizationId)) !== null;
+  },
+  async isOrganizationAdmin(userId, organizationId) {
+    const membership = await organizationAccess.findMembership(userId, organizationId);
+    return membership !== null && hasOrganizationRoleAtLeast(membership.role, "admin");
   },
   storageAlarmBytes: env.FILES_STORAGE_ALARM_BYTES,
   notifyOperator: emailOperators,
