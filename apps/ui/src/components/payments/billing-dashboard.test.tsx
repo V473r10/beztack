@@ -63,6 +63,45 @@ describe("BillingDashboard in Spanish", () => {
     expect(html).toContain("0% usado");
   });
 
+  it("shows the Files storage usage against the Storage quota", () => {
+    const html = renderInLanguage(
+      "en",
+      <UsageMetrics
+        storageUsage={{ usedBytes: 1.5 * 1024 ** 3, quotaBytes: 2 * 1024 ** 3 }}
+        tierConfig={TIER_CONFIG}
+      />,
+    );
+
+    expect(html).toContain("1.5 GB");
+    expect(html).toContain("2 GB");
+    expect(html).toContain("75% used");
+    expect(html).not.toContain("100 GB");
+  });
+
+  it("shows an unlimited Storage quota as infinite", () => {
+    const html = renderInLanguage(
+      "en",
+      <UsageMetrics
+        storageUsage={{ usedBytes: 1024, quotaBytes: null }}
+        tierConfig={{ ...TIER_CONFIG, limits: { storageBytes: 100 } }}
+      />,
+    );
+
+    expect(html).toContain("1 kB");
+    expect(html).toContain("∞");
+    expect(html).not.toContain("% used");
+  });
+
+  it("shows no storage usage it does not know yet", () => {
+    const html = renderInLanguage(
+      "en",
+      <UsageMetrics tierConfig={{ ...TIER_CONFIG, limits: { storageBytes: 1024 } }} />,
+    );
+
+    expect(html).toContain("—");
+    expect(html).not.toContain("% used");
+  });
+
   it("writes the membership status and its dates in Spanish", () => {
     const html = renderInLanguage(
       "es",

@@ -6,15 +6,24 @@ const mocks = vi.hoisted(() => ({
   cancel: { mutate: vi.fn(), isPending: false },
   membership: {} as Record<string, unknown>,
   refreshMembership: vi.fn(),
+  env: { VITE_SUBSCRIPTION_MODE: "organization" },
+  storageOwners: [] as unknown[],
+  dashboardProps: [] as Record<string, unknown>[],
 }));
 
-vi.mock("@/env", () => ({ env: { VITE_SUBSCRIPTION_MODE: "organization" } }));
+vi.mock("@/env", () => ({ env: mocks.env }));
 vi.mock("@/hooks/use-organizations", () => ({
   useActiveOrganization: () => ({ data: { id: "org_1" } }),
 }));
 vi.mock("@/hooks/use-pending-plan-change", () => ({
   usePendingPlanChange: () => mocks.pendingPlanChange,
   useCancelPendingPlanChange: () => mocks.cancel,
+}));
+vi.mock("@/hooks/use-storage-usage", () => ({
+  useStorageUsage: (owner: unknown) => {
+    mocks.storageOwners.push(owner);
+    return { data: { usedBytes: 512, quotaBytes: 1024 } };
+  },
 }));
 vi.mock("@/contexts/membership-context", () => ({
   useMembership: () => ({
@@ -33,7 +42,10 @@ vi.mock("@/contexts/membership-context", () => ({
 }));
 // The dashboard has its own concerns; this page test is about the notice.
 vi.mock("@/components/payments/billing-dashboard", () => ({
-  BillingDashboard: () => <div data-testid="billing-dashboard" />,
+  BillingDashboard: (props: Record<string, unknown>) => {
+    mocks.dashboardProps.push(props);
+    return <div data-testid="billing-dashboard" />;
+  },
 }));
 vi.mock("@/lib/format", () => ({
   formatDate: () => "November 1, 2026",
@@ -187,3 +199,30 @@ function findButton(node: unknown): Element | undefined {
   }
   return;
 }
+
+describe("Billing page storage usage", () => {
+  beforeEach(() => {
+    mocks.membership = {};
+    mocks.storageOwners.length = 0;
+    mocks.dashboardProps.length = 0;
+    mocks.env.VITE_SUBSCRIPTION_MODE = "organization";
+  });
+
+  it("shows the Active organization's Files storage in organization mode", () => {
+    renderToStaticMarkup(<Billing />);
+
+    expect(mocks.storageOwners).toContainEqual({ type: "organization", organizationId: "org_1" });
+    expect(mocks.dashboardProps.at(-1)?.storageUsage).toEqual({
+      usedBytes: 512,
+      quotaBytes: 1024,
+    });
+  });
+
+  it("shows the user's personal Files storage in user mode", () => {
+    mocks.env.VITE_SUBSCRIPTION_MODE = "user";
+
+    renderToStaticMarkup(<Billing />);
+
+    expect(mocks.storageOwners).toEqual([{ type: "user" }]);
+  });
+});

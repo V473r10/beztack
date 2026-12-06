@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { CustomerMeter } from "@/contexts/membership-context";
+import type { StorageUsage } from "@/hooks/use-storage-usage";
 import { formatLimit, formatNumber, STORAGE_BYTES_LIMIT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MembershipTierConfig } from "@/types/membership";
@@ -19,6 +20,12 @@ const UNLIMITED_LIMIT = -1;
 
 export type UsageMetricsProps = {
   meters?: CustomerMeter[];
+  /**
+   * The File owner's storage usage against its Storage quota, from Files.
+   * Absent while it loads or when it could not be read: the storage row then
+   * shows no usage rather than a zero it does not know.
+   */
+  storageUsage?: StorageUsage;
   tierConfig: MembershipTierConfig;
   onUpgrade?: () => void;
   className?: string;
@@ -26,7 +33,8 @@ export type UsageMetricsProps = {
 
 type UsageItemProps = {
   label: string;
-  current: number;
+  /** `null` when the usage is not known. */
+  current: number | null;
   limit: number;
   icon: React.ComponentType<{ className?: string }>;
   format?: (value: number) => string;
@@ -41,6 +49,14 @@ const usageIcons = {
   teams: Users,
 } as const;
 
+/** Share of `limit` used, capped at 100. A zero limit is full as soon as anything is used. */
+function usagePercentage(current: number, limit: number): number {
+  if (limit <= 0) {
+    return current > 0 ? PERCENTAGE_MAX : PERCENTAGE_MIN;
+  }
+  return Math.min((current / limit) * PERCENTAGE_MAX, PERCENTAGE_MAX);
+}
+
 function UsageItem({
   label,
   current,
@@ -50,12 +66,10 @@ function UsageItem({
   warningThreshold = 80,
 }: UsageItemProps) {
   const { t } = useTranslation();
-  const percentage =
-    limit === UNLIMITED_LIMIT
-      ? PERCENTAGE_MIN
-      : Math.min((current / limit) * PERCENTAGE_MAX, PERCENTAGE_MAX);
-  const isNearLimit = limit !== UNLIMITED_LIMIT && percentage >= warningThreshold;
-  const isOverLimit = limit !== UNLIMITED_LIMIT && current > limit;
+  const isMetered = limit !== UNLIMITED_LIMIT && current !== null;
+  const percentage = isMetered ? usagePercentage(current, limit) : PERCENTAGE_MIN;
+  const isNearLimit = isMetered && percentage >= warningThreshold;
+  const isOverLimit = isMetered && current > limit;
 
   return (
     <div className="space-y-3">
@@ -66,9 +80,10 @@ function UsageItem({
         </div>
         <div className="text-right">
           <div className="font-medium text-sm">
-            {format(current)} {"/"} {limit === UNLIMITED_LIMIT ? "∞" : format(limit)}
+            {current === null ? "—" : format(current)} {"/"}{" "}
+            {limit === UNLIMITED_LIMIT ? "∞" : format(limit)}
           </div>
-          {limit !== UNLIMITED_LIMIT && (
+          {isMetered && (
             <div className="text-muted-foreground text-xs">
               {t("billing.usage.percentUsed", { percent: percentage.toFixed(0) })}
             </div>
@@ -76,7 +91,7 @@ function UsageItem({
         </div>
       </div>
 
-      {limit !== UNLIMITED_LIMIT && (
+      {isMetered && (
         <div className="space-y-2">
           <Progress
             className={cn(
@@ -104,34 +119,48 @@ function UsageItem({
   );
 }
 
-export function UsageMetrics({ meters = [], tierConfig, onUpgrade, className }: UsageMetricsProps) {
+export function UsageMetrics({
+  meters = [],
+  storageUsage,
+  tierConfig,
+  onUpgrade,
+  className,
+}: UsageMetricsProps) {
   const { t } = useTranslation();
-  // Mock current usage data based on meters or use defaults
-  const getCurrentUsage = (key: string) => {
+  // Storage is measured by Files against the Storage quota, which can differ
+  // from the tier's catalog limit (an Admin tier override, later seats and
+  // add-ons). Other limits still come from Payment provider meters.
+  const getUsage = (key: string, catalogLimit: number) => {
+    if (key === STORAGE_BYTES_LIMIT) {
+      return storageUsage
+        ? { current: storageUsage.usedBytes, limit: storageUsage.quotaBytes ?? UNLIMITED_LIMIT }
+        : { current: null, limit: catalogLimit };
+    }
     const meter = meters.find((m: CustomerMeter) => m.id?.includes(key));
-    return meter?.value || 0;
+    return { current: meter?.value || 0, limit: catalogLimit };
   };
 
-  const usageData = Object.entries(tierConfig.limits || {}).map(([key, limit]) => ({
+  const usageData = Object.entries(tierConfig.limits || {}).map(([key, catalogLimit]) => ({
     key,
     label: t(`pricing.limits.${key}`, {
       defaultValue: key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, " $1"),
     }),
-    current: getCurrentUsage(key),
-    limit,
+    ...getUsage(key, catalogLimit),
     icon: usageIcons[key as keyof typeof usageIcons] || Database,
     format: (value: number) => formatLimit(key, value),
   }));
 
-  const hasNearLimitUsage = usageData.some(
-    (item) =>
-      item.limit !== UNLIMITED_LIMIT &&
-      (item.current / item.limit) * PERCENTAGE_MAX >= WARNING_THRESHOLD_DEFAULT,
+  const meteredUsage = usageData.flatMap((item) =>
+    item.limit !== UNLIMITED_LIMIT && item.current !== null
+      ? [{ current: item.current, limit: item.limit }]
+      : [],
   );
 
-  const hasOverLimitUsage = usageData.some(
-    (item) => item.limit !== UNLIMITED_LIMIT && item.current > item.limit,
+  const hasNearLimitUsage = meteredUsage.some(
+    (item) => usagePercentage(item.current, item.limit) >= WARNING_THRESHOLD_DEFAULT,
   );
+
+  const hasOverLimitUsage = meteredUsage.some((item) => item.current > item.limit);
 
   return (
     <Card className={cn("w-full", className)}>

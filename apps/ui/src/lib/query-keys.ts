@@ -87,6 +87,20 @@ export const productKeys = {
 } as const;
 
 // =============================================================================
+// Files
+// =============================================================================
+
+const FILES_ROOT = ["files"] as const;
+
+export const fileKeys = {
+  all: () => FILES_ROOT,
+  /** A File owner's storage usage against its Storage quota: the user's own
+   * (`organizationId` absent) or an organization's, keyed by its id. */
+  storage: (owner: "user" | "organization", organizationId?: string) =>
+    [...FILES_ROOT, "storage", owner, organizationId] as const,
+} as const;
+
+// =============================================================================
 // Account
 // =============================================================================
 
@@ -131,6 +145,7 @@ export const aiKeys = {
 export const queryKeys = {
   admin: adminKeys,
   ai: aiKeys,
+  files: fileKeys,
   organizations: organizationKeys,
   products: productKeys,
   subscriptions: subscriptionKeys,
