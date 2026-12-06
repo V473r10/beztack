@@ -167,15 +167,15 @@ Binary content, such as an image or a document, that Beztack stores and serves f
 _Avoid_: asset, upload, blob
 
 **Public File**:
-A **File** anyone with its link may read, for content that anonymous visitors see.
+A **File** anyone with its link may read, for content that anonymous visitors see. Its **File kind** declares it public, and a File never changes between public and private.
 _Avoid_: shared file, open file
 
 **Private File**:
-A **File** that only authorized users may read, through links that expire. A File is private unless it is made public.
+A **File** that only users allowed by the records it is attached to may read, through links that expire. A **File kind** is private unless it is declared public.
 _Avoid_: protected file, internal file
 
 **File owner**:
-The organization or user a **File** belongs to, fixed when it is uploaded. No one outside the File owner can ever reach the File.
+The organization or user a **File** belongs to, fixed when it is uploaded. Only the File owner's side can upload, attach or trash its Files. Who may read them is decided by their **Attachments**.
 _Avoid_: uploader, author
 
 **Uploader**:
@@ -199,16 +199,24 @@ The storage backend that holds a **File**'s bytes. The Files of one **Derived pr
 _Avoid_: provider, bucket
 
 **Storage quota**:
-The most bytes of **Files** a **File owner** may keep, set per tier in the **Pricing catalog**. A **Trashed File** counts until it is purged, and **Image variants** never count.
+The most bytes of **Files** a **File owner** may keep: the sum of what each of its entitlements contributes, as the **Pricing catalog** declares (its tier, and later seats and storage add-ons). A **Trashed File** counts until it is purged, and **Image variants** never count.
 _Avoid_: storage limit, disk space
 
+**Storage allowance**:
+The most bytes one member may upload into an organization's **Files**, set by their seat's tier. Going past it only stops that member's uploads. It never starts a **Storage overage**.
+_Avoid_: personal quota, seat quota
+
 **Storage overage**:
-The state of a **File owner** that stores more than its **Storage quota** allows, usually after a **Downgrade** or a cancellation. It starts with a grace period, after which the File owner's **Files** become read-only and **Public Files** stop being served.
+The state of a **File owner** that stores more than its **Storage quota** allows, which happens only when the quota drops, such as after a **Downgrade**, a cancellation or a removed seat. It starts with a grace period, after which the File owner's **Files** become read-only and **Public Files** stop being served.
 _Avoid_: over limit, quota breach
 
 **Image variant**:
 A resized version of an image **File**, declared by its **File kind** and made the first time it is requested.
 _Avoid_: thumbnail (one kind of variant), resize
+
+**Staged upload**:
+Bytes a browser has sent to storage that Beztack has not yet checked. Only a checked Staged upload becomes a **File**, under a key no browser was ever given.
+_Avoid_: temporary file, upload
 
 **Pending File**:
 A **File** that has been uploaded but has no **Attachment**.
