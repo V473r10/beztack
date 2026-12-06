@@ -98,6 +98,9 @@ export const fileKeys = {
    * (`organizationId` absent) or an organization's, keyed by its id. */
   storage: (owner: "user" | "organization", organizationId?: string) =>
     [...FILES_ROOT, "storage", owner, organizationId] as const,
+  /** A record's Attachments. */
+  attachments: (recordType: string, recordId: string) =>
+    [...FILES_ROOT, "attachments", recordType, recordId] as const,
 } as const;
 
 // =============================================================================

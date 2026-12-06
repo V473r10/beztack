@@ -62,7 +62,10 @@ export type StorageInstance = {
 /** What a record type's checks are asked about: one caller and one record. */
 export type RecordAccess = {
   userId: string;
-  /** The caller's Active organization, from their session. */
+  /**
+   * The caller's Active organization, already checked: `null` when they have
+   * none or are not a member of it.
+   */
   activeOrganizationId: string | null;
   recordId: string;
 };

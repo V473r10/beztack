@@ -1,16 +1,25 @@
-import { type ChangeEvent, useId } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ChangeEvent, useId, useState } from "react";
 import { Link } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { attachFile, type RecordRef, useRecordAttachments } from "@/hooks/use-attachments";
 import { useFileUpload } from "@/hooks/use-file-upload";
+import { useActiveOrganization } from "@/hooks/use-organizations";
 import { isOrganizationRequiredError } from "@/lib/billing-errors";
+import { queryKeys } from "@/lib/query-keys";
 
 /** The Template's example File kind, declared in `apps/api/file-kinds.ts`. */
 const KIND = "product-photo";
+/**
+ * The Template's example record type, also declared in `file-kinds.ts`:
+ * each organization's one example product, whose id is the organization's.
+ */
+const RECORD_TYPE = "example-product";
+const SLOT = "photo";
 const ACCEPT = "image/jpeg,image/png,image/webp";
 const PERCENT = 100;
 
@@ -20,17 +29,40 @@ function errorMessage(error: unknown): string {
 
 /**
  * Example: upload a product photo, a Public File owned by the Active
- * organization, and show it through its stable `/files/<id>` link.
+ * organization, attach it to the organization's example product, and show
+ * the product's photo through its Attachment and stable `/files/<id>` link.
+ * Uploading again replaces the photo; the old one goes to the trash.
  */
 export default function FilesDemo() {
   const inputId = useId();
-  const { state, upload, reset } = useFileUpload(KIND);
+  const queryClient = useQueryClient();
+  const { state, upload } = useFileUpload(KIND);
+  const { data: organization } = useActiveOrganization();
+  const product: RecordRef | null = organization
+    ? { type: RECORD_TYPE, id: organization.id }
+    : null;
+  const { data: attachments } = useRecordAttachments(product);
+  const photo = attachments?.find((attachment) => attachment.slot === SLOT)?.file;
+  const [attachError, setAttachError] = useState<unknown>(null);
 
-  function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
+  async function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (file) {
-      upload(file);
+    setAttachError(null);
+    if (!file) {
+      return;
+    }
+    const uploaded = await upload(file);
+    if (!(uploaded && product)) {
+      return;
+    }
+    try {
+      await attachFile({ fileId: uploaded.id, record: product, slot: SLOT, replace: true });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.files.attachments(product.type, product.id),
+      });
+    } catch (error) {
+      setAttachError(error);
     }
   }
 
@@ -39,14 +71,14 @@ export default function FilesDemo() {
       <div className="space-y-2">
         <h1 className="font-bold text-4xl">Files Demo</h1>
         <p className="text-muted-foreground">
-          Upload a product photo. The bytes go straight to storage, and the photo is served through
-          its stable link.
+          Upload a photo for your organization's example product. The bytes go straight to storage,
+          the photo is attached to the product, and the product shows it through its stable link.
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Product photo</CardTitle>
+          <CardTitle>Example product photo</CardTitle>
           <CardDescription>JPEG, PNG or WebP, up to 5 MB.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -88,19 +120,22 @@ export default function FilesDemo() {
               </Alert>
             ))}
 
-          {state.status === "done" && (
+          {attachError !== null && (
+            <Alert variant="destructive">
+              <AlertTitle>Attaching refused</AlertTitle>
+              <AlertDescription>{errorMessage(attachError)}</AlertDescription>
+            </Alert>
+          )}
+
+          {photo && (
             <div className="space-y-3">
-              <img
-                alt="Uploaded product"
-                className="max-h-64 rounded-md border"
-                src={state.file.url}
-              />
+              <img alt="Example product" className="max-h-64 rounded-md border" src={photo.url} />
               <p className="break-all text-muted-foreground text-sm">
-                Stable link: <a href={state.file.url}>{state.file.path}</a>
+                Stable link: <a href={photo.url}>{photo.path}</a>
               </p>
-              <Button onClick={reset} variant="outline">
-                Upload another
-              </Button>
+              <p className="text-muted-foreground text-sm">
+                Uploading another photo replaces this one, which goes to the trash.
+              </p>
             </div>
           )}
         </CardContent>

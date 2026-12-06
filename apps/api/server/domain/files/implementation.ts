@@ -201,9 +201,13 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     actor: FilesActor,
     record: RecordRef,
   ): Promise<void> {
+    const organizationId = actor.activeOrganizationId;
     const allowed = await recordType(record.type)[check]({
       userId: actor.userId,
-      activeOrganizationId: actor.activeOrganizationId ?? null,
+      // Only an Active organization the caller is a member of reaches the
+      // checks, so a Derived project never has to verify membership itself.
+      activeOrganizationId:
+        organizationId && (await isMember(actor.userId, organizationId)) ? organizationId : null,
       recordId: record.id,
     });
     if (!allowed) {

@@ -12,6 +12,12 @@
  *   File as its Storage location, so rename it only together with a
  *   migration of the existing Files. A File kind never changes visibility,
  *   so public and private kinds need separate instances.
+ * - Each record type you attach Files to is declared under `records`, with
+ *   who its records belong to and two checks of yours: who may change the
+ *   record (and so its Attachments) and who may read it. Beztack asks only
+ *   these checks about a record, and always refuses attaching another File
+ *   owner's File. The Active organization the checks receive is one the
+ *   caller is a member of, or `null`.
  */
 import {
   defineFiles,
@@ -45,6 +51,16 @@ export default defineFiles({
       storage: "public",
       maxSize: 5 * MB,
       types: ["image/jpeg", "image/png", "image/webp"],
+    },
+  },
+  records: {
+    // An example: each organization's one example product, whose id is the
+    // organization's id. Your own record types look up the record and check
+    // your own rules, such as roles or who created it.
+    "example-product": {
+      owner: "organization",
+      canChange: ({ activeOrganizationId, recordId }) => activeOrganizationId === recordId,
+      canRead: ({ activeOrganizationId, recordId }) => activeOrganizationId === recordId,
     },
   },
 });

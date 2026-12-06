@@ -125,6 +125,19 @@ describe("the record type's change check", () => {
   });
 });
 
+describe("what the record type's checks are told", () => {
+  it("leaves out an Active organization the caller is not a member of", async () => {
+    const files = world({ records: { product_3: { organizationId: "org_3" } } });
+    const formerMember = { userId: MEMBER.userId, activeOrganizationId: "org_3" };
+
+    const error = await refusal(
+      files.attachments({ actor: formerMember, record: { type: "test-product", id: "product_3" } }),
+    );
+
+    expect(error.code).toBe("record_access_denied");
+  });
+});
+
 describe("removing Attachments", () => {
   const ADMIN = { userId: "user_admin", activeOrganizationId: "org_1" };
 
