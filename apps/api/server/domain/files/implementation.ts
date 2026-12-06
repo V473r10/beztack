@@ -7,6 +7,9 @@ import {
   FilesError,
   type FilesDeclaration,
   type FileSummary,
+  type OperatorNotice,
+  type Reconciliation,
+  type StagingSweep,
   type StorageInstance,
   type UploadLink,
 } from "./contract";
@@ -28,6 +31,16 @@ export const DEFAULT_FILE_CAP = 10_000;
 
 const STAGING_PREFIX = "staging/";
 
+/** Where Files live: every File owner's prefix sits under one of these. */
+const OWNER_PREFIXES = ["orgs/", "users/"] as const;
+
+/**
+ * How old an object the registry does not know must be before
+ * reconciliation deletes it. Promotion writes the bytes before the File row
+ * commits, so a newer object may be a File still being recorded.
+ */
+export const RECONCILE_MIN_AGE_MS = 60 * 60 * 1000;
+
 function stagingKey(uploadId: string): string {
   return `${STAGING_PREFIX}${uploadId}`;
 }
@@ -35,6 +48,16 @@ function stagingKey(uploadId: string): string {
 /** The File owner's prefix: only Beztack ever writes under it. */
 function ownerPrefix(owner: FileOwner): string {
   return owner.type === "organization" ? `orgs/${owner.id}` : `users/${owner.id}`;
+}
+
+/** Every object under `prefix`, following the adapter's pages. */
+async function* listKeys(instance: StorageInstance, prefix: string) {
+  let cursor: string | undefined;
+  do {
+    const page = await instance.adapter.list({ prefix, cursor });
+    yield* page.items;
+    cursor = page.cursor;
+  } while (cursor);
 }
 
 function filePath(fileId: string): string {
@@ -90,6 +113,10 @@ export type FilesDependencies = {
    * API's URL.
    */
   relayUrl?: (uploadId: string) => string;
+  /** The storage alarm's threshold, in bytes. Default: no alarm. */
+  storageAlarmBytes?: number;
+  /** Tell Beztack's operator. Default: refuse, so a notice is never lost silently. */
+  notifyOperator?: (notice: OperatorNotice) => Promise<void>;
   now?: () => Date;
   newId?: () => string;
 };
@@ -99,6 +126,10 @@ const refusingRegistry: FileRegistry = {
   findUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   settleUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   findFile: () => Promise.reject(new Error("Files: no File registry configured")),
+  listFileKeys: () => Promise.reject(new Error("Files: no File registry configured")),
+  removeExpiredUploads: () => Promise.reject(new Error("Files: no File registry configured")),
+  totalStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
+  setStorageAlarm: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
 };
 
@@ -123,6 +154,10 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
   const storageQuota = dependencies.storageQuota ?? (async () => 0);
   const storageAllowance = dependencies.storageAllowance ?? (async () => null);
   const relayUrl = dependencies.relayUrl ?? ((uploadId) => `/api/files/uploads/${uploadId}`);
+  const storageAlarmBytes = dependencies.storageAlarmBytes ?? null;
+  const notifyOperator =
+    dependencies.notifyOperator ??
+    (() => Promise.reject(new Error("Files: no way to notify the operator configured")));
   const now = dependencies.now ?? (() => new Date());
   const newId = dependencies.newId ?? (() => randomUUID());
 
@@ -419,6 +454,107 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
 
     async storageUsed(owner) {
       return await registry.sumStoredBytes({ ownerType: owner.type, ownerId: owner.id });
+    },
+
+    async sweepStaging() {
+      // An upload can complete until its link expires plus the grace; only
+      // after that is its Staged upload abandoned.
+      const deadline = new Date(now().getTime() - COMPLETION_GRACE_MS);
+      const sweep: StagingSweep = { deletedObjects: 0, removedUploads: 0 };
+
+      for (const name of Object.keys(declaration.storage)) {
+        const instance = storage(name);
+        const abandoned: string[] = [];
+        for await (const object of listKeys(instance, STAGING_PREFIX)) {
+          const upload = await registry.findUpload(object.key.slice(STAGING_PREFIX.length));
+          const live = upload?.status === "uploading" && upload.expiresAt >= deadline;
+          if (!live) {
+            abandoned.push(object.key);
+          }
+        }
+        // Deleted after the walk, so deleting never shifts the adapter's pages.
+        for (const key of abandoned) {
+          await instance.adapter.delete(key);
+        }
+        sweep.deletedObjects += abandoned.length;
+      }
+
+      // Rows go after their objects: a failed delete leaves the row, and the
+      // next sweep retries it.
+      sweep.removedUploads = await registry.removeExpiredUploads(deadline);
+      return sweep;
+    },
+
+    async reconcile() {
+      const report: Reconciliation = { deletedObjects: [], missingFiles: [] };
+      const oldEnough = now().getTime() - RECONCILE_MIN_AGE_MS;
+
+      for (const name of Object.keys(declaration.storage)) {
+        const instance = storage(name);
+        // Listed before the registry is read: a File recorded in between is
+        // then known, never mistaken for an unknown object.
+        const stored = new Map<string, number | undefined>();
+        for (const prefix of OWNER_PREFIXES) {
+          for await (const object of listKeys(instance, prefix)) {
+            stored.set(object.key, object.lastModified);
+          }
+        }
+        const registered = await registry.listFileKeys(name);
+        const known = new Set(registered.map((file) => file.key));
+
+        for (const file of registered) {
+          if (!stored.has(file.key)) {
+            report.missingFiles.push({ storageLocation: name, key: file.key, fileId: file.id });
+          }
+        }
+        for (const [key, lastModified] of stored) {
+          // An object with no time stamp cannot be proven old: it is kept.
+          if (known.has(key) || lastModified === undefined || lastModified > oldEnough) {
+            continue;
+          }
+          await instance.adapter.delete(key);
+          report.deletedObjects.push({ storageLocation: name, key });
+        }
+      }
+
+      if (report.missingFiles.length > 0) {
+        const lines = report.missingFiles.map(
+          (file) => `- File ${file.fileId}: ${file.storageLocation} ${file.key}`,
+        );
+        await notifyOperator({
+          subject: `Files: ${report.missingFiles.length} File(s) missing their bytes`,
+          text: [
+            "Reconciliation found Files in the registry whose bytes storage does not have.",
+            "Nothing was changed; resolve each one by hand.",
+            "",
+            ...lines,
+          ].join("\n"),
+        });
+      }
+      return report;
+    },
+
+    async checkStorageAlarm() {
+      const totalBytes = await registry.totalStoredBytes();
+      if (storageAlarmBytes === null) {
+        return { totalBytes, thresholdBytes: null, notified: false };
+      }
+      const over = totalBytes > storageAlarmBytes;
+      const changed = await registry.setStorageAlarm(over, now());
+      if (!(over && changed)) {
+        return { totalBytes, thresholdBytes: storageAlarmBytes, notified: false };
+      }
+      try {
+        await notifyOperator({
+          subject: "Files: storage passed its alarm threshold",
+          text: `Files now store ${formatBytes(totalBytes)}, over the alarm threshold of ${formatBytes(storageAlarmBytes)}.`,
+        });
+      } catch (error) {
+        // Lower the alarm again so the next check retries the notice.
+        await registry.setStorageAlarm(false, now());
+        throw error;
+      }
+      return { totalBytes, thresholdBytes: storageAlarmBytes, notified: true };
     },
   };
 

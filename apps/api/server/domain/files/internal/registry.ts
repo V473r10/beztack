@@ -74,6 +74,24 @@ export interface FileRegistry {
 
   findFile(fileId: string): Promise<FileRecord | null>;
 
+  /**
+   * Delete the `uploading` rows whose link expired before `before`, and
+   * answer how many went.
+   */
+  removeExpiredUploads(before: Date): Promise<number>;
+
+  /** Id and key of every File in the storage location not yet `purged`. */
+  listFileKeys(storageLocation: string): Promise<Array<{ id: string; key: string }>>;
+
   /** The total size of the owner's Files in any state but `purged`. */
   sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
+
+  /** The total size of every File in any state but `purged`. */
+  totalStoredBytes(): Promise<number>;
+
+  /**
+   * Raise or clear the storage alarm, and answer whether this call changed
+   * it. Concurrent calls change it once.
+   */
+  setStorageAlarm(raised: boolean, at: Date): Promise<boolean>;
 }

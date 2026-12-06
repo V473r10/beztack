@@ -1,9 +1,16 @@
-import { file as fileTable, fileUpload as fileUploadTable } from "@beztack/db";
-import { and, eq, gt, ne, sql } from "drizzle-orm";
+import {
+  file as fileTable,
+  fileStorageAlarm as fileStorageAlarmTable,
+  fileUpload as fileUploadTable,
+} from "@beztack/db";
+import { and, eq, gt, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { FileOwnerType, FileState } from "../contract";
 import type { FileRecord, FileRegistry, UploadRecord } from "./registry";
 
 type Database = (typeof import("@beztack/db"))["db"];
+
+/** The one storage alarm row. */
+const STORAGE_ALARM_ID = "total";
 
 type UploadRow = typeof fileUploadTable.$inferSelect;
 type FileRow = typeof fileTable.$inferSelect;
@@ -129,6 +136,21 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
       return row ? toFile(row) : null;
     },
 
+    async listFileKeys(storageLocation) {
+      return await db
+        .select({ id: fileTable.id, key: fileTable.key })
+        .from(fileTable)
+        .where(and(eq(fileTable.storageLocation, storageLocation), ne(fileTable.state, "purged")));
+    },
+
+    async removeExpiredUploads(before) {
+      const removed = await db
+        .delete(fileUploadTable)
+        .where(and(eq(fileUploadTable.status, "uploading"), lt(fileUploadTable.expiresAt, before)))
+        .returning({ id: fileUploadTable.id });
+      return removed.length;
+    },
+
     async sumStoredBytes({ ownerType, ownerId }) {
       const [row] = await db
         .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
@@ -142,6 +164,42 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         );
       // Postgres answers sum() as numeric, which the driver hands over as a string.
       return Number(row?.value ?? 0);
+    },
+
+    async totalStoredBytes() {
+      const [row] = await db
+        .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
+        .from(fileTable)
+        .where(ne(fileTable.state, "purged"));
+      return Number(row?.value ?? 0);
+    },
+
+    async setStorageAlarm(raised, at) {
+      if (raised) {
+        // Inserts the row the first time; afterwards raises it only if it was
+        // lowered, so concurrent checks raise it once.
+        const changed = await db
+          .insert(fileStorageAlarmTable)
+          .values({ id: STORAGE_ALARM_ID, raisedAt: at })
+          .onConflictDoUpdate({
+            target: fileStorageAlarmTable.id,
+            set: { raisedAt: at },
+            setWhere: sql`${fileStorageAlarmTable.raisedAt} is null`,
+          })
+          .returning({ id: fileStorageAlarmTable.id });
+        return changed.length > 0;
+      }
+      const changed = await db
+        .update(fileStorageAlarmTable)
+        .set({ raisedAt: null })
+        .where(
+          and(
+            eq(fileStorageAlarmTable.id, STORAGE_ALARM_ID),
+            isNotNull(fileStorageAlarmTable.raisedAt),
+          ),
+        )
+        .returning({ id: fileStorageAlarmTable.id });
+      return changed.length > 0;
     },
   };
 }
