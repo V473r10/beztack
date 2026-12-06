@@ -482,6 +482,11 @@ export const file = pgTable(
     trashedAt: timestamp("trashed_at", { withTimezone: true }),
     /** `owner | beztack`: who trashed it; null unless it is trashed. */
     trashedBy: text("trashed_by"),
+    /**
+     * When the File last became pending: at completion, or when restored
+     * without Attachments. Orphan cleanup counts its 24 hours from here.
+     */
+    pendingSince: timestamp("pending_since", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -492,6 +497,13 @@ export const file = pgTable(
     uniqueIndex("file_from_upload_uidx").on(table.uploadId),
     uniqueIndex("file_storage_key_uidx").on(table.storageLocation, table.key),
     index("file_owner_kind_state_idx").on(table.ownerType, table.ownerId, table.kind, table.state),
+    // The daily cleanup's two scans: Orphaned Files and expired trash.
+    index("file_pending_since_idx")
+      .on(table.pendingSince)
+      .where(sql`${table.state} = 'pending'`),
+    index("file_trashed_at_idx")
+      .on(table.trashedAt)
+      .where(sql`${table.state} = 'trashed'`),
   ],
 );
 
