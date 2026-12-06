@@ -521,6 +521,21 @@ export const fileAttachment = pgTable(
   ],
 );
 
+/**
+ * The storage alarm's state: one row, raised while the total bytes stored are
+ * over the threshold, so the operator is notified once per crossing.
+ */
+export const fileStorageAlarm = pgTable("file_storage_alarm", {
+  /** Always `total`: there is one alarm. */
+  id: text("id").primaryKey(),
+  /** When the current crossing was notified; `null` while under the threshold. */
+  raisedAt: timestamp("raised_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
 // Export schema object for Better Auth drizzle adapter
 export const schema = {
   user,
@@ -543,4 +558,5 @@ export const schema = {
   fileUpload,
   file,
   fileAttachment,
+  fileStorageAlarm,
 };

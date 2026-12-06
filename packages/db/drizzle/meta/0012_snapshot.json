@@ -1,5 +1,5 @@
 {
-  "id": "ef500f1c-6e27-4843-8e52-40fe4078d50e",
+  "id": "0e7d1481-d047-43c9-9c09-0ac3797ece46",
   "prevId": "076ff9c2-6549-4e83-8120-d47dc5396656",
   "version": "7",
   "dialect": "postgresql",
@@ -409,18 +409,6 @@
           "notNull": true,
           "default": "'pending'"
         },
-        "trashed_at": {
-          "name": "trashed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "trashed_by": {
-          "name": "trashed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -514,8 +502,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.file_attachment": {
-      "name": "file_attachment",
+    "public.file_storage_alarm": {
+      "name": "file_storage_alarm",
       "schema": "",
       "columns": {
         "id": {
@@ -524,113 +512,22 @@
           "primaryKey": true,
           "notNull": true
         },
-        "file_id": {
-          "name": "file_id",
-          "type": "text",
+        "raised_at": {
+          "name": "raised_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "record_type": {
-          "name": "record_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "record_id": {
-          "name": "record_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
-      "indexes": {
-        "file_attachment_live_uidx": {
-          "name": "file_attachment_live_uidx",
-          "columns": [
-            {
-              "expression": "file_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "record_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "record_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slot",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"file_attachment\".\"removed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "file_attachment_record_idx": {
-          "name": "file_attachment_record_idx",
-          "columns": [
-            {
-              "expression": "record_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "record_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"file_attachment\".\"removed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "file_attachment_file_id_file_id_fk": {
-          "name": "file_attachment_file_id_file_id_fk",
-          "tableFrom": "file_attachment",
-          "tableTo": "file",
-          "columnsFrom": ["file_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

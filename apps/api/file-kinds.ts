@@ -6,7 +6,8 @@
  *
  * - A File kind fixes the File owner (`organization` or `user`), whether its
  *   Files are public, the types and size it accepts, and how many Pending
- *   Files one owner may hold (`pendingCap`, default 50). Never allow SVG
+ *   Files one owner may hold (`pendingCap`, default 50) and how many Files
+ *   it may keep in all (`fileCap`, default 10,000). Never allow SVG
  *   unless you sanitize it: it can carry scripts.
  * - Each storage instance is one backend. Its name is recorded with every
  *   File as its Storage location, so rename it only together with a

@@ -1,9 +1,10 @@
 import {
   fileAttachment as attachmentTable,
   file as fileTable,
+  fileStorageAlarm as fileStorageAlarmTable,
   fileUpload as fileUploadTable,
 } from "@beztack/db";
-import { and, asc, count, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { FileOwnerType, FileState } from "../contract";
 import type {
   AttachmentRecord,
@@ -14,6 +15,9 @@ import type {
 } from "./registry";
 
 type Database = (typeof import("@beztack/db"))["db"];
+
+/** The one storage alarm row. */
+const STORAGE_ALARM_ID = "total";
 
 type UploadRow = typeof fileUploadTable.$inferSelect;
 type FileRow = typeof fileTable.$inferSelect;
@@ -118,42 +122,56 @@ function lockedFiles(tx: Transaction): LockedFiles {
 /** The File registry on Postgres. */
 export function createDatabaseFileRegistry(db: Database): FileRegistry {
   return {
-    async reserveUpload({ upload, cap, inFlightSince }) {
+    async reserveUpload({ upload, inFlightSince }, check) {
       return await db.transaction(async (tx) => {
-        // Serialize reservations per owner and kind for the rest of the
-        // transaction, so two requests never both see room under the cap.
-        const lockKey = `files:${upload.ownerType}:${upload.ownerId}:${upload.kind}`;
+        // Serialize reservations per File owner for the rest of the
+        // transaction, so two requests never both see room under a cap or
+        // the Storage quota.
+        const lockKey = `files:${upload.ownerType}:${upload.ownerId}`;
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
 
-        const [pending] = await tx
-          .select({ value: count() })
+        const [files] = await tx
+          .select({
+            pendingOfKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind} and ${fileTable.state} = 'pending')::int`,
+            ofKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind})::int`,
+            bytes: sql<string>`coalesce(sum(${fileTable.size}), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileTable.size}) filter (where ${fileTable.uploaderId} = ${upload.uploaderId}), 0)`,
+          })
           .from(fileTable)
           .where(
             and(
               eq(fileTable.ownerType, upload.ownerType),
               eq(fileTable.ownerId, upload.ownerId),
-              eq(fileTable.kind, upload.kind),
-              eq(fileTable.state, "pending"),
+              ne(fileTable.state, "purged"),
             ),
           );
         const [inFlight] = await tx
-          .select({ value: count() })
+          .select({
+            ofKind: sql<number>`count(*) filter (where ${fileUploadTable.kind} = ${upload.kind})::int`,
+            bytes: sql<string>`coalesce(sum(${fileUploadTable.size}), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileUploadTable.size}) filter (where ${fileUploadTable.uploaderId} = ${upload.uploaderId}), 0)`,
+          })
           .from(fileUploadTable)
           .where(
             and(
               eq(fileUploadTable.ownerType, upload.ownerType),
               eq(fileUploadTable.ownerId, upload.ownerId),
-              eq(fileUploadTable.kind, upload.kind),
               eq(fileUploadTable.status, "uploading"),
               gt(fileUploadTable.expiresAt, inFlightSince),
             ),
           );
-        if ((pending?.value ?? 0) + (inFlight?.value ?? 0) >= cap) {
-          return "cap_reached" as const;
-        }
 
-        await tx.insert(fileUploadTable).values(upload);
-        return "reserved" as const;
+        // sum() answers numeric, which the driver hands over as a string.
+        const refusal = check({
+          pendingOfKind: (files?.pendingOfKind ?? 0) + (inFlight?.ofKind ?? 0),
+          filesOfKind: (files?.ofKind ?? 0) + (inFlight?.ofKind ?? 0),
+          storedBytes: Number(files?.bytes ?? 0) + Number(inFlight?.bytes ?? 0),
+          uploaderBytes: Number(files?.uploaderBytes ?? 0) + Number(inFlight?.uploaderBytes ?? 0),
+        });
+        if (refusal === null) {
+          await tx.insert(fileUploadTable).values(upload);
+        }
+        return refusal;
       });
     },
 
@@ -213,6 +231,21 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
       }));
     },
 
+    async listFileKeys(storageLocation) {
+      return await db
+        .select({ id: fileTable.id, key: fileTable.key })
+        .from(fileTable)
+        .where(and(eq(fileTable.storageLocation, storageLocation), ne(fileTable.state, "purged")));
+    },
+
+    async removeExpiredUploads(before) {
+      const removed = await db
+        .delete(fileUploadTable)
+        .where(and(eq(fileUploadTable.status, "uploading"), lt(fileUploadTable.expiresAt, before)))
+        .returning({ id: fileUploadTable.id });
+      return removed.length;
+    },
+
     async sumStoredBytes({ ownerType, ownerId }) {
       const [row] = await db
         .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
@@ -226,6 +259,42 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         );
       // Postgres answers sum() as numeric, which the driver hands over as a string.
       return Number(row?.value ?? 0);
+    },
+
+    async totalStoredBytes() {
+      const [row] = await db
+        .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
+        .from(fileTable)
+        .where(ne(fileTable.state, "purged"));
+      return Number(row?.value ?? 0);
+    },
+
+    async setStorageAlarm(raised, at) {
+      if (raised) {
+        // Inserts the row the first time; afterwards raises it only if it was
+        // lowered, so concurrent checks raise it once.
+        const changed = await db
+          .insert(fileStorageAlarmTable)
+          .values({ id: STORAGE_ALARM_ID, raisedAt: at })
+          .onConflictDoUpdate({
+            target: fileStorageAlarmTable.id,
+            set: { raisedAt: at },
+            setWhere: sql`${fileStorageAlarmTable.raisedAt} is null`,
+          })
+          .returning({ id: fileStorageAlarmTable.id });
+        return changed.length > 0;
+      }
+      const changed = await db
+        .update(fileStorageAlarmTable)
+        .set({ raisedAt: null })
+        .where(
+          and(
+            eq(fileStorageAlarmTable.id, STORAGE_ALARM_ID),
+            isNotNull(fileStorageAlarmTable.raisedAt),
+          ),
+        )
+        .returning({ id: fileStorageAlarmTable.id });
+      return changed.length > 0;
     },
   };
 }
