@@ -1,5 +1,5 @@
 import { file as fileTable, fileUpload as fileUploadTable } from "@beztack/db";
-import { and, count, eq, gt, ne, sql } from "drizzle-orm";
+import { and, eq, gt, ne, sql } from "drizzle-orm";
 import type { FileOwnerType, FileState } from "../contract";
 import type { FileRecord, FileRegistry, UploadRecord } from "./registry";
 
@@ -44,42 +44,56 @@ function toFile(row: FileRow): FileRecord {
 /** The File registry on Postgres. */
 export function createDatabaseFileRegistry(db: Database): FileRegistry {
   return {
-    async reserveUpload({ upload, cap, inFlightSince }) {
+    async reserveUpload({ upload, inFlightSince }, check) {
       return await db.transaction(async (tx) => {
-        // Serialize reservations per owner and kind for the rest of the
-        // transaction, so two requests never both see room under the cap.
-        const lockKey = `files:${upload.ownerType}:${upload.ownerId}:${upload.kind}`;
+        // Serialize reservations per File owner for the rest of the
+        // transaction, so two requests never both see room under a cap or
+        // the Storage quota.
+        const lockKey = `files:${upload.ownerType}:${upload.ownerId}`;
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
 
-        const [pending] = await tx
-          .select({ value: count() })
+        const [files] = await tx
+          .select({
+            pendingOfKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind} and ${fileTable.state} = 'pending')::int`,
+            ofKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind})::int`,
+            bytes: sql<string>`coalesce(sum(${fileTable.size}), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileTable.size}) filter (where ${fileTable.uploaderId} = ${upload.uploaderId}), 0)`,
+          })
           .from(fileTable)
           .where(
             and(
               eq(fileTable.ownerType, upload.ownerType),
               eq(fileTable.ownerId, upload.ownerId),
-              eq(fileTable.kind, upload.kind),
-              eq(fileTable.state, "pending"),
+              ne(fileTable.state, "purged"),
             ),
           );
         const [inFlight] = await tx
-          .select({ value: count() })
+          .select({
+            ofKind: sql<number>`count(*) filter (where ${fileUploadTable.kind} = ${upload.kind})::int`,
+            bytes: sql<string>`coalesce(sum(${fileUploadTable.size}), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileUploadTable.size}) filter (where ${fileUploadTable.uploaderId} = ${upload.uploaderId}), 0)`,
+          })
           .from(fileUploadTable)
           .where(
             and(
               eq(fileUploadTable.ownerType, upload.ownerType),
               eq(fileUploadTable.ownerId, upload.ownerId),
-              eq(fileUploadTable.kind, upload.kind),
               eq(fileUploadTable.status, "uploading"),
               gt(fileUploadTable.expiresAt, inFlightSince),
             ),
           );
-        if ((pending?.value ?? 0) + (inFlight?.value ?? 0) >= cap) {
-          return "cap_reached" as const;
-        }
 
-        await tx.insert(fileUploadTable).values(upload);
-        return "reserved" as const;
+        // sum() answers numeric, which the driver hands over as a string.
+        const refusal = check({
+          pendingOfKind: (files?.pendingOfKind ?? 0) + (inFlight?.ofKind ?? 0),
+          filesOfKind: (files?.ofKind ?? 0) + (inFlight?.ofKind ?? 0),
+          storedBytes: Number(files?.bytes ?? 0) + Number(inFlight?.bytes ?? 0),
+          uploaderBytes: Number(files?.uploaderBytes ?? 0) + Number(inFlight?.uploaderBytes ?? 0),
+        });
+        if (refusal === null) {
+          await tx.insert(fileUploadTable).values(upload);
+        }
+        return refusal;
       });
     },
 

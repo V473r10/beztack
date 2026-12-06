@@ -6,7 +6,8 @@
  *
  * - A File kind fixes the File owner (`organization` or `user`), whether its
  *   Files are public, the types and size it accepts, and how many Pending
- *   Files one owner may hold (`pendingCap`, default 50).
+ *   Files one owner may hold (`pendingCap`, default 50) and how many Files
+ *   it may keep in all (`fileCap`, default 10,000).
  * - Image and document kinds always inspect their uploads: Beztack checks the
  *   real type from the bytes, and re-encodes images without their metadata
  *   (a phone photo's location included). Other kinds can turn it on with

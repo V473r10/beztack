@@ -35,11 +35,14 @@ export type Inspection =
   | { outcome: "accepted"; file: InspectedFile }
   | { outcome: "refused"; detectedType: string | null };
 
+/** The quality of re-encoded lossy images. */
+export const REENCODE_QUALITY = 90;
+
 /** Image types promotion re-encodes, and how. */
 const REENCODERS: Record<string, (image: Sharp) => Sharp> = {
-  "image/jpeg": (image) => image.jpeg({ quality: 90 }),
+  "image/jpeg": (image) => image.jpeg({ quality: REENCODE_QUALITY }),
   "image/png": (image) => image.png(),
-  "image/webp": (image) => image.webp({ quality: 90 }),
+  "image/webp": (image) => image.webp({ quality: REENCODE_QUALITY }),
   "image/gif": (image) => image.gif(),
   "image/avif": (image) => image.avif(),
   "image/tiff": (image) => image.tiff(),
@@ -89,8 +92,8 @@ async function sanitizeSvg(bytes: Uint8Array): Promise<Uint8Array | null> {
       USE_PROFILES: { svg: true, svgFilters: true },
       RETURN_DOM: true,
     });
-    const root = body.firstElementChild;
-    if (!root || body.childElementCount !== 1 || root.tagName.toLowerCase() !== "svg") {
+    const root = body?.firstElementChild;
+    if (!(body && root) || body.childElementCount !== 1 || root.tagName.toLowerCase() !== "svg") {
       return null;
     }
     root.setAttribute("xmlns", SVG_NAMESPACE);

@@ -2,12 +2,14 @@ import { memoryStorage } from "@beztack/files";
 import sharp from "sharp";
 import type {
   FileKindDeclaration,
+  FileOwner,
   FilesActor,
   FilesDeclaration,
   StorageInstance,
   UploadLink,
 } from "./contract";
 import { createFiles } from "./implementation";
+import { REENCODE_QUALITY } from "./internal/inspection";
 import type { FileRecord, FileRegistry, UploadRecord } from "./internal/registry";
 
 const MB = 1024 * 1024;
@@ -33,8 +35,9 @@ export const TEST_FILE_KINDS: Record<string, FileKindDeclaration> = {
 };
 
 /**
- * A real image, small enough for tests. `gps` writes location metadata the
- * way a phone camera does.
+ * A real image, small enough for tests. Encoded the way promotion re-encodes
+ * it, so without `gps` its stored size is its uploaded size. `gps` writes
+ * location metadata the way a phone camera does.
  */
 export async function testImage(
   format: "jpeg" | "png",
@@ -47,7 +50,7 @@ export async function testImage(
       channels: 3,
       background: { r: 200, g: 40, b: 40 },
     },
-  })[format]();
+  })[format](format === "jpeg" ? { quality: REENCODE_QUALITY } : {});
   if (options.gps) {
     image = image.withExif({
       IFD0: { Make: "TestPhone" },
@@ -70,21 +73,28 @@ export function createMemoryFileRegistry(): FileRegistry & {
     uploads,
     files,
 
-    async reserveUpload({ upload, cap, inFlightSince }) {
-      const sameOwnerAndKind = (row: { ownerType: string; ownerId: string; kind: string }) =>
-        row.ownerType === upload.ownerType &&
-        row.ownerId === upload.ownerId &&
-        row.kind === upload.kind;
-      const pending = files.filter((file) => sameOwnerAndKind(file) && file.state === "pending");
+    async reserveUpload({ upload, inFlightSince }, check) {
+      const sameOwner = (row: { ownerType: string; ownerId: string }) =>
+        row.ownerType === upload.ownerType && row.ownerId === upload.ownerId;
+      const ownerFiles = files.filter((file) => sameOwner(file) && file.state !== "purged");
       const inFlight = uploads.filter(
-        (row) =>
-          sameOwnerAndKind(row) && row.status === "uploading" && row.expiresAt > inFlightSince,
+        (row) => sameOwner(row) && row.status === "uploading" && row.expiresAt > inFlightSince,
       );
-      if (pending.length + inFlight.length >= cap) {
-        return "cap_reached";
+      const ofKind = (row: { kind: string }) => row.kind === upload.kind;
+      const refusal = check({
+        pendingOfKind:
+          ownerFiles.filter((file) => ofKind(file) && file.state === "pending").length +
+          inFlight.filter(ofKind).length,
+        filesOfKind: ownerFiles.filter(ofKind).length + inFlight.filter(ofKind).length,
+        storedBytes: [...ownerFiles, ...inFlight].reduce((total, row) => total + row.size, 0),
+        uploaderBytes: [...ownerFiles, ...inFlight]
+          .filter((row) => row.uploaderId === upload.uploaderId)
+          .reduce((total, row) => total + row.size, 0),
+      });
+      if (refusal === null) {
+        uploads.push({ ...upload });
       }
-      uploads.push({ ...upload });
-      return "reserved";
+      return refusal;
     },
 
     async findUpload(uploadId) {
@@ -134,6 +144,10 @@ export type FilesTestWorld = {
   directUpload?: boolean;
   registry?: FileRegistry;
   now?: Date;
+  /** Each File owner's Storage quota in bytes, `null` for unlimited. Default: unlimited. */
+  quotaBytes?: (owner: FileOwner) => number | null;
+  /** A fake Storage allowance source. Default: no member has one. */
+  allowanceBytes?: (input: { organizationId: string; userId: string }) => number | null;
 };
 
 /** The Files module over files-sdk's `memory` adapter and an in-memory registry. */
@@ -159,6 +173,8 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
         (membership) =>
           membership.userId === userId && membership.organizationId === organizationId,
       ),
+    storageQuota: async ({ owner }) => world.quotaBytes?.(owner) ?? null,
+    storageAllowance: async (input) => world.allowanceBytes?.(input) ?? null,
     relayUrl: (uploadId) => `http://api.test/api/files/uploads/${uploadId}`,
     now: () => clock,
     newId: () => `id_${String(++ids).padStart(4, "0")}`,
