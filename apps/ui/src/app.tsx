@@ -17,6 +17,7 @@ import CheckoutConfirm from "./app/billing/checkout-confirm.tsx";
 import CheckoutSuccess from "./app/billing/checkout-success.tsx";
 import Pricing from "./app/billing/pricing.tsx";
 import SubscriptionWelcome from "./app/billing/subscription-welcome.tsx";
+import FilesDemo from "./app/examples/files-demo.tsx";
 import NuqsDemo from "./app/examples/nuqs-demo.tsx";
 import Home from "./app/home/home.tsx";
 import OCR from "./app/ocr/ocr.tsx";
@@ -157,6 +158,7 @@ function App() {
                       <Route element={<AI />} path="ai" />
                       <Route element={<OCR />} path="ocr" />
                       <Route element={<NuqsDemo />} path="nuqs-demo" />
+                      <Route element={<FilesDemo />} path="files-demo" />
 
                       {/* Redirect any unknown routes to home */}
                       <Route element={<Navigate replace to="/" />} path="*" />

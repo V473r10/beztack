@@ -1,0 +1,50 @@
+/**
+ * File kinds and storage of this project (docs/adr/0009).
+ *
+ * Custom-owned: Template Sync creates this file on the first sync and never
+ * overwrites it. Edit it freely: add your own File kinds, change storage.
+ *
+ * - A File kind fixes the File owner (`organization` or `user`), whether its
+ *   Files are public, the types and size it accepts, and how many Pending
+ *   Files one owner may hold (`pendingCap`, default 50). Never allow SVG
+ *   unless you sanitize it: it can carry scripts.
+ * - Each storage instance is one backend. Its name is recorded with every
+ *   File as its Storage location, so rename it only together with a
+ *   migration of the existing Files. A File kind never changes visibility,
+ *   so public and private kinds need separate instances.
+ */
+import {
+  defineFiles,
+  localDiskStorage,
+  memoryStorage,
+  vercelBlobPublicStorage,
+} from "./server/domain/files/declaration";
+
+const MB = 1024 * 1024;
+
+export default defineFiles({
+  storage: {
+    // Production needs Vercel Pro or a backend outside Vercel: on Hobby,
+    // going over Vercel Blob's limits disables the whole store.
+    public: () => {
+      if (process.env.NODE_ENV === "production") {
+        return vercelBlobPublicStorage();
+      }
+      if (process.env.NODE_ENV === "test") {
+        return memoryStorage();
+      }
+      return localDiskStorage(".files");
+    },
+  },
+  kinds: {
+    // An example: a public photo an organization shows on its products.
+    "product-photo": {
+      label: "Product photos",
+      owner: "organization",
+      visibility: "public",
+      storage: "public",
+      maxSize: 5 * MB,
+      types: ["image/jpeg", "image/png", "image/webp"],
+    },
+  },
+});

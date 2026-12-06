@@ -1,0 +1,78 @@
+---
+title: Uploads
+description: Upload Files straight to storage and serve them through a stable link
+---
+
+Beztack stores Files (product photos, documents, avatars) for your project. The browser sends the
+bytes straight to storage, so uploads are not limited by Vercel's request-body limit of about
+4.5 MB, and Beztack checks every upload before it becomes a File. The design is recorded in
+[ADR 0008](https://github.com/V473r10/beztack/blob/main/docs/adr/0008-files-belong-to-an-organization-or-a-user.md)
+and [ADR 0009](https://github.com/V473r10/beztack/blob/main/docs/adr/0009-beztack-owns-uploads-and-uses-files-sdk-for-storage.md).
+
+## Declare your File kinds
+
+`apps/api/file-kinds.ts` declares each File kind and the storage it uses. It is your file:
+Template Sync creates it on the first sync and never overwrites it.
+
+```ts
+export default defineFiles({
+  storage: {
+    public: () =>
+      process.env.NODE_ENV === "production"
+        ? vercelBlobPublicStorage()
+        : localDiskStorage(".files"),
+  },
+  kinds: {
+    "product-photo": {
+      label: "Product photos",
+      owner: "organization", // or "user"
+      visibility: "public",
+      storage: "public",
+      maxSize: 5 * 1024 * 1024,
+      types: ["image/jpeg", "image/png", "image/webp"],
+      pendingCap: 50, // the default
+    },
+  },
+});
+```
+
+- **Owner.** An `organization` kind uploads into the caller's Active organization and answers
+  `organization_required` when there is none, like billing. A `user` kind uploads into the caller.
+  The owner is fixed when the upload link is signed.
+- **Types and size.** An upload of another type or a larger size is refused before any bytes are
+  sent, with a message naming the limit. Do not allow SVG unless you sanitize it: it can carry
+  scripts.
+- **Pending File cap.** A File nothing is attached to yet is a Pending File. One owner may hold at
+  most `pendingCap` of one kind, uploads in progress included.
+- **Storage.** Storage uses [files-sdk](https://www.npmjs.com/package/files-sdk) adapters, so any
+  backend it supports works. The name of a storage instance is recorded with every File, so keep
+  it stable. A File kind never changes visibility: public and private kinds need separate
+  instances.
+
+## Upload from the UI
+
+```tsx
+import { useFileUpload } from "@/hooks/use-file-upload";
+
+const { state, upload } = useFileUpload("product-photo");
+// upload(file) → state: uploading (with progress), done (with file.url) or error
+```
+
+The hook asks the API for a link (`POST /api/files/uploads`), sends the bytes with progress, and
+completes the upload (`POST /api/files/uploads/<id>/complete`). The Template's example is at
+`/files-demo`.
+
+## Serve Files
+
+Store the File's id in your records, never a storage URL. `/files/<id>` redirects a Public File
+to its storage URL and is cached for about a minute, so trashing a File takes effect quickly.
+
+## Production
+
+- **Vercel Pro, or a backend outside Vercel.** The Template uses Vercel Blob in production. On the
+  Hobby plan, going over Vercel Blob's limits disables the whole store, for every customer at
+  once.
+- **`BLOB_READ_WRITE_TOKEN`** joins the environment: Vercel sets it when you connect a Blob store
+  to the project. Another backend needs its own credentials instead, read in `file-kinds.ts`.
+- Development writes Files to `apps/api/.files` and needs no credentials. Tests use files-sdk's
+  in-memory adapter.

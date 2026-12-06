@@ -115,6 +115,11 @@ export const env = createEnv({
     // UI URL
     APP_URL: z.string().url(),
 
+    // Files storage (apps/api/file-kinds.ts). The Template stores Public Files
+    // on Vercel Blob in production, which reads this token. Optional here:
+    // a project whose file-kinds.ts uses another backend does not need it.
+    BLOB_READ_WRITE_TOKEN: z.string().optional(),
+
     // Extra browser origins allowed by API CORS (comma-separated).
     // The origin of APP_URL is always allowed.
     CORS_ORIGINS: URL_LIST_SCHEMA.default(""),

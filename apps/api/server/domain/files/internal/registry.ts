@@ -1,0 +1,65 @@
+import type { FileOwnerType, FileState } from "../contract";
+
+/** An `uploading` row: a reserved upload whose link was signed. */
+export type UploadRecord = {
+  id: string;
+  ownerType: FileOwnerType;
+  ownerId: string;
+  uploaderId: string;
+  kind: string;
+  storageLocation: string;
+  /** Declared and reserved size, in bytes. */
+  size: number;
+  contentType: string;
+  expiresAt: Date;
+  status: "uploading" | "completed" | "refused";
+};
+
+export type FileRecord = {
+  id: string;
+  uploadId: string;
+  ownerType: FileOwnerType;
+  ownerId: string;
+  uploaderId: string;
+  kind: string;
+  storageLocation: string;
+  key: string;
+  size: number;
+  contentType: string;
+  state: FileState;
+  createdAt: Date;
+};
+
+/** What to do with an upload once its row is locked. */
+export type UploadDecision = { status: "completed"; file: FileRecord } | { status: "refused" };
+
+/**
+ * The File registry as the Files module needs it. Two adapters: Postgres in
+ * production and in `*.db.test.ts`, and the in-memory world in `testing.ts`.
+ */
+export interface FileRegistry {
+  /**
+   * In one transaction, serialized per owner and kind: count the owner's
+   * Pending Files of the kind plus its uploads still in flight (status
+   * `uploading` and `inFlightSince` < link expiry), and add the upload only
+   * when that count is below `cap`.
+   */
+  reserveUpload(input: {
+    upload: UploadRecord;
+    cap: number;
+    inFlightSince: Date;
+  }): Promise<"reserved" | "cap_reached">;
+
+  findUpload(uploadId: string): Promise<UploadRecord | null>;
+
+  /**
+   * Lock the upload's row, run `decide`, and apply its decision in the same
+   * transaction. Concurrent calls for one upload id run one after the other.
+   */
+  settleUpload<T>(
+    uploadId: string,
+    decide: (upload: UploadRecord | null) => Promise<{ decision: UploadDecision; result: T }>,
+  ): Promise<T>;
+
+  findFile(fileId: string): Promise<FileRecord | null>;
+}
