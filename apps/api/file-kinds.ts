@@ -6,8 +6,12 @@
  *
  * - A File kind fixes the File owner (`organization` or `user`), whether its
  *   Files are public, the types and size it accepts, and how many Pending
- *   Files one owner may hold (`pendingCap`, default 50). Never allow SVG
- *   unless you sanitize it: it can carry scripts.
+ *   Files one owner may hold (`pendingCap`, default 50).
+ * - Image and document kinds always inspect their uploads: Beztack checks the
+ *   real type from the bytes, and re-encodes images without their metadata
+ *   (a phone photo's location included). Other kinds can turn it on with
+ *   `inspect: true`. SVG is refused unless a kind lists `image/svg+xml`, and
+ *   then it is sanitized, because it can carry scripts.
  * - Each storage instance is one backend. Its name is recorded with every
  *   File as its Storage location, so rename it only together with a
  *   migration of the existing Files. A File kind never changes visibility,
