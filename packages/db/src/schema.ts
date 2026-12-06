@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -414,6 +415,78 @@ export const webhookLog = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Files (docs/adr/0008, docs/adr/0009). The File owner's id is plain text with
+// no foreign key: deleting an owner trashes its Files through Better Auth's
+// `beforeDelete` hooks instead of cascading. The Uploader is plain text too,
+// so it can be replaced by a pseudonym when the user is deleted.
+// ---------------------------------------------------------------------------
+
+/** One row per signed upload link: the `uploading` rows of the File registry. */
+export const fileUpload = pgTable(
+  "file_upload",
+  {
+    /** The upload id. The browser writes only to `staging/<id>`. */
+    id: text("id").primaryKey(),
+    /** `organization | user`, fixed when the link was signed. */
+    ownerType: text("owner_type").notNull(),
+    ownerId: text("owner_id").notNull(),
+    uploaderId: text("uploader_id").notNull(),
+    kind: text("kind").notNull(),
+    storageLocation: text("storage_location").notNull(),
+    /** The declared size, reserved until the upload settles or expires. */
+    size: bigint("size", { mode: "number" }).notNull(),
+    contentType: text("content_type").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** `uploading | completed | refused`. */
+    status: text("status").default("uploading").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("file_upload_owner_kind_idx")
+      .on(table.ownerType, table.ownerId, table.kind)
+      .where(sql`${table.status} = 'uploading'`),
+    index("file_upload_expires_at_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.status} = 'uploading'`),
+  ],
+);
+
+/** The File registry: every File Beztack stores. */
+export const file = pgTable(
+  "file",
+  {
+    id: text("id").primaryKey(),
+    /** The upload it came from. Unique: an upload completes once. */
+    uploadId: text("upload_id").notNull(),
+    ownerType: text("owner_type").notNull(),
+    ownerId: text("owner_id").notNull(),
+    uploaderId: text("uploader_id").notNull(),
+    kind: text("kind").notNull(),
+    storageLocation: text("storage_location").notNull(),
+    /** Under the File owner's prefix. Never given to a browser to write. */
+    key: text("key").notNull(),
+    size: bigint("size", { mode: "number" }).notNull(),
+    contentType: text("content_type").notNull(),
+    /** `pending | attached | trashed | purged`. */
+    state: text("state").default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("file_from_upload_uidx").on(table.uploadId),
+    uniqueIndex("file_storage_key_uidx").on(table.storageLocation, table.key),
+    index("file_owner_kind_state_idx").on(table.ownerType, table.ownerId, table.kind, table.state),
+  ],
+);
+
 // Export schema object for Better Auth drizzle adapter
 export const schema = {
   user,
@@ -433,4 +506,6 @@ export const schema = {
   adminTierOverrideAudit,
   pendingPlanChange,
   webhookLog,
+  fileUpload,
+  file,
 };

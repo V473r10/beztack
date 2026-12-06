@@ -61,3 +61,6 @@ dist
 dist-e2e
 test-results
 playwright-report
+
+# Files written by the `fs` storage in development (apps/api/file-kinds.ts)
+apps/api/.files

@@ -14,7 +14,9 @@ export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan
     const ownership = resolveOwnership(change.path, input.manifest.strategyByPath);
 
     let conflictReason: string | undefined;
-    if (ownership === "custom-owned") {
+    // A Custom-owned file the project does not have yet is created from the
+    // Template's copy; after that, the project's copy is never touched.
+    if (ownership === "custom-owned" && change.type !== "add") {
       conflictReason = "custom-owned path must be reviewed manually";
     }
 

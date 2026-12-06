@@ -21,7 +21,7 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
   const conflicts: string[] = [];
 
   for (const change of input.plan.changes) {
-    if (change.ownership === "custom-owned") {
+    if (change.ownership === "custom-owned" && change.type !== "add") {
       skipped += 1;
       conflicts.push(`${change.path}: ${change.conflictReason}`);
       continue;

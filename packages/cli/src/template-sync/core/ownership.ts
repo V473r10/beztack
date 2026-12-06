@@ -5,10 +5,23 @@ interface Rule {
   strategy: OwnershipStrategy;
 }
 
+/**
+ * Template files every Derived project owns, whatever its Sync policy says:
+ * the Template ships a first copy, and the project's copy is never touched.
+ */
+export const CUSTOM_OWNED_TEMPLATE_PATHS: readonly string[] = [
+  // File kinds and storage (docs/adr/0009).
+  "apps/api/file-kinds.ts",
+];
+
 export function resolveOwnership(
   path: string,
   strategyByPath: Record<string, OwnershipStrategy>,
 ): OwnershipStrategy {
+  if (CUSTOM_OWNED_TEMPLATE_PATHS.includes(normalize(path))) {
+    return "custom-owned";
+  }
+
   const rules = Object.entries(strategyByPath).map(([pattern, strategy]) => ({
     pattern,
     strategy,
