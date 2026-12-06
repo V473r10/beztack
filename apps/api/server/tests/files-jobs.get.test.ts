@@ -7,7 +7,9 @@ const SECRET = "s".repeat(32);
 
 const mocks = vi.hoisted(() => ({
   checkStorageAlarm: vi.fn(),
+  purgeExpiredTrash: vi.fn(),
   reconcile: vi.fn(),
+  removeOrphanedFiles: vi.fn(),
   sweepStaging: vi.fn(),
 }));
 
@@ -18,6 +20,7 @@ type Handler = (event: H3Event) => Promise<unknown>;
 const JOBS = [
   { route: "sweep", secret: "FILES_SWEEP_CRON_SECRET", job: mocks.sweepStaging },
   { route: "reconcile", secret: "FILES_RECONCILE_CRON_SECRET", job: mocks.reconcile },
+  { route: "cleanup", secret: "FILES_CLEANUP_CRON_SECRET", job: mocks.purgeExpiredTrash },
 ] as const;
 
 async function handler(route: string) {
@@ -50,6 +53,8 @@ beforeEach(() => {
     notified: false,
   });
   mocks.reconcile.mockResolvedValue({ deletedObjects: [], missingFiles: [] });
+  mocks.purgeExpiredTrash.mockResolvedValue({ purgedFiles: 3 });
+  mocks.removeOrphanedFiles.mockResolvedValue({ removedFiles: 4 });
 });
 
 afterEach(() => {
@@ -93,5 +98,18 @@ describe("the hourly sweep", () => {
       sweep: { deletedObjects: 1, removedUploads: 2 },
       storageAlarm: { totalBytes: 10, thresholdBytes: null, notified: false },
     });
+  });
+});
+
+describe("the daily cleanup", () => {
+  it("purges expired trash and removes Orphaned Files, and answers what both did", async () => {
+    vi.stubEnv("FILES_CLEANUP_CRON_SECRET", SECRET);
+    const run = await handler("cleanup");
+
+    expect(await run(cronEvent(SECRET))).toEqual({
+      trash: { purgedFiles: 3 },
+      orphans: { removedFiles: 4 },
+    });
+    expect(mocks.removeOrphanedFiles).toHaveBeenCalledOnce();
   });
 });
