@@ -3,6 +3,7 @@ import type {
   FileKindDeclaration,
   FilesActor,
   FilesDeclaration,
+  OperatorNotice,
   StorageInstance,
   UploadLink,
 } from "./contract";
@@ -39,6 +40,7 @@ export function createMemoryFileRegistry(): FileRegistry & {
   const uploads: UploadRecord[] = [];
   const files: FileRecord[] = [];
   const locks = new Map<string, Promise<unknown>>();
+  let alarmRaised = false;
 
   return {
     uploads,
@@ -90,6 +92,32 @@ export function createMemoryFileRegistry(): FileRegistry & {
       return file ? { ...file } : null;
     },
 
+    async listFileKeys(storageLocation) {
+      return files
+        .filter((file) => file.storageLocation === storageLocation && file.state !== "purged")
+        .map((file) => ({ id: file.id, key: file.key }));
+    },
+
+    async removeExpiredUploads(before) {
+      const expired = uploads.filter((row) => row.status === "uploading" && row.expiresAt < before);
+      for (const row of expired) {
+        uploads.splice(uploads.indexOf(row), 1);
+      }
+      return expired.length;
+    },
+
+    async totalStoredBytes() {
+      return files
+        .filter((file) => file.state !== "purged")
+        .reduce((total, file) => total + file.size, 0);
+    },
+
+    async setStorageAlarm(raised) {
+      const changed = alarmRaised !== raised;
+      alarmRaised = raised;
+      return changed;
+    },
+
     async sumStoredBytes({ ownerType, ownerId }) {
       return files
         .filter(
@@ -107,6 +135,8 @@ export type FilesTestWorld = {
   /** `false` relays uploads through Beztack, like `fs` in development. */
   directUpload?: boolean;
   registry?: FileRegistry;
+  /** The storage alarm's threshold. Default: no alarm. */
+  storageAlarmBytes?: number;
   now?: Date;
 };
 
@@ -124,6 +154,7 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
   const memberships = world.memberships ?? [];
   let clock = world.now ?? new Date("2026-12-06T12:00:00.000Z");
   let ids = 0;
+  const notices: OperatorNotice[] = [];
 
   const files = createFiles({
     declaration,
@@ -134,6 +165,10 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
           membership.userId === userId && membership.organizationId === organizationId,
       ),
     relayUrl: (uploadId) => `http://api.test/api/files/uploads/${uploadId}`,
+    storageAlarmBytes: world.storageAlarmBytes,
+    async notifyOperator(notice) {
+      notices.push(notice);
+    },
     now: () => clock,
     newId: () => `id_${String(++ids).padStart(4, "0")}`,
   });
@@ -163,6 +198,8 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
   return {
     ...files,
     browser,
+    /** What the operator was told, in order. */
+    notices,
     now: () => clock,
     advance(ms: number) {
       clock = new Date(clock.getTime() + ms);
@@ -176,6 +213,14 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
     storage: {
       async list() {
         return (await adapter.list()).items;
+      },
+      /** An object written behind the File registry's back. */
+      async put(key: string, bytes: Uint8Array) {
+        await adapter.upload(key, bytes, { contentType: "application/octet-stream" });
+      },
+      /** Bytes lost behind the File registry's back. */
+      async remove(key: string) {
+        await adapter.delete(key);
       },
       async bytes(key: string) {
         return new Uint8Array(await (await adapter.download(key)).arrayBuffer());

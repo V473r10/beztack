@@ -62,13 +62,15 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
   });
 
   beforeEach(async () => {
-    const { db, file, fileUpload } = modules.dbModule;
+    const { db, file, fileStorageAlarm, fileUpload } = modules.dbModule;
     await db.delete(file);
     await db.delete(fileUpload);
+    await db.delete(fileStorageAlarm);
   });
 
-  function world(kinds = TEST_FILE_KINDS) {
+  function world(kinds = TEST_FILE_KINDS, storageAlarmBytes?: number) {
     return createFilesTestModule({
+      storageAlarmBytes,
       memberships: [{ userId: MEMBER.userId, organizationId: "org_1" }],
       kinds,
       registry: modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db),
@@ -176,5 +178,61 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       });
     }
     expect(await files.storage.list()).toHaveLength(1);
+  });
+
+  it("sweeps an abandoned upload's row and Staged upload, and keeps one still in flight", async () => {
+    const files = world();
+    const request = () =>
+      files.requestUpload({
+        actor: MEMBER,
+        kind: "product-photo",
+        size: PHOTO.byteLength,
+        type: "image/jpeg",
+      });
+    const abandoned = await request();
+    await files.browser.send(abandoned.link, PHOTO);
+    files.advance(10 * 60 * 1000 + 1);
+    const fresh = await request();
+    await files.browser.send(fresh.link, PHOTO);
+
+    expect(await files.sweepStaging()).toEqual({ deletedObjects: 1, removedUploads: 1 });
+
+    await expect(
+      files.completeUpload({ actor: MEMBER, uploadId: abandoned.uploadId }),
+    ).rejects.toMatchObject({ code: "upload_not_found" });
+    await expect(
+      files.completeUpload({ actor: MEMBER, uploadId: fresh.uploadId }),
+    ).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it("reconciles storage with the registry: deletes unknown objects, reports missing bytes", async () => {
+    const files = world();
+    const kept = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const lost = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const lostKey = `orgs/org_1/product-photo/${lost.id}`;
+    await files.storage.remove(lostKey);
+    await files.storage.put("orgs/org_1/product-photo/stray", PHOTO);
+    files.advance(2 * 60 * 60 * 1000);
+
+    const report = await files.reconcile();
+
+    expect(report).toEqual({
+      deletedObjects: [{ storageLocation: "public", key: "orgs/org_1/product-photo/stray" }],
+      missingFiles: [{ storageLocation: "public", key: lostKey, fileId: lost.id }],
+    });
+    expect((await files.storage.list()).map((object) => object.key)).toEqual([
+      `orgs/org_1/product-photo/${kept.id}`,
+    ]);
+  });
+
+  it("notifies the operator once when parallel checks see the threshold passed", async () => {
+    const files = world(TEST_FILE_KINDS, PHOTO.byteLength);
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+
+    await Promise.all([files.checkStorageAlarm(), files.checkStorageAlarm()]);
+    await files.checkStorageAlarm();
+
+    expect(files.notices).toHaveLength(1);
   });
 });
