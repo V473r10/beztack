@@ -474,6 +474,10 @@ export const file = pgTable(
     contentType: text("content_type").notNull(),
     /** `pending | attached | trashed | purged`. */
     state: text("state").default("pending").notNull(),
+    /** When the File went to the trash; null unless it is trashed. */
+    trashedAt: timestamp("trashed_at", { withTimezone: true }),
+    /** `owner | beztack`: who trashed it; null unless it is trashed. */
+    trashedBy: text("trashed_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -484,6 +488,36 @@ export const file = pgTable(
     uniqueIndex("file_from_upload_uidx").on(table.uploadId),
     uniqueIndex("file_storage_key_uidx").on(table.storageLocation, table.key),
     index("file_owner_kind_state_idx").on(table.ownerType, table.ownerId, table.kind, table.state),
+  ],
+);
+
+/**
+ * Attachments: named links from a record of the Derived project to a File
+ * (docs/adr/0008). The record is named by its declared type and id only.
+ * A removed Attachment keeps its row with `removed_at`, so restoring the File
+ * it trashed puts it back.
+ */
+export const fileAttachment = pgTable(
+  "file_attachment",
+  {
+    id: text("id").primaryKey(),
+    fileId: text("file_id")
+      .notNull()
+      .references(() => file.id, { onDelete: "cascade" }),
+    recordType: text("record_type").notNull(),
+    recordId: text("record_id").notNull(),
+    /** Where on the record the File goes, such as `photo`. */
+    slot: text("slot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("file_attachment_live_uidx")
+      .on(table.fileId, table.recordType, table.recordId, table.slot)
+      .where(sql`${table.removedAt} is null`),
+    index("file_attachment_record_idx")
+      .on(table.recordType, table.recordId)
+      .where(sql`${table.removedAt} is null`),
   ],
 );
 
@@ -508,4 +542,5 @@ export const schema = {
   webhookLog,
   fileUpload,
   file,
+  fileAttachment,
 };

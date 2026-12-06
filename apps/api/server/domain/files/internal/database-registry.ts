@@ -1,12 +1,24 @@
-import { file as fileTable, fileUpload as fileUploadTable } from "@beztack/db";
-import { and, count, eq, gt, ne, sql } from "drizzle-orm";
+import {
+  fileAttachment as attachmentTable,
+  file as fileTable,
+  fileUpload as fileUploadTable,
+} from "@beztack/db";
+import { and, asc, count, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { FileOwnerType, FileState } from "../contract";
-import type { FileRecord, FileRegistry, UploadRecord } from "./registry";
+import type {
+  AttachmentRecord,
+  FileRecord,
+  FileRegistry,
+  LockedFiles,
+  UploadRecord,
+} from "./registry";
 
 type Database = (typeof import("@beztack/db"))["db"];
 
 type UploadRow = typeof fileUploadTable.$inferSelect;
 type FileRow = typeof fileTable.$inferSelect;
+type AttachmentRow = typeof attachmentTable.$inferSelect;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 function toUpload(row: UploadRow): UploadRecord {
   return {
@@ -37,6 +49,69 @@ function toFile(row: FileRow): FileRecord {
     contentType: row.contentType,
     state: row.state as FileState,
     createdAt: row.createdAt,
+    trashedAt: row.trashedAt,
+    trashedBy: row.trashedBy as FileRecord["trashedBy"],
+  };
+}
+
+function toAttachment(row: AttachmentRow): AttachmentRecord {
+  return {
+    id: row.id,
+    fileId: row.fileId,
+    recordType: row.recordType,
+    recordId: row.recordId,
+    slot: row.slot,
+    createdAt: row.createdAt,
+    removedAt: row.removedAt,
+  };
+}
+
+function lockedFiles(tx: Transaction): LockedFiles {
+  return {
+    async lockFile(fileId) {
+      const [row] = await tx.select().from(fileTable).where(eq(fileTable.id, fileId)).for("update");
+      return row ? toFile(row) : null;
+    },
+
+    async liveAttachments(filter) {
+      const where =
+        "fileId" in filter
+          ? eq(attachmentTable.fileId, filter.fileId)
+          : and(
+              eq(attachmentTable.recordType, filter.recordType),
+              eq(attachmentTable.recordId, filter.recordId),
+              eq(attachmentTable.slot, filter.slot),
+            );
+      const rows = await tx
+        .select()
+        .from(attachmentTable)
+        .where(and(where, isNull(attachmentTable.removedAt)))
+        .orderBy(asc(attachmentTable.createdAt));
+      return rows.map(toAttachment);
+    },
+
+    async attachmentsRemovedAt(fileId, at) {
+      const rows = await tx
+        .select()
+        .from(attachmentTable)
+        .where(and(eq(attachmentTable.fileId, fileId), eq(attachmentTable.removedAt, at)));
+      return rows.map(toAttachment);
+    },
+
+    async addAttachment(attachment) {
+      await tx.insert(attachmentTable).values(attachment);
+    },
+
+    async setAttachmentRemovedAt(attachmentId, at) {
+      await tx
+        .update(attachmentTable)
+        .set({ removedAt: at })
+        .where(eq(attachmentTable.id, attachmentId));
+    },
+
+    async updateFile(fileId, change) {
+      await tx.update(fileTable).set(change).where(eq(fileTable.id, fileId));
+    },
   };
 }
 
@@ -113,6 +188,29 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
     async findFile(fileId) {
       const [row] = await db.select().from(fileTable).where(eq(fileTable.id, fileId)).limit(1);
       return row ? toFile(row) : null;
+    },
+
+    async withLockedFiles(work) {
+      return await db.transaction(async (tx) => await work(lockedFiles(tx)));
+    },
+
+    async findAttachments({ recordType, recordId }) {
+      const rows = await db
+        .select({ attachment: attachmentTable, file: fileTable })
+        .from(attachmentTable)
+        .innerJoin(fileTable, eq(fileTable.id, attachmentTable.fileId))
+        .where(
+          and(
+            eq(attachmentTable.recordType, recordType),
+            eq(attachmentTable.recordId, recordId),
+            isNull(attachmentTable.removedAt),
+          ),
+        )
+        .orderBy(asc(attachmentTable.createdAt), asc(attachmentTable.id));
+      return rows.map((row) => ({
+        attachment: toAttachment(row.attachment),
+        file: toFile(row.file),
+      }));
     },
 
     async sumStoredBytes({ ownerType, ownerId }) {

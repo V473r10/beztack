@@ -28,7 +28,41 @@ export type FileRecord = {
   contentType: string;
   state: FileState;
   createdAt: Date;
+  /** When the File went to the trash; `null` unless it is trashed. */
+  trashedAt: Date | null;
+  /** Who trashed it: its owner's side, or Beztack itself. */
+  trashedBy: "owner" | "beztack" | null;
 };
+
+/** A named link from a record to a File. Removed ones are kept for restore. */
+export type AttachmentRecord = {
+  id: string;
+  fileId: string;
+  recordType: string;
+  recordId: string;
+  slot: string;
+  createdAt: Date;
+  /** `null` while the Attachment is live. */
+  removedAt: Date | null;
+};
+
+/** Changes to Files and Attachments, made while their File rows are locked. */
+export interface LockedFiles {
+  /** Lock the File's row until the work ends, and read it. */
+  lockFile(fileId: string): Promise<FileRecord | null>;
+  /** Live Attachments of one File, or of one record's slot. */
+  liveAttachments(
+    filter: { fileId: string } | { recordType: string; recordId: string; slot: string },
+  ): Promise<AttachmentRecord[]>;
+  /** The File's Attachments removed at exactly `at`. */
+  attachmentsRemovedAt(fileId: string, at: Date): Promise<AttachmentRecord[]>;
+  addAttachment(attachment: AttachmentRecord): Promise<void>;
+  setAttachmentRemovedAt(attachmentId: string, at: Date | null): Promise<void>;
+  updateFile(
+    fileId: string,
+    change: Pick<FileRecord, "state" | "trashedAt" | "trashedBy">,
+  ): Promise<void>;
+}
 
 /** What to do with an upload once its row is locked. */
 export type UploadDecision = { status: "completed"; file: FileRecord } | { status: "refused" };
@@ -62,6 +96,18 @@ export interface FileRegistry {
   ): Promise<T>;
 
   findFile(fileId: string): Promise<FileRecord | null>;
+
+  /**
+   * Run `work` in one transaction. Files it locks stay locked until it ends,
+   * so a File being attached is never removed by a concurrent cleanup.
+   */
+  withLockedFiles<T>(work: (locked: LockedFiles) => Promise<T>): Promise<T>;
+
+  /** A record's live Attachments with their Files, oldest first. */
+  findAttachments(record: {
+    recordType: string;
+    recordId: string;
+  }): Promise<Array<{ attachment: AttachmentRecord; file: FileRecord }>>;
 
   /** The total size of the owner's Files in any state but `purged`. */
   sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;

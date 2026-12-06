@@ -14,6 +14,14 @@
  *   checks the Staged upload and copies it to a key under the File owner's
  *   prefix that no browser was given, then deletes the staging object.
  * - Each upload id completes once.
+ * - Records reach Files only through Attachments (ADR 0008). Attaching a
+ *   Pending File makes it attached; a File may have several Attachments.
+ *   An Attachment is refused when the File's owner is not the owner of the
+ *   caller's current context, whatever the record type's change check says.
+ * - Whoever may change a record may remove its Attachments. Removing a File's
+ *   last Attachment trashes it, keeping that Attachment so restoring the File
+ *   puts it back; a File never goes back to pending.
+ * - Attaching and removing Attachments lock the File rows they change.
  */
 
 import type { FileOwnerType } from "@beztack/files";
@@ -28,12 +36,17 @@ export {
   type FileOwnerType,
   type FilesDeclaration,
   type FileVisibility,
+  type RecordAccess,
+  type RecordTypeDeclaration,
   type StorageInstance,
 } from "@beztack/files";
 
 export type FileOwner = { type: FileOwnerType; id: string };
 
 export type FileState = "pending" | "attached" | "trashed" | "purged";
+
+/** A record of the Derived project: its record type, as declared, and its id. */
+export type RecordRef = { type: string; id: string };
 
 /** The signed-in caller. */
 export type FilesActor = {
@@ -65,6 +78,9 @@ export type FileSummary = {
   path: string;
 };
 
+/** A record's Attachment, as the record reads it: the File through its stable link. */
+export type AttachmentSummary = { slot: string; file: FileSummary };
+
 export type FileLink =
   | { type: "redirect"; url: string }
   | { type: "stream"; body: ReadableStream<Uint8Array>; contentType: string; size: number };
@@ -84,7 +100,13 @@ export type FilesErrorCode =
   | "upload_not_relayed"
   | "staged_upload_missing"
   | "staged_upload_mismatch"
-  | "file_not_found";
+  | "file_not_found"
+  | "unknown_record_type"
+  | "invalid_slot"
+  | "record_access_denied"
+  | "file_owner_mismatch"
+  | "attachment_not_found"
+  | "restore_not_allowed";
 
 const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   organization_required: 409,
@@ -102,6 +124,12 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   staged_upload_missing: 409,
   staged_upload_mismatch: 422,
   file_not_found: 404,
+  unknown_record_type: 400,
+  invalid_slot: 400,
+  record_access_denied: 403,
+  file_owner_mismatch: 403,
+  attachment_not_found: 404,
+  restore_not_allowed: 403,
 };
 
 /** A refusal. `message` is user-visible and names the limit it enforces. */
@@ -149,6 +177,42 @@ export interface Files {
    * record a Pending File. Only the Uploader completes, once.
    */
   completeUpload(input: { actor: FilesActor; uploadId: string }): Promise<FileSummary>;
+
+  /**
+   * Attach a Pending or attached File to a record under a slot name, such as
+   * `photo`. Needs the record type's change check and a File of the caller's
+   * current File owner. With `replace`, the slot's other Attachments are
+   * removed in the same step, trashing any File left without one.
+   * Attaching the same File to the same slot twice changes nothing.
+   */
+  attach(input: {
+    actor: FilesActor;
+    fileId: string;
+    record: RecordRef;
+    slot: string;
+    replace?: boolean;
+  }): Promise<FileSummary>;
+
+  /**
+   * Remove one Attachment, with the record type's change check. Removing the
+   * File's last Attachment trashes the File.
+   */
+  detach(input: {
+    actor: FilesActor;
+    fileId: string;
+    record: RecordRef;
+    slot: string;
+  }): Promise<FileSummary>;
+
+  /** A record's Attachments, oldest first, with the record type's read check. */
+  attachments(input: { actor: FilesActor; record: RecordRef }): Promise<AttachmentSummary[]>;
+
+  /**
+   * Take a Trashed File out of the trash, with the Attachments removed when it
+   * was trashed. An Organization admin restores an organization's Files; a
+   * user restores their own.
+   */
+  restore(input: { actor: FilesActor; fileId: string }): Promise<FileSummary>;
 
   /** Where `/files/<id>` sends a reader. Public Files only, for now. */
   resolveLink(fileId: string): Promise<FileLink>;

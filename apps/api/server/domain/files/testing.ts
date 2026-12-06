@@ -3,11 +3,18 @@ import type {
   FileKindDeclaration,
   FilesActor,
   FilesDeclaration,
+  RecordTypeDeclaration,
   StorageInstance,
   UploadLink,
 } from "./contract";
 import { createFiles } from "./implementation";
-import type { FileRecord, FileRegistry, UploadRecord } from "./internal/registry";
+import type {
+  AttachmentRecord,
+  FileRecord,
+  FileRegistry,
+  LockedFiles,
+  UploadRecord,
+} from "./internal/registry";
 
 const MB = 1024 * 1024;
 
@@ -31,18 +38,119 @@ export const TEST_FILE_KINDS: Record<string, FileKindDeclaration> = {
   },
 };
 
+/** A record of the test record type: a product of one organization. */
+export type TestRecord = {
+  organizationId: string;
+  /** Nobody may change a locked product, as if it were archived. */
+  locked?: boolean;
+  /** Anyone may change it, to show the File owner check still holds. */
+  anyoneMayChange?: boolean;
+};
+
+/**
+ * `test-product`, owned by organizations: members of the product's
+ * organization, acting in it, may change and read it. The checks are the Derived project's, not Beztack's.
+ */
+export function testRecordTypes(
+  records: Record<string, TestRecord>,
+): Record<string, RecordTypeDeclaration> {
+  const product = (id: string) => (Object.hasOwn(records, id) ? records[id] : undefined);
+  return {
+    "test-product": {
+      owner: "organization",
+      canChange: ({ activeOrganizationId, recordId }) => {
+        const record = product(recordId);
+        if (!record || record.locked) {
+          return false;
+        }
+        return record.anyoneMayChange === true || record.organizationId === activeOrganizationId;
+      },
+      canRead: ({ activeOrganizationId, recordId }) =>
+        product(recordId)?.organizationId === activeOrganizationId,
+    },
+  };
+}
+
 /** The File registry over plain arrays. Each call runs without yielding. */
 export function createMemoryFileRegistry(): FileRegistry & {
   uploads: UploadRecord[];
   files: FileRecord[];
+  attachments: AttachmentRecord[];
 } {
   const uploads: UploadRecord[] = [];
   const files: FileRecord[] = [];
+  const attachments: AttachmentRecord[] = [];
   const locks = new Map<string, Promise<unknown>>();
+  // One lock for every File: enough to serialize attaching in tests.
+  let fileLock: Promise<unknown> = Promise.resolve();
+
+  const locked: LockedFiles = {
+    async lockFile(fileId) {
+      const file = files.find((row) => row.id === fileId);
+      return file ? { ...file } : null;
+    },
+    async liveAttachments(filter) {
+      return attachments
+        .filter((row) => {
+          if (row.removedAt !== null) {
+            return false;
+          }
+          if ("fileId" in filter) {
+            return row.fileId === filter.fileId;
+          }
+          return (
+            row.recordType === filter.recordType &&
+            row.recordId === filter.recordId &&
+            row.slot === filter.slot
+          );
+        })
+        .map((row) => ({ ...row }));
+    },
+    async attachmentsRemovedAt(fileId, at) {
+      return attachments
+        .filter((row) => row.fileId === fileId && row.removedAt?.getTime() === at.getTime())
+        .map((row) => ({ ...row }));
+    },
+    async addAttachment(attachment) {
+      attachments.push({ ...attachment });
+    },
+    async setAttachmentRemovedAt(attachmentId, at) {
+      const row = attachments.find((candidate) => candidate.id === attachmentId);
+      if (row) {
+        row.removedAt = at;
+      }
+    },
+    async updateFile(fileId, change) {
+      const row = files.find((candidate) => candidate.id === fileId);
+      if (row) {
+        Object.assign(row, change);
+      }
+    },
+  };
 
   return {
     uploads,
     files,
+    attachments,
+
+    async withLockedFiles(work) {
+      const run = fileLock.catch(() => undefined).then(() => work(locked));
+      fileLock = run;
+      return await run;
+    },
+
+    async findAttachments({ recordType, recordId }) {
+      return attachments
+        .filter(
+          (row) =>
+            row.removedAt === null && row.recordType === recordType && row.recordId === recordId,
+        )
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .flatMap((attachment) => {
+          const file = files.find((row) => row.id === attachment.fileId);
+          return file ? [{ attachment: { ...attachment }, file: { ...file } }] : [];
+        });
+    },
 
     async reserveUpload({ upload, cap, inFlightSince }) {
       const sameOwnerAndKind = (row: { ownerType: string; ownerId: string; kind: string }) =>
@@ -102,7 +210,9 @@ export function createMemoryFileRegistry(): FileRegistry & {
 }
 
 export type FilesTestWorld = {
-  memberships?: Array<{ userId: string; organizationId: string }>;
+  memberships?: Array<{ userId: string; organizationId: string; role?: string }>;
+  /** Records of the `test-product` record type, by id. */
+  records?: Record<string, TestRecord>;
   kinds?: Record<string, FileKindDeclaration>;
   /** `false` relays uploads through Beztack, like `fs` in development. */
   directUpload?: boolean;
@@ -120,6 +230,7 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
   const declaration: FilesDeclaration = {
     storage: { public: () => instance },
     kinds: world.kinds ?? TEST_FILE_KINDS,
+    records: testRecordTypes(world.records ?? {}),
   };
   const memberships = world.memberships ?? [];
   let clock = world.now ?? new Date("2026-12-06T12:00:00.000Z");
@@ -132,6 +243,13 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
       memberships.some(
         (membership) =>
           membership.userId === userId && membership.organizationId === organizationId,
+      ),
+    isOrganizationAdmin: async (userId, organizationId) =>
+      memberships.some(
+        (membership) =>
+          membership.userId === userId &&
+          membership.organizationId === organizationId &&
+          (membership.role === "admin" || membership.role === "owner"),
       ),
     relayUrl: (uploadId) => `http://api.test/api/files/uploads/${uploadId}`,
     now: () => clock,
