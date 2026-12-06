@@ -28,6 +28,7 @@ const ADMIN = { userId: "user_admin", activeOrganizationId: "org_1" };
 const PRODUCT = { type: "test-product", id: "product_1" };
 const OTHER_MEMBER = { userId: "user_other", activeOrganizationId: "org_1" };
 const PHOTO = await testImage("jpeg");
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Modules = {
   dbModule: typeof import("@beztack/db");
@@ -130,23 +131,21 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     });
   });
 
-  it("sums a File owner's stored bytes as a number, leaving out purged Files", async () => {
+  it("sums a File owner's stored bytes as a number, Trashed Files included until purged", async () => {
     const files = world();
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
 
     const first = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     const purged = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
-    const third = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
-    const { db, file } = modules.dbModule;
-    // Files has no purge yet: set the state the way it will.
-    await db
-      .update(file)
-      .set({ state: "purged" })
-      .where(sql`${file.id} = ${purged.id}`);
+    const trashed = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.trash({ actor: MEMBER, fileId: purged.id });
+    await files.trash({ actor: MEMBER, fileId: trashed.id });
+    await files.purge({ actor: ADMIN, fileId: purged.id, confirm: true });
 
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
-      first.size + third.size,
+      first.size + trashed.size,
     );
+    expect(await files.storage.list()).toHaveLength(2);
   });
 
   it("refuses the 51st concurrent Pending File of one owner and kind under parallel requests", async () => {
@@ -386,5 +385,90 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     await files.checkStorageAlarm();
 
     expect(files.notices).toHaveLength(1);
+  });
+
+  it("trashes an attached File and restores it with its Attachments", async () => {
+    const files = world();
+    const photo = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.attach({ actor: MEMBER, fileId: photo.id, record: PRODUCT, slot: "photo" });
+
+    await files.trash({ actor: MEMBER, fileId: photo.id });
+    expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toEqual([]);
+    const restored = await files.restore({ actor: ADMIN, fileId: photo.id });
+
+    expect(restored.state).toBe("attached");
+    expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toEqual([
+      { slot: "photo", file: expect.objectContaining({ id: photo.id, state: "attached" }) },
+    ]);
+  });
+
+  it("purges trash past retention and removes Orphaned Files, bytes and rows", async () => {
+    const files = world();
+    const trashed = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.attach({ actor: MEMBER, fileId: trashed.id, record: PRODUCT, slot: "photo" });
+    await files.detach({ actor: MEMBER, fileId: trashed.id, record: PRODUCT, slot: "photo" });
+    files.advance(29 * DAY_MS);
+    const orphan = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    files.advance(DAY_MS + 1);
+    const young = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+
+    expect(await files.purgeExpiredTrash()).toEqual({ purgedFiles: 1 });
+    expect(await files.removeOrphanedFiles()).toEqual({ removedFiles: 1 });
+
+    expect((await files.storage.list()).map((object) => object.key)).toEqual([
+      `orgs/org_1/product-photo/${young.id}`,
+    ]);
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(young.size);
+    for (const gone of [trashed, orphan]) {
+      await expect(files.restore({ actor: ADMIN, fileId: gone.id })).rejects.toMatchObject({
+        code: "file_not_found",
+      });
+    }
+  });
+
+  it("never removes an Orphaned File that is being attached at the same moment", async () => {
+    const files = world();
+    const orphans = [];
+    for (let index = 0; index < 10; index++) {
+      orphans.push(await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg"));
+    }
+    files.advance(DAY_MS + 1);
+
+    // Attaches start one after another while the cleanup walks the Files,
+    // so some land before it reaches their File and some after.
+    const [cleanup, ...attaching] = await Promise.allSettled([
+      files.removeOrphanedFiles(),
+      ...orphans.map(async (orphan, index) => {
+        await new Promise((resolve) => setTimeout(resolve, index * 2));
+        return await files.attach({
+          actor: MEMBER,
+          fileId: orphan.id,
+          record: PRODUCT,
+          slot: `photo-${index}`,
+        });
+      }),
+    ]);
+
+    // Each File either was attached first and is kept, bytes included, or
+    // was removed first and attaching it was refused. Never half of each.
+    expect(cleanup.status).toBe("fulfilled");
+    const attached = (await files.attachments({ actor: MEMBER, record: PRODUCT })).map(
+      ({ file }) => file.id,
+    );
+    const stored = (await files.storage.list()).map((object) => object.key);
+    orphans.forEach((orphan, index) => {
+      const result = attaching[index];
+      const key = `orgs/org_1/product-photo/${orphan.id}`;
+      if (result?.status === "fulfilled") {
+        expect(attached).toContain(orphan.id);
+        expect(stored).toContain(key);
+      } else {
+        expect(result?.reason).toMatchObject({ code: "file_not_found" });
+        expect(attached).not.toContain(orphan.id);
+        expect(stored).not.toContain(key);
+      }
+    });
+    const removed = cleanup.status === "fulfilled" ? cleanup.value.removedFiles : -1;
+    expect(removed + attached.length).toBe(orphans.length);
   });
 });

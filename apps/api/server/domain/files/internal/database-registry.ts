@@ -56,6 +56,7 @@ function toFile(row: FileRow): FileRecord {
     createdAt: row.createdAt,
     trashedAt: row.trashedAt,
     trashedBy: row.trashedBy as FileRecord["trashedBy"],
+    pendingSince: row.pendingSince,
   };
 }
 
@@ -116,6 +117,11 @@ function lockedFiles(tx: Transaction): LockedFiles {
 
     async updateFile(fileId, change) {
       await tx.update(fileTable).set(change).where(eq(fileTable.id, fileId));
+    },
+
+    async deleteFile(fileId) {
+      // Its Attachments go with it (ON DELETE CASCADE).
+      await tx.delete(fileTable).where(eq(fileTable.id, fileId));
     },
   };
 }
@@ -230,6 +236,15 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         attachment: toAttachment(row.attachment),
         file: toFile(row.file),
       }));
+    },
+
+    async findFileIds({ state, before }) {
+      const since = state === "trashed" ? fileTable.trashedAt : fileTable.pendingSince;
+      const rows = await db
+        .select({ id: fileTable.id })
+        .from(fileTable)
+        .where(and(eq(fileTable.state, state), lt(since, before)));
+      return rows.map((row) => row.id);
     },
 
     async listFileKeys(storageLocation) {

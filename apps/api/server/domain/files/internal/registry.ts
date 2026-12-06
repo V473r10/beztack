@@ -36,6 +36,11 @@ export type FileRecord = {
   trashedAt: Date | null;
   /** Who trashed it: its owner's side, or Beztack itself. */
   trashedBy: "owner" | "beztack" | null;
+  /**
+   * When the File last became pending: at completion, or when restored
+   * without Attachments. An Orphaned File is one pending for 24 hours since.
+   */
+  pendingSince: Date | null;
 };
 
 /** A named link from a record to a File. Removed ones are kept for restore. */
@@ -64,8 +69,11 @@ export interface LockedFiles {
   setAttachmentRemovedAt(attachmentId: string, at: Date | null): Promise<void>;
   updateFile(
     fileId: string,
-    change: Pick<FileRecord, "state" | "trashedAt" | "trashedBy">,
+    change: Pick<FileRecord, "state" | "trashedAt" | "trashedBy"> &
+      Partial<Pick<FileRecord, "pendingSince">>,
   ): Promise<void>;
+  /** Remove the File's row and its Attachments, live or removed. */
+  deleteFile(fileId: string): Promise<void>;
 }
 
 /** A File owner's usage, as measured when reserving an upload. */
@@ -129,6 +137,13 @@ export interface FileRegistry {
    * answer how many went.
    */
   removeExpiredUploads(before: Date): Promise<number>;
+
+  /**
+   * Ids of the Files in `state` since before `before`: by `trashedAt` or
+   * `pendingSince`. Read without locks: callers lock each
+   * File and check again.
+   */
+  findFileIds(filter: { state: "trashed" | "pending"; before: Date }): Promise<string[]>;
 
   /** Id and key of every File in the storage location not yet `purged`. */
   listFileKeys(storageLocation: string): Promise<Array<{ id: string; key: string }>>;

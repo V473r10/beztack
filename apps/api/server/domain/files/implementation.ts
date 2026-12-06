@@ -40,6 +40,14 @@ export const DEFAULT_PENDING_FILE_CAP = 50;
 
 export const DEFAULT_FILE_CAP = 10_000;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How long a File may stay pending before it is an Orphaned File and removed. */
+export const ORPHAN_AFTER_MS = DAY_MS;
+
+/** How long a Trashed File can be restored before the daily cleanup purges it. */
+export const DEFAULT_TRASH_RETENTION_MS = 30 * DAY_MS;
+
 const STAGING_PREFIX = "staging/";
 
 /** Where Files live: every File owner's prefix sits under one of these. */
@@ -126,6 +134,8 @@ export type FilesDependencies = {
    * API's URL.
    */
   relayUrl?: (uploadId: string) => string;
+  /** How long Trashed Files are kept. Default: 30 days. */
+  trashRetentionMs?: number;
   /** The storage alarm's threshold, in bytes. Default: no alarm. */
   storageAlarmBytes?: number;
   /** Tell Beztack's operator. Default: refuse, so a notice is never lost silently. */
@@ -139,6 +149,7 @@ const refusingRegistry: FileRegistry = {
   findUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   settleUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   findFile: () => Promise.reject(new Error("Files: no File registry configured")),
+  findFileIds: () => Promise.reject(new Error("Files: no File registry configured")),
   withLockedFiles: () => Promise.reject(new Error("Files: no File registry configured")),
   findAttachments: () => Promise.reject(new Error("Files: no File registry configured")),
   listFileKeys: () => Promise.reject(new Error("Files: no File registry configured")),
@@ -175,6 +186,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
   const storageAllowance = dependencies.storageAllowance ?? (async () => null);
   const relayUrl = dependencies.relayUrl ?? ((uploadId) => `/api/files/uploads/${uploadId}`);
   const storageAlarmBytes = dependencies.storageAlarmBytes ?? null;
+  const trashRetentionMs = dependencies.trashRetentionMs ?? DEFAULT_TRASH_RETENTION_MS;
   const notifyOperator =
     dependencies.notifyOperator ??
     (() => Promise.reject(new Error("Files: no way to notify the operator configured")));
@@ -289,7 +301,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
    * none, which no File's owner matches.
    */
   async function contextOwner(
-    type: RecordTypeDeclaration,
+    type: Pick<RecordTypeDeclaration, "owner">,
     actor: FilesActor,
   ): Promise<FileOwner | null> {
     if (type.owner === "user") {
@@ -317,6 +329,35 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         trashedBy: "owner",
       });
     }
+  }
+
+  /**
+   * Whether the caller acts for the File's owner in restoring or purging it:
+   * an Organization admin for an organization's Files, the user for their own.
+   */
+  async function actsForOwner(actor: FilesActor, file: FileRecord): Promise<boolean> {
+    return file.ownerType === "user"
+      ? file.ownerId === actor.userId
+      : await isOrganizationAdmin(actor.userId, file.ownerId);
+  }
+
+  /** A Pending File: its Uploader, still inside its owner, or an Organization admin. */
+  async function mayTrashPending(actor: FilesActor, file: FileRecord): Promise<boolean> {
+    if (file.uploaderId === actor.userId) {
+      return file.ownerType === "user"
+        ? file.ownerId === actor.userId
+        : await isMember(actor.userId, file.ownerId);
+    }
+    return file.ownerType === "organization" && (await actsForOwner(actor, file));
+  }
+
+  /** Delete a locked File's bytes, then its row: a failed delete leaves the row to retry. */
+  async function removeFile(locked: LockedFiles, file: FileRecord): Promise<void> {
+    const instance = storage(file.storageLocation);
+    if (await instance.adapter.exists(file.key)) {
+      await instance.adapter.delete(file.key);
+    }
+    await locked.deleteFile(file.id);
   }
 
   async function signLink(instance: StorageInstance, upload: UploadRecord): Promise<UploadLink> {
@@ -550,6 +591,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             createdAt: now(),
             trashedAt: null,
             trashedBy: null,
+            pendingSince: now(),
           };
           return { decision: { status: "completed" as const, file }, result: file };
         },
@@ -628,17 +670,50 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       return rows.map(({ attachment, file }) => ({ slot: attachment.slot, file: toSummary(file) }));
     },
 
+    async trash({ actor, fileId }) {
+      return await registry.withLockedFiles(async (locked) => {
+        const file = await locked.lockFile(fileId);
+        if (!file || (file.state !== "pending" && file.state !== "attached")) {
+          throw new FilesError("file_not_found", "This file is not available.");
+        }
+        const at = now();
+        if (file.state === "pending") {
+          if (!(await mayTrashPending(actor, file))) {
+            throw new FilesError("trash_not_allowed", "You may not move this file to the trash.");
+          }
+        } else {
+          // Trashing stays inside the File owner, whatever the records allow.
+          const owner = await contextOwner({ owner: file.ownerType }, actor);
+          if (!(owner && owner.id === file.ownerId)) {
+            throw new FilesError(
+              "file_owner_mismatch",
+              "This file belongs to another organization or user.",
+            );
+          }
+          const attachments = await locked.liveAttachments({ fileId });
+          for (const attachment of attachments) {
+            await requireRecordAccess("canChange", actor, {
+              type: attachment.recordType,
+              id: attachment.recordId,
+            });
+          }
+          // Removed at the moment of trashing, so restoring puts back exactly these.
+          for (const attachment of attachments) {
+            await locked.setAttachmentRemovedAt(attachment.id, at);
+          }
+        }
+        await locked.updateFile(fileId, { state: "trashed", trashedAt: at, trashedBy: "owner" });
+        return toSummary({ ...file, state: "trashed", trashedAt: at, trashedBy: "owner" });
+      });
+    },
+
     async restore({ actor, fileId }) {
       return await registry.withLockedFiles(async (locked) => {
         const file = await locked.lockFile(fileId);
         if (!file || file.state !== "trashed" || !file.trashedAt) {
           throw new FilesError("file_not_found", "There is no such file in the trash.");
         }
-        const allowed =
-          file.ownerType === "user"
-            ? file.ownerId === actor.userId
-            : await isOrganizationAdmin(actor.userId, file.ownerId);
-        if (!allowed) {
+        if (!(await actsForOwner(actor, file))) {
           throw new FilesError(
             "restore_not_allowed",
             "Only an organization admin can restore its files.",
@@ -649,8 +724,36 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           await locked.setAttachmentRemovedAt(attachment.id, null);
         }
         const state = removed.length > 0 ? "attached" : "pending";
-        await locked.updateFile(fileId, { state, trashedAt: null, trashedBy: null });
+        // Back to pending, it gets a new 24 hours before it is an Orphaned File.
+        await locked.updateFile(fileId, {
+          state,
+          trashedAt: null,
+          trashedBy: null,
+          ...(state === "pending" ? { pendingSince: now() } : {}),
+        });
         return toSummary({ ...file, state, trashedAt: null, trashedBy: null });
+      });
+    },
+
+    async purge({ actor, fileId, confirm }) {
+      if (confirm !== true) {
+        throw new FilesError(
+          "purge_confirmation_required",
+          "Confirm that you want to delete this file for good: it cannot be undone.",
+        );
+      }
+      await registry.withLockedFiles(async (locked) => {
+        const file = await locked.lockFile(fileId);
+        if (!file || file.state !== "trashed") {
+          throw new FilesError("file_not_found", "There is no such file in the trash.");
+        }
+        if (!(await actsForOwner(actor, file))) {
+          throw new FilesError(
+            "purge_not_allowed",
+            "Only an organization admin can delete its files for good.",
+          );
+        }
+        await removeFile(locked, file);
       });
     },
 
@@ -709,6 +812,42 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       // next sweep retries it.
       sweep.removedUploads = await registry.removeExpiredUploads(deadline);
       return sweep;
+    },
+
+    async purgeExpiredTrash() {
+      const before = new Date(now().getTime() - trashRetentionMs);
+      let purgedFiles = 0;
+      for (const fileId of await registry.findFileIds({ state: "trashed", before })) {
+        // Each File in its own transaction, checked again under its lock: a
+        // File restored meanwhile is kept.
+        purgedFiles += await registry.withLockedFiles(async (locked) => {
+          const file = await locked.lockFile(fileId);
+          if (!(file?.state === "trashed" && file.trashedAt && file.trashedAt < before)) {
+            return 0;
+          }
+          await removeFile(locked, file);
+          return 1;
+        });
+      }
+      return { purgedFiles };
+    },
+
+    async removeOrphanedFiles() {
+      const before = new Date(now().getTime() - ORPHAN_AFTER_MS);
+      let removedFiles = 0;
+      for (const fileId of await registry.findFileIds({ state: "pending", before })) {
+        // Under the File's lock, and only if it is still pending: a File
+        // being attached right now waits for the lock or is kept.
+        removedFiles += await registry.withLockedFiles(async (locked) => {
+          const file = await locked.lockFile(fileId);
+          if (!(file?.state === "pending" && file.pendingSince && file.pendingSince < before)) {
+            return 0;
+          }
+          await removeFile(locked, file);
+          return 1;
+        });
+      }
+      return { removedFiles };
     },
 
     async reconcile() {

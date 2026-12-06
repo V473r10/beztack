@@ -157,6 +157,12 @@ export function createMemoryFileRegistry(): FileRegistry & {
         Object.assign(row, change);
       }
     },
+    async deleteFile(fileId) {
+      const keptFiles = files.filter((row) => row.id !== fileId);
+      const keptAttachments = attachments.filter((row) => row.fileId !== fileId);
+      files.splice(0, files.length, ...keptFiles);
+      attachments.splice(0, attachments.length, ...keptAttachments);
+    },
   };
   let alarmRaised = false;
 
@@ -235,6 +241,15 @@ export function createMemoryFileRegistry(): FileRegistry & {
     async findFile(fileId) {
       const file = files.find((row) => row.id === fileId);
       return file ? { ...file } : null;
+    },
+
+    async findFileIds({ state, before }) {
+      return files
+        .filter((file) => {
+          const since = state === "trashed" ? file.trashedAt : file.pendingSince;
+          return file.state === state && since !== null && since < before;
+        })
+        .map((file) => file.id);
     },
 
     async listFileKeys(storageLocation) {

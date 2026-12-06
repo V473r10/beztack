@@ -33,6 +33,19 @@
  *   last Attachment trashes it, keeping that Attachment so restoring the File
  *   puts it back; a File never goes back to pending.
  * - Attaching and removing Attachments lock the File rows they change.
+ * - Trashing an attached File needs the change check of every record it is
+ *   attached to, from inside its File owner; its Attachments are removed at
+ *   the moment of trashing, so restoring puts back exactly those. A Pending
+ *   File is trashed by its Uploader (still inside its owner) or an
+ *   Organization admin. A trashed File's link answers "unavailable".
+ * - Whoever may restore a Trashed File may purge it, with an explicit
+ *   confirmation. Purging deletes the bytes, then the registry row with its
+ *   Attachments. Trashed Files count toward the Storage quota until then.
+ * - The daily cleanup purges Files trashed longer than the retention period
+ *   (30 days) and removes Orphaned Files, pending for 24 hours since they
+ *   became pending (at completion, or when restored without Attachments).
+ *   Each File is locked and checked again before it goes, so a File being
+ *   attached at that moment is kept.
  */
 
 import type { FileOwnerType } from "@beztack/files";
@@ -125,7 +138,10 @@ export type FilesErrorCode =
   | "record_access_denied"
   | "file_owner_mismatch"
   | "attachment_not_found"
-  | "restore_not_allowed";
+  | "restore_not_allowed"
+  | "trash_not_allowed"
+  | "purge_not_allowed"
+  | "purge_confirmation_required";
 
 const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   organization_required: 409,
@@ -153,6 +169,9 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   file_owner_mismatch: 403,
   attachment_not_found: 404,
   restore_not_allowed: 403,
+  trash_not_allowed: 403,
+  purge_not_allowed: 403,
+  purge_confirmation_required: 400,
 };
 
 /** A refusal. `message` is user-visible and names the limit it enforces. */
@@ -232,11 +251,24 @@ export interface Files {
   attachments(input: { actor: FilesActor; record: RecordRef }): Promise<AttachmentSummary[]>;
 
   /**
+   * Move a File to the trash: it stops being served at once, and keeps
+   * counting toward its owner's Storage quota until it is purged. A Pending
+   * File is trashed by its Uploader or an Organization admin of its owner.
+   */
+  trash(input: { actor: FilesActor; fileId: string }): Promise<FileSummary>;
+
+  /**
    * Take a Trashed File out of the trash, with the Attachments removed when it
    * was trashed. An Organization admin restores an organization's Files; a
    * user restores their own.
    */
   restore(input: { actor: FilesActor; fileId: string }): Promise<FileSummary>;
+
+  /**
+   * Remove a Trashed File for good: its bytes and its registry row. Only who
+   * may restore it may purge it, and only with `confirm: true`.
+   */
+  purge(input: { actor: FilesActor; fileId: string; confirm: boolean }): Promise<void>;
 
   /** Where `/files/<id>` sends a reader. Public Files only, for now. */
   resolveLink(fileId: string): Promise<FileLink>;
@@ -255,6 +287,19 @@ export interface Files {
    * their reservations. A Staged upload that can still complete is kept.
    */
   sweepStaging(): Promise<StagingSweep>;
+
+  /**
+   * Part of the daily cleanup: purge every File trashed longer ago than the
+   * retention period, bytes and row.
+   */
+  purgeExpiredTrash(): Promise<{ purgedFiles: number }>;
+
+  /**
+   * Part of the daily cleanup: remove every Orphaned File, a File still
+   * pending 24 hours after it became pending, bytes and row. Each is locked
+   * and checked again first, so a File being attached is never removed.
+   */
+  removeOrphanedFiles(): Promise<{ removedFiles: number }>;
 
   /**
    * The weekly reconciliation of storage with the File registry, under every
