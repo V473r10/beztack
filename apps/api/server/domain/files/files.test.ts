@@ -710,4 +710,58 @@ describe("inspecting bytes during promotion", () => {
     expect(text).toContain("<circle");
     expect(text).not.toMatch(/script|onload|javascript:/i);
   });
+
+  const NOT_INSPECTED = {
+    "price-list": {
+      label: "Price lists",
+      owner: "organization" as const,
+      visibility: "public" as const,
+      storage: "public",
+      maxSize: MB,
+      types: ["text/csv"],
+    },
+  };
+  const CSV = new TextEncoder().encode("name,price\nmilanesa,420\n");
+
+  it("promotes a kind without inspection by a copy of the exact bytes, with no hash", async () => {
+    const files = world({ kinds: NOT_INSPECTED });
+
+    const file = await files.upload(MEMBER, "price-list", CSV, "text/csv");
+
+    const [stored] = await files.storage.list();
+    expect(await files.storage.bytes(stored?.key ?? "")).toEqual(CSV);
+    expect(file).toMatchObject({ size: CSV.byteLength, type: "text/csv", hash: null });
+  });
+
+  it("inspects a kind that turns inspection on, and every document kind", async () => {
+    const files = world({
+      kinds: {
+        archive: {
+          ...NOT_INSPECTED["price-list"],
+          label: "Archives",
+          types: ["application/zip"],
+          inspect: true,
+        },
+        invoice: {
+          ...NOT_INSPECTED["price-list"],
+          label: "Invoices",
+          types: ["application/pdf"],
+          inspect: false,
+        },
+      },
+    });
+
+    expect(await refusal(files.upload(MEMBER, "archive", CSV, "application/zip"))).toMatchObject({
+      code: "content_mismatch",
+    });
+    expect(await refusal(files.upload(MEMBER, "invoice", CSV, "application/pdf"))).toMatchObject({
+      code: "content_mismatch",
+    });
+    const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+    await expect(files.upload(MEMBER, "invoice", pdf, "application/pdf")).resolves.toMatchObject({
+      type: "application/pdf",
+      size: pdf.byteLength,
+      hash: createHash("sha256").update(pdf).digest("hex"),
+    });
+  });
 });
