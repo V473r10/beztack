@@ -658,4 +658,56 @@ describe("inspecting bytes during promotion", () => {
     expect(await registry.findFile(file.id)).toMatchObject(expected);
     expect(file).toMatchObject({ size: expected.size, type: "image/jpeg", hash: expected.hash });
   });
+
+  const SVG = new TextEncoder().encode(
+    [
+      '<?xml version="1.0"?>',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)">',
+      "<script>alert(2)</script>",
+      '<a href="javascript:alert(3)"><circle cx="5" cy="5" r="4" fill="red"/></a>',
+      "</svg>",
+    ].join(""),
+  );
+
+  it("refuses an SVG in a default kind, even renamed as another image", async () => {
+    const files = world();
+    expect(
+      await refusal(
+        files.requestUpload({
+          actor: MEMBER,
+          kind: "product-photo",
+          size: SVG.byteLength,
+          type: "image/svg+xml",
+        }),
+      ),
+    ).toMatchObject({ code: "type_not_allowed" });
+
+    const error = await refusal(files.upload(MEMBER, "product-photo", SVG, "image/png"));
+
+    expect(error.code).toBe("content_mismatch");
+    expect(await files.storage.list()).toEqual([]);
+  });
+
+  it("stores an SVG sanitized, without scripts, for a kind that allows it", async () => {
+    const files = world({
+      kinds: {
+        logo: {
+          label: "Logos",
+          owner: "organization",
+          visibility: "public",
+          storage: "public",
+          maxSize: MB,
+          types: ["image/svg+xml"],
+        },
+      },
+    });
+
+    const file = await files.upload(MEMBER, "logo", SVG, "image/svg+xml");
+
+    const [stored] = await files.storage.list();
+    const text = new TextDecoder().decode(await files.storage.bytes(stored?.key ?? ""));
+    expect(file).toMatchObject({ type: "image/svg+xml", size: stored?.size });
+    expect(text).toContain("<circle");
+    expect(text).not.toMatch(/script|onload|javascript:/i);
+  });
 });

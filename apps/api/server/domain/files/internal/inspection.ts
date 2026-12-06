@@ -64,9 +64,54 @@ async function reencodeImage(bytes: Uint8Array, type: string): Promise<Uint8Arra
   }
 }
 
+const SVG_TYPE = "image/svg+xml";
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+/**
+ * An SVG with scripts, event handlers, `javascript:` links and foreign
+ * content removed, or `null` when the bytes are not one SVG document.
+ * DOMPurify and jsdom load only when a kind that allows SVG receives one.
+ */
+async function sanitizeSvg(bytes: Uint8Array): Promise<Uint8Array | null> {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  const [{ default: createDOMPurify }, { JSDOM }] = await Promise.all([
+    import("dompurify"),
+    import("jsdom"),
+  ]);
+  const { window } = new JSDOM("");
+  try {
+    const body = createDOMPurify(window).sanitize(text, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      RETURN_DOM: true,
+    });
+    const root = body.firstElementChild;
+    if (!root || body.childElementCount !== 1 || root.tagName.toLowerCase() !== "svg") {
+      return null;
+    }
+    root.setAttribute("xmlns", SVG_NAMESPACE);
+    return new TextEncoder().encode(root.outerHTML);
+  } finally {
+    window.close();
+  }
+}
+
 /** The real type, from the first bytes. `null` when it is not recognised. */
 async function detectType(bytes: Uint8Array): Promise<string | null> {
   return (await fileTypeFromBuffer(bytes))?.mime ?? null;
+}
+
+/** An SVG is text: it has no magic bytes, at most an XML declaration. */
+function mayBeSvg(declaredType: string, detectedType: string | null): boolean {
+  return declaredType === SVG_TYPE && (detectedType === null || detectedType === "application/xml");
+}
+
+function hashed(bytes: Uint8Array, type: string): InspectedFile {
+  return { bytes, type, hash: createHash("sha256").update(bytes).digest("hex") };
 }
 
 /**
@@ -75,6 +120,13 @@ async function detectType(bytes: Uint8Array): Promise<string | null> {
  */
 export async function inspect(bytes: Uint8Array, declaredType: string): Promise<Inspection> {
   const detectedType = await detectType(bytes);
+  if (mayBeSvg(declaredType, detectedType)) {
+    const sanitized = await sanitizeSvg(bytes);
+    if (!sanitized) {
+      return { outcome: "refused", detectedType };
+    }
+    return { outcome: "accepted", file: hashed(sanitized, SVG_TYPE) };
+  }
   if (!detectedType || detectedType !== declaredType) {
     return { outcome: "refused", detectedType };
   }
@@ -86,6 +138,5 @@ export async function inspect(bytes: Uint8Array, declaredType: string): Promise<
     }
     stored = reencoded;
   }
-  const hash = createHash("sha256").update(stored).digest("hex");
-  return { outcome: "accepted", file: { bytes: stored, type: detectedType, hash } };
+  return { outcome: "accepted", file: hashed(stored, detectedType) };
 }
