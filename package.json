@@ -5,6 +5,7 @@
   "scripts": {
     "build": "nx run-many -t build",
     "build:packages": "pnpm --filter @beztack/env --filter @beztack/auth --filter @beztack/payments --filter @beztack/files run build && pnpm --filter @beztack/mercadopago run build && pnpm --filter @beztack/payments-polar run build",
+    "prepare": "vp config --hooks --no-agent",
     "postinstall": "pnpm run build:packages",
     "start": "nx run-many -t start",
     "dev": "nx run-many -t dev --parallel=10",

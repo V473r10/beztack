@@ -228,6 +228,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Local `pnpm typecheck` and `pnpm test` refuse to run while project
+      # references are out of sync; fail here so the drift never reaches main.
+      - run: pnpm exec nx sync:check
       # Without built package outputs, tsc reports TS6305 "output file has not
       # been built from source file" -- noise that hides the real type errors.
       - run: pnpm exec nx run-many -t build --exclude @beztack/api,@beztack/ui,docs
