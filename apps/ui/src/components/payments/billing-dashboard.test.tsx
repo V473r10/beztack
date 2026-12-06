@@ -16,7 +16,7 @@ import { UsageMetrics } from "./usage-metrics";
 const TIER_CONFIG = {
   id: "pro",
   name: "Pro",
-  limits: { users: 10, storage: 100 },
+  limits: { users: 10, storageBytes: 100 * 1024 ** 3 },
 } as unknown as MembershipTierConfig;
 
 function dashboard(language: "en" | "es", subscriptions: Subscription[] = []) {

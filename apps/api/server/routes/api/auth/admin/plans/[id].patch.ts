@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { ensurePaymentProvider } from "@/lib/payments";
+import { planLimitsSchema } from "@/server/utils/plan-limits";
 import { invalidateProductsCache } from "@/server/utils/products-cache";
 import { requireAdmin } from "@/server/utils/require-auth";
 
@@ -16,7 +17,7 @@ const updateSchema = z.object({
   displayName: z.string().optional(),
   description: z.string().nullable().optional(),
   features: z.array(z.string()).optional(),
-  limits: z.record(z.string(), z.number()).optional(),
+  limits: planLimitsSchema.optional(),
   permissions: z.array(z.string()).optional(),
   displayOrder: z.number().nullable().optional(),
   highlighted: z.boolean().optional(),

@@ -108,6 +108,38 @@ describe("POST /api/auth/admin/plans", () => {
     expect(mocks.insertReturning).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: "a negative storageBytes other than -1", limits: { storageBytes: -2 } },
+    { name: "a fractional storageBytes", limits: { storageBytes: 1.5 } },
+    { name: "a storageBytes past the safe integers", limits: { storageBytes: 2 ** 53 } },
+  ])("rejects $name before calling the provider", async ({ limits }) => {
+    mocks.readBody.mockResolvedValue({ displayName: "Pro", price: 100, interval: "month", limits });
+    const handler = await loadHandler();
+
+    const error = await captureError(handler({}));
+
+    expect(error).toBeDefined();
+    expect(mocks.createProduct).not.toHaveBeenCalled();
+    expect(mocks.insertReturning).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "bytes", storageBytes: 10 * 1024 ** 3 },
+    { name: "unlimited (-1)", storageBytes: -1 },
+  ])("accepts a storageBytes of $name", async ({ storageBytes }) => {
+    mocks.readBody.mockResolvedValue({
+      displayName: "Pro",
+      price: 100,
+      interval: "month",
+      limits: { users: 5, storageBytes },
+    });
+    const handler = await loadHandler();
+
+    await handler({});
+
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
+  });
+
   it("stores the currency in upper case", async () => {
     mocks.readBody.mockResolvedValue({
       displayName: "Pro",

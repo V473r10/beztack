@@ -89,6 +89,15 @@ export function createMemoryFileRegistry(): FileRegistry & {
       const file = files.find((row) => row.id === fileId);
       return file ? { ...file } : null;
     },
+
+    async sumStoredBytes({ ownerType, ownerId }) {
+      return files
+        .filter(
+          (file) =>
+            file.ownerType === ownerType && file.ownerId === ownerId && file.state !== "purged",
+        )
+        .reduce((total, file) => total + file.size, 0);
+    },
   };
 }
 

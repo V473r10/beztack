@@ -5,11 +5,17 @@
  */
 import { majorToMinor } from "@beztack/payments/money";
 
+const GIB = 1024 ** 3;
+
 export type BaseTier = {
   canonicalTierId: string;
   displayName: string;
   description: string;
   features: string[];
+  /**
+   * Numeric limits; `-1` means unlimited. `storageBytes` is the tier's
+   * contribution to a File owner's Storage quota, in bytes (ADR 0008).
+   */
   limits: Record<string, number>;
   permissions: string[];
   displayOrder: number;
@@ -22,7 +28,7 @@ export const BASE_TIERS: BaseTier[] = [
     displayName: "Free",
     description: "For personal projects and evaluation",
     features: ["basic_dashboard"],
-    limits: { users: 1, projects: 1, storage: 1, apiCalls: 1000 },
+    limits: { users: 1, projects: 1, storageBytes: 1 * GIB, apiCalls: 1000 },
     permissions: ["dashboard.read"],
     displayOrder: 0,
     highlighted: false,
@@ -32,7 +38,7 @@ export const BASE_TIERS: BaseTier[] = [
     displayName: "Basic",
     description: "For growing teams",
     features: ["basic_dashboard", "up_to_5_users", "community_support", "export_data"],
-    limits: { users: 5, projects: 3, storage: 10, apiCalls: 10_000 },
+    limits: { users: 5, projects: 3, storageBytes: 10 * GIB, apiCalls: 10_000 },
     permissions: ["dashboard.read", "projects.read", "projects.write", "billing.read"],
     displayOrder: 1,
     highlighted: false,
@@ -49,7 +55,7 @@ export const BASE_TIERS: BaseTier[] = [
       "custom_integrations",
       "export_data",
     ],
-    limits: { users: 50, projects: 25, storage: 100, apiCalls: 100_000 },
+    limits: { users: 50, projects: 25, storageBytes: 100 * GIB, apiCalls: 100_000 },
     permissions: [
       "dashboard.read",
       "projects.read",
@@ -80,7 +86,7 @@ export const BASE_TIERS: BaseTier[] = [
     limits: {
       users: -1,
       projects: -1,
-      storage: 1000,
+      storageBytes: 1000 * GIB,
       apiCalls: 1_000_000,
     },
     permissions: [

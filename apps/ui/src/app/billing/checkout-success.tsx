@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useMembership } from "@/contexts/membership-context";
-import { formatDate, formatNumber, formatPrice } from "@/lib/format";
+import { formatBytes, formatDate, formatNumber, formatPrice } from "@/lib/format";
 import type { MembershipTier } from "@/types/membership";
 
 const MAX_FEATURES_DISPLAY = 6;
@@ -18,8 +18,8 @@ const formatLimitValue = (key: string, value: number, t: TFunction): string => {
     return t("pricing.unlimited");
   }
 
-  if (key === "storage") {
-    return `${value}GB`;
+  if (key === "storageBytes") {
+    return formatBytes(value);
   }
 
   if (key === "apiCalls") {

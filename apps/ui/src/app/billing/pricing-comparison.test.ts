@@ -1,6 +1,10 @@
 import type { PricingTier } from "@beztack/payments";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildComparison } from "./pricing-comparison";
+
+vi.mock("@/env", () => ({
+  env: { VITE_DEFAULT_CURRENCY: "USD", VITE_DEFAULT_LOCALE: "en-US" },
+}));
 
 function tier(id: string, extra: Partial<PricingTier> = {}): PricingTier {
   return { id, name: id, description: "", price: { monthly: 0, yearly: 0 }, ...extra };
@@ -11,12 +15,12 @@ const label = (key: string) => key;
 describe("Compare all features", () => {
   const free = tier("free", {
     features: ["basic_dashboard"],
-    limits: { users: 1, storage: 1 },
+    limits: { users: 1, storageBytes: 1024 ** 3 },
     permissions: { "dashboard.read": true },
   });
   const pro = tier("pro", {
     features: ["basic_dashboard", "advanced_analytics"],
-    limits: { users: 50, storage: 100 },
+    limits: { users: 50, storageBytes: 100 * 1024 ** 3 },
     permissions: { "dashboard.read": true, "analytics.read": true },
   });
   const ultimate = tier("ultimate", {
@@ -47,14 +51,14 @@ describe("Compare all features", () => {
 
     const limits = groups.find((group) => group.id === "usageLimits");
     const users = limits?.rows.find((row) => row.name === "pricing.limits.users");
-    const storage = limits?.rows.find((row) => row.name === "pricing.limits.storage");
+    const storage = limits?.rows.find((row) => row.name === "pricing.limits.storageBytes");
     expect(users?.values).toEqual({
       free: { kind: "number", text: "1" },
       pro: { kind: "number", text: "50" },
       ultimate: { kind: "unlimited" },
     });
     expect(storage?.values.ultimate).toEqual({ kind: "missing" });
-    expect(storage?.values.pro).toEqual({ kind: "number", text: "100GB" });
+    expect(storage?.values.pro).toEqual({ kind: "number", text: "100 GB" });
   });
 
   it("marks which tiers hold each permission", () => {

@@ -131,6 +131,27 @@ export function formatNumber(
   return new Intl.NumberFormat(locale, options).format(value);
 }
 
+const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"] as const;
+const BYTES_PER_UNIT = 1024;
+
+/**
+ * Format a size in bytes (a Storage quota, a File) in the largest binary unit
+ * that fits, e.g. "1.5 MB" for 1,572,864 bytes, in the language the user chose.
+ */
+export function formatBytes(bytes: number, locale: string = activeLocale()): string {
+  let value = bytes;
+  let unit = 0;
+  while (Math.abs(value) >= BYTES_PER_UNIT && unit < BYTE_UNITS.length - 1) {
+    value /= BYTES_PER_UNIT;
+    unit += 1;
+  }
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: BYTE_UNITS[unit],
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86_400;

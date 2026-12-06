@@ -85,6 +85,7 @@ const refusingRegistry: FileRegistry = {
   findUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   settleUpload: () => Promise.reject(new Error("Files: no File registry configured")),
   findFile: () => Promise.reject(new Error("Files: no File registry configured")),
+  sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
 };
 
 function toSummary(file: FileRecord): FileSummary {
@@ -368,6 +369,10 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         contentType: file.contentType,
         size: file.size,
       } satisfies FileLink;
+    },
+
+    async storageUsed(owner) {
+      return await registry.sumStoredBytes({ ownerType: owner.type, ownerId: owner.id });
     },
   };
 

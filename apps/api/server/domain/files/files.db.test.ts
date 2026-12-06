@@ -95,6 +95,25 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     });
   });
 
+  it("sums a File owner's stored bytes as a number, leaving out purged Files", async () => {
+    const files = world();
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
+
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const purged = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const { db, file } = modules.dbModule;
+    // Files has no purge yet: set the state the way it will.
+    await db
+      .update(file)
+      .set({ state: "purged" })
+      .where(sql`${file.id} = ${purged.id}`);
+
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
+      2 * PHOTO.byteLength,
+    );
+  });
+
   it("refuses the 51st concurrent Pending File of one owner and kind under parallel requests", async () => {
     const files = world();
     const requests = Array.from({ length: 60 }, () =>

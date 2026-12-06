@@ -149,7 +149,7 @@
     "limits": {
       "users": "Team members",
       "projects": "Projects",
-      "storage": "Storage",
+      "storageBytes": "Storage",
       "apiCalls": "API calls per month",
       "organizations": "Organizations"
     },

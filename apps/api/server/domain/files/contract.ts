@@ -152,4 +152,11 @@ export interface Files {
 
   /** Where `/files/<id>` sends a reader. Public Files only, for now. */
   resolveLink(fileId: string): Promise<FileLink>;
+
+  /**
+   * The bytes a File owner keeps, as its Storage quota counts them: every
+   * File not yet purged, Trashed Files included (ADR 0008). Uploads not yet
+   * completed are not Files and do not count.
+   */
+  storageUsed(owner: FileOwner): Promise<number>;
 }
