@@ -1,5 +1,6 @@
 import { db } from "@beztack/db";
 import declaration from "@/file-kinds";
+import { getStorageQuota } from "@/server/utils/storage-quota";
 import { organizationAccess } from "../organization-access";
 import { createFiles } from "./implementation";
 import { createDatabaseFileRegistry } from "./internal/database-registry";
@@ -8,6 +9,10 @@ import { createDatabaseFileRegistry } from "./internal/database-registry";
 export const files = createFiles({
   declaration,
   registry: createDatabaseFileRegistry(db),
+  async storageQuota({ owner, actorUserId }) {
+    return (await getStorageQuota({ owner, actorUserId })).bytes;
+  },
+  // No Storage allowance source exists yet: seat tiers come with seat billing.
   async isMember(userId, organizationId) {
     return (await organizationAccess.findMembership(userId, organizationId)) !== null;
   },

@@ -33,6 +33,11 @@ export type FileKindDeclaration = {
   types: readonly string[];
   /** Most Pending Files one owner may hold of this kind. Default 50. */
   pendingCap?: number;
+  /**
+   * Most Files one owner may keep of this kind, in any state but purged,
+   * separately from the Storage quota's bytes. Default 10,000.
+   */
+  fileCap?: number;
 };
 
 /**

@@ -24,6 +24,8 @@ export const COMPLETION_GRACE_MS = 5 * 60 * 1000;
 
 export const DEFAULT_PENDING_FILE_CAP = 50;
 
+export const DEFAULT_FILE_CAP = 10_000;
+
 const STAGING_PREFIX = "staging/";
 
 function stagingKey(uploadId: string): string {
@@ -68,6 +70,18 @@ export type FilesDependencies = {
   declaration?: FilesDeclaration;
   /** The File registry. Default: one that refuses every call. */
   registry?: FileRegistry;
+  /**
+   * The File owner's Storage quota in bytes, `null` when unlimited. Read on
+   * every request, so an upgrade raises the room at once. Default: 0 bytes.
+   */
+  storageQuota?: (input: { owner: FileOwner; actorUserId: string }) => Promise<number | null>;
+  /**
+   * A member's Storage allowance inside an organization's quota, in bytes,
+   * or `null` when they have none. Passing it refuses only that member's
+   * uploads; it never makes the organization over its quota. Default: no
+   * member has one (no seat tiers exist yet).
+   */
+  storageAllowance?: (input: { organizationId: string; userId: string }) => Promise<number | null>;
   /** Membership check for organization-owned kinds. Default: nobody is a member. */
   isMember?: (userId: string, organizationId: string) => Promise<boolean>;
   /**
@@ -106,6 +120,8 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
   const declaration = dependencies.declaration ?? { storage: {}, kinds: {} };
   const registry = dependencies.registry ?? refusingRegistry;
   const isMember = dependencies.isMember ?? (async () => false);
+  const storageQuota = dependencies.storageQuota ?? (async () => 0);
+  const storageAllowance = dependencies.storageAllowance ?? (async () => null);
   const relayUrl = dependencies.relayUrl ?? ((uploadId) => `/api/files/uploads/${uploadId}`);
   const now = dependencies.now ?? (() => new Date());
   const newId = dependencies.newId ?? (() => randomUUID());
@@ -234,16 +250,46 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         status: "uploading",
       };
       const cap = kind.pendingCap ?? DEFAULT_PENDING_FILE_CAP;
-      const reservation = await registry.reserveUpload({
-        upload,
-        cap,
-        inFlightSince: new Date(at.getTime() - COMPLETION_GRACE_MS),
-      });
-      if (reservation === "cap_reached") {
-        throw new FilesError(
-          "pending_file_cap_reached",
-          `There are already ${cap} ${kind.label.toLowerCase()} waiting to be used. Use or remove some before uploading more.`,
-        );
+      const [quota, allowance] = await Promise.all([
+        storageQuota({ owner, actorUserId: actor.userId }),
+        owner.type === "organization"
+          ? storageAllowance({ organizationId: owner.id, userId: actor.userId })
+          : null,
+      ]);
+      const refusal = await registry.reserveUpload(
+        { upload, inFlightSince: new Date(at.getTime() - COMPLETION_GRACE_MS) },
+        (usage) => {
+          if (usage.pendingOfKind >= cap) {
+            return new FilesError(
+              "pending_file_cap_reached",
+              `There are already ${cap} ${kind.label.toLowerCase()} waiting to be used. Use or remove some before uploading more.`,
+            );
+          }
+          const fileCap = kind.fileCap ?? DEFAULT_FILE_CAP;
+          if (usage.filesOfKind >= fileCap) {
+            return new FilesError(
+              "file_count_cap_reached",
+              `There are already ${fileCap} ${kind.label.toLowerCase()}, the most one owner may keep. Remove some before uploading more.`,
+            );
+          }
+          if (quota !== null && usage.storedBytes + size > quota) {
+            const left = Math.max(0, quota - usage.storedBytes);
+            return new FilesError(
+              "storage_quota_reached",
+              `There are ${formatBytes(left)} of storage left; this file is ${formatBytes(size)}. Free up space or upgrade to upload it.`,
+            );
+          }
+          if (allowance !== null && usage.uploaderBytes + size > allowance) {
+            return new FilesError(
+              "storage_allowance_reached",
+              `You have used ${formatBytes(usage.uploaderBytes)} of your storage allowance of ${formatBytes(allowance)} in this organization; this file is ${formatBytes(size)}.`,
+            );
+          }
+          return null;
+        },
+      );
+      if (refusal) {
+        throw refusal;
       }
 
       return {
