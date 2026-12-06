@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/env", () => ({ env: {} }));
 vi.mock("@/lib/format", () => ({
+  formatLimit: (_key: string, value: number) => String(value),
   formatNumber: (value: number) => String(value),
   formatPrice: (amount: number) => `$${amount}`,
+  STORAGE_BYTES_LIMIT: "storageBytes",
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

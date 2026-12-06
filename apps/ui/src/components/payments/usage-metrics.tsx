@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { CustomerMeter } from "@/contexts/membership-context";
-import { formatNumber } from "@/lib/format";
+import { formatLimit, formatNumber, STORAGE_BYTES_LIMIT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MembershipTierConfig } from "@/types/membership";
 
@@ -16,17 +16,6 @@ const PERCENTAGE_MAX = 100;
 const PERCENTAGE_MIN = 0;
 const WARNING_THRESHOLD_DEFAULT = 80;
 const UNLIMITED_LIMIT = -1;
-
-// Helper function to determine unit for a key
-function getUnitForKey(key: string): string {
-  if (key === "storage") {
-    return " GB";
-  }
-  if (key === "apiCalls") {
-    return "";
-  }
-  return "";
-}
 
 export type UsageMetricsProps = {
   meters?: CustomerMeter[];
@@ -40,13 +29,13 @@ type UsageItemProps = {
   current: number;
   limit: number;
   icon: React.ComponentType<{ className?: string }>;
-  unit?: string;
+  format?: (value: number) => string;
   warningThreshold?: number;
 };
 
 const usageIcons = {
   users: Users,
-  storage: Database,
+  [STORAGE_BYTES_LIMIT]: Database,
   apiCalls: Zap,
   organizations: TrendingUp,
   teams: Users,
@@ -57,7 +46,7 @@ function UsageItem({
   current,
   limit,
   icon: Icon,
-  unit = "",
+  format = (value) => formatNumber(value),
   warningThreshold = 80,
 }: UsageItemProps) {
   const { t } = useTranslation();
@@ -77,8 +66,7 @@ function UsageItem({
         </div>
         <div className="text-right">
           <div className="font-medium text-sm">
-            {formatNumber(current)}
-            {unit} {"/"} {limit === UNLIMITED_LIMIT ? "∞" : `${formatNumber(limit)}${unit}`}
+            {format(current)} {"/"} {limit === UNLIMITED_LIMIT ? "∞" : format(limit)}
           </div>
           {limit !== UNLIMITED_LIMIT && (
             <div className="text-muted-foreground text-xs">
@@ -132,7 +120,7 @@ export function UsageMetrics({ meters = [], tierConfig, onUpgrade, className }: 
     current: getCurrentUsage(key),
     limit,
     icon: usageIcons[key as keyof typeof usageIcons] || Database,
-    unit: getUnitForKey(key),
+    format: (value: number) => formatLimit(key, value),
   }));
 
   const hasNearLimitUsage = usageData.some(
@@ -169,8 +157,8 @@ export function UsageMetrics({ meters = [], tierConfig, onUpgrade, className }: 
               icon={item.icon}
               key={item.key}
               label={item.label}
+              format={item.format}
               limit={item.limit}
-              unit={item.unit}
             />
           ))}
         </div>

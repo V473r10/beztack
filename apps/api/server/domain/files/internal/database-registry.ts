@@ -1,5 +1,5 @@
 import { file as fileTable, fileUpload as fileUploadTable } from "@beztack/db";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, ne, sql } from "drizzle-orm";
 import type { FileOwnerType, FileState } from "../contract";
 import type { FileRecord, FileRegistry, UploadRecord } from "./registry";
 
@@ -113,6 +113,21 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
     async findFile(fileId) {
       const [row] = await db.select().from(fileTable).where(eq(fileTable.id, fileId)).limit(1);
       return row ? toFile(row) : null;
+    },
+
+    async sumStoredBytes({ ownerType, ownerId }) {
+      const [row] = await db
+        .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
+        .from(fileTable)
+        .where(
+          and(
+            eq(fileTable.ownerType, ownerType),
+            eq(fileTable.ownerId, ownerId),
+            ne(fileTable.state, "purged"),
+          ),
+        );
+      // Postgres answers sum() as numeric, which the driver hands over as a string.
+      return Number(row?.value ?? 0);
     },
   };
 }

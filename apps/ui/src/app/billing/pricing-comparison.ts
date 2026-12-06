@@ -1,4 +1,5 @@
 import type { PricingTier } from "@beztack/payments";
+import { formatLimit } from "@/lib/format";
 
 /** What one tier gets for one row of the comparison table. */
 export type ComparisonValue =
@@ -48,7 +49,7 @@ function limitValue(key: string, value: number | undefined): ComparisonValue {
   if (value === UNLIMITED) {
     return { kind: "unlimited" };
   }
-  return { kind: "number", text: `${value.toLocaleString()}${key === "storage" ? "GB" : ""}` };
+  return { kind: "number", text: formatLimit(key, value) };
 }
 
 function rowsFor(

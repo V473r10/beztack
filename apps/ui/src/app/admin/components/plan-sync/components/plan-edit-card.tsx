@@ -233,7 +233,7 @@ export function PlanEditCard({
               <Textarea
                 className="min-h-[100px] font-mono text-xs"
                 onChange={(e) => setEditState((s) => ({ ...s, limits: e.target.value }))}
-                placeholder={'{\n  "maxProjects": 10,\n  "storageGB": 5\n}'}
+                placeholder={'{\n  "projects": 10,\n  "storageBytes": 5368709120\n}'}
                 value={editState.limits}
               />
             </div>

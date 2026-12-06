@@ -47,3 +47,24 @@ describe("the seeded plan catalog stores integer minor units (ADR 0007)", () => 
     }
   });
 });
+
+describe("the seeded plan catalog declares each tier's Storage quota contribution in bytes", () => {
+  const GIB = 1024 ** 3;
+
+  it("gives every tier a storageBytes limit", () => {
+    const plans = buildSeedPlans("polar", "USD");
+    const storageOf = (tier: string) =>
+      plans.find((plan) => plan.canonicalTierId === tier)?.limits.storageBytes;
+
+    expect(storageOf("free")).toBe(1 * GIB);
+    expect(storageOf("basic")).toBe(10 * GIB);
+    expect(storageOf("pro")).toBe(100 * GIB);
+    expect(storageOf("ultimate")).toBe(1000 * GIB);
+  });
+
+  it("keeps no second storage limit in gigabytes", () => {
+    for (const plan of buildSeedPlans("polar", "USD")) {
+      expect(plan.limits).not.toHaveProperty("storage");
+    }
+  });
+});

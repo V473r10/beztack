@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule } from "./testing";
+import { createFilesTestModule, createMemoryFileRegistry } from "./testing";
 
 const MB = 1024 * 1024;
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
@@ -538,5 +538,61 @@ describe("the stable link", () => {
       code: "file_not_found",
       statusCode: 404,
     });
+  });
+});
+
+describe("a File owner's storage usage", () => {
+  const AVATAR = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]);
+
+  it("is zero before the File owner has Files", async () => {
+    const files = world();
+
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
+  });
+
+  it("sums the sizes of the File owner's Files only", async () => {
+    const files = world();
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(
+      { ...MEMBER, activeOrganizationId: "org_2" },
+      "product-photo",
+      PHOTO,
+      "image/jpeg",
+    );
+    await files.upload(MEMBER, "avatar", AVATAR, "image/png");
+
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
+      2 * PHOTO.byteLength,
+    );
+    expect(await files.storageUsed({ type: "user", id: MEMBER.userId })).toBe(AVATAR.byteLength);
+  });
+
+  it("counts Trashed Files until they are purged", async () => {
+    const registry = createMemoryFileRegistry();
+    const files = world({ registry });
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    // Files has no trash or purge yet: set the states the way they will.
+    const [trashed, purged] = registry.files;
+    if (!(trashed && purged)) {
+      throw new Error("expected two Files");
+    }
+    trashed.state = "trashed";
+    purged.state = "purged";
+
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(PHOTO.byteLength);
+  });
+
+  it("does not count uploads that were never completed", async () => {
+    const files = world();
+    await files.requestUpload({
+      actor: MEMBER,
+      kind: "product-photo",
+      size: PHOTO.byteLength,
+      type: "image/jpeg",
+    });
+
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
   });
 });

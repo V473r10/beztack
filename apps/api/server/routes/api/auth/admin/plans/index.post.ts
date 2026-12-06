@@ -10,6 +10,7 @@ import { z } from "zod";
 import { env } from "@/env";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { classifyBillingCadence } from "@/server/utils/plan-change";
+import { planLimitsSchema } from "@/server/utils/plan-limits";
 import { invalidateProductsCache } from "@/server/utils/products-cache";
 import { requireAdmin } from "@/server/utils/require-auth";
 
@@ -35,7 +36,7 @@ const createSchema = z.object({
   interval: z.string().default("month"),
   intervalCount: z.number().int().positive().default(1),
   features: z.array(z.string()).optional(),
-  limits: z.record(z.string(), z.number()).optional(),
+  limits: planLimitsSchema.optional(),
   permissions: z.array(z.string()).optional(),
   displayOrder: z.number().nullable().optional(),
   highlighted: z.boolean().optional(),

@@ -62,4 +62,7 @@ export interface FileRegistry {
   ): Promise<T>;
 
   findFile(fileId: string): Promise<FileRecord | null>;
+
+  /** The total size of the owner's Files in any state but `purged`. */
+  sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
 }

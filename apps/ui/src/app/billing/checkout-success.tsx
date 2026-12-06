@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useMembership } from "@/contexts/membership-context";
-import { formatDate, formatNumber, formatPrice } from "@/lib/format";
+import { formatDate, formatLimit, formatNumber, formatPrice } from "@/lib/format";
 import type { MembershipTier } from "@/types/membership";
 
 const MAX_FEATURES_DISPLAY = 6;
@@ -18,15 +18,11 @@ const formatLimitValue = (key: string, value: number, t: TFunction): string => {
     return t("pricing.unlimited");
   }
 
-  if (key === "storage") {
-    return `${value}GB`;
-  }
-
   if (key === "apiCalls") {
     return t("billing.checkoutSuccess.perMonth", { value: formatNumber(value) });
   }
 
-  return formatNumber(value);
+  return formatLimit(key, value);
 };
 
 export default function CheckoutSuccess() {
@@ -159,7 +155,7 @@ export default function CheckoutSuccess() {
                         {`${t(`pricing.limits.${key}`, key)}:`}
                       </span>
                       <span className="font-medium text-sm">
-                        {value === -1 ? t("pricing.unlimited") : formatNumber(value)}
+                        {value === -1 ? t("pricing.unlimited") : formatLimit(key, value)}
                       </span>
                     </div>
                   ))}
