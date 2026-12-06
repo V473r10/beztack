@@ -21,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CustomerMeter, Order, Subscription } from "@/contexts/membership-context";
+import type { StorageUsage } from "@/hooks/use-storage-usage";
 import { formatDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MembershipTier, MembershipTierConfig } from "@/types/membership";
@@ -32,6 +33,8 @@ export type BillingDashboardProps = {
   subscriptions?: Subscription[];
   orders?: Order[];
   meters?: CustomerMeter[];
+  /** Files storage usage against the Storage quota; absent while unknown. */
+  storageUsage?: StorageUsage;
   currentTier: MembershipTier;
   tierConfig: MembershipTierConfig;
   onUpgrade?: (tierId: string, billingPeriod: "monthly" | "yearly") => void;
@@ -276,6 +279,7 @@ export function BillingDashboard({
   subscriptions = [],
   orders = [],
   meters = [],
+  storageUsage,
   currentTier,
   tierConfig,
   onUpgrade,
@@ -365,6 +369,7 @@ export function BillingDashboard({
             <UsageMetrics
               meters={meters}
               onUpgrade={() => setShowUpgradeDialog(true)}
+              storageUsage={storageUsage}
               tierConfig={tierConfig}
             />
           </TabsContent>
