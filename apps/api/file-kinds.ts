@@ -18,7 +18,7 @@ import {
   localDiskStorage,
   memoryStorage,
   vercelBlobPublicStorage,
-} from "./server/domain/files/declaration";
+} from "@beztack/files";
 
 const MB = 1024 * 1024;
 

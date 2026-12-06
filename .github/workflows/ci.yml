@@ -73,7 +73,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-      # postinstall builds env, payments core and the providers (build:packages).
+      # postinstall builds env, auth, payments core, files and the providers (build:packages).
       - run: pnpm install --frozen-lockfile
       - name: vp test run
         working-directory: apps/api
