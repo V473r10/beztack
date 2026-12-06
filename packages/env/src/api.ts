@@ -119,6 +119,9 @@ export const env = createEnv({
     // on Vercel Blob in production, which reads this token. Optional here:
     // a project whose file-kinds.ts uses another backend does not need it.
     BLOB_READ_WRITE_TOKEN: z.string().optional(),
+    // Files' storage alarm: APP_ADMIN_EMAILS are emailed once each time the
+    // total bytes stored pass this many bytes. Unset turns the alarm off.
+    FILES_STORAGE_ALARM_BYTES: z.coerce.number().int().positive().optional(),
 
     // Extra browser origins allowed by API CORS (comma-separated).
     // The origin of APP_URL is always allowed.
