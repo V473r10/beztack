@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, TEST_FILE_KINDS } from "./testing";
+import { createFilesTestModule, TEST_FILE_KINDS, testImage } from "./testing";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -22,7 +22,7 @@ if (process.env.CI && !TEST_DATABASE_URL) {
 
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../../../../../packages/db/drizzle");
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
-const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PHOTO = await testImage("jpeg");
 
 type Modules = {
   dbModule: typeof import("@beztack/db");

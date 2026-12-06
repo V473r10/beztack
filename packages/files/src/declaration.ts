@@ -29,8 +29,18 @@ export type FileKindDeclaration = {
   storage: string;
   /** Largest accepted File, in bytes. */
   maxSize: number;
-  /** Accepted MIME types, exact. SVG is refused in every default kind. */
+  /**
+   * Accepted MIME types, exact. SVG is refused in every default kind: it can
+   * carry scripts. A kind that allows it gets it sanitized during promotion.
+   */
   types: readonly string[];
+  /**
+   * Stream each upload through Beztack once when it is promoted: count and
+   * hash the bytes, detect their real type from the first bytes, and for
+   * images re-encode them without metadata. Always on for image and document
+   * kinds, whatever this says. Off, promotion is a copy inside storage.
+   */
+  inspect?: boolean;
   /** Most Pending Files one owner may hold of this kind. Default 50. */
   pendingCap?: number;
 };

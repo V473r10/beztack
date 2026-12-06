@@ -11,8 +11,14 @@
  *   Uploads still in flight count against the cap, so parallel requests cannot
  *   all pass it.
  * - The browser only ever writes to `staging/<uploadId>`. Completing an upload
- *   checks the Staged upload and copies it to a key under the File owner's
+ *   checks the Staged upload and promotes it to a key under the File owner's
  *   prefix that no browser was given, then deletes the staging object.
+ * - Kinds that inspect (image and document kinds always do) promote by
+ *   streaming the bytes through Beztack once: their real type, detected from
+ *   the first bytes, must be the declared one, images are re-encoded without
+ *   metadata and SVG is sanitized. The bytes checked are the bytes stored,
+ *   and the File records their real size, type and hash. Other kinds promote
+ *   by a copy inside storage.
  * - Each upload id completes once.
  */
 
@@ -84,6 +90,7 @@ export type FilesErrorCode =
   | "upload_not_relayed"
   | "staged_upload_missing"
   | "staged_upload_mismatch"
+  | "content_mismatch"
   | "file_not_found";
 
 const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
@@ -101,6 +108,7 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   upload_not_relayed: 404,
   staged_upload_missing: 409,
   staged_upload_mismatch: 422,
+  content_mismatch: 415,
   file_not_found: 404,
 };
 

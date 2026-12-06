@@ -1,4 +1,5 @@
 import { memoryStorage } from "@beztack/files";
+import sharp from "sharp";
 import type {
   FileKindDeclaration,
   FilesActor,
@@ -30,6 +31,31 @@ export const TEST_FILE_KINDS: Record<string, FileKindDeclaration> = {
     types: ["image/jpeg", "image/png"],
   },
 };
+
+/**
+ * A real image, small enough for tests. `gps` writes location metadata the
+ * way a phone camera does.
+ */
+export async function testImage(
+  format: "jpeg" | "png",
+  options: { gps?: boolean; width?: number; height?: number } = {},
+): Promise<Uint8Array> {
+  let image = sharp({
+    create: {
+      width: options.width ?? 16,
+      height: options.height ?? 8,
+      channels: 3,
+      background: { r: 200, g: 40, b: 40 },
+    },
+  })[format]();
+  if (options.gps) {
+    image = image.withExif({
+      IFD0: { Make: "TestPhone" },
+      IFD3: { GPSLatitudeRef: "S", GPSLatitude: "34/1 54/1 0/1" },
+    });
+  }
+  return new Uint8Array(await image.toBuffer());
+}
 
 /** The File registry over plain arrays. Each call runs without yielding. */
 export function createMemoryFileRegistry(): FileRegistry & {

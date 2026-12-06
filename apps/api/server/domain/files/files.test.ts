@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, createMemoryFileRegistry } from "./testing";
+import { createFilesTestModule, createMemoryFileRegistry, testImage } from "./testing";
 
 const MB = 1024 * 1024;
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
-const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PHOTO = await testImage("jpeg");
+const AVATAR = await testImage("png");
 
 function world(options: Parameters<typeof createFilesTestModule>[0] = {}) {
   return createFilesTestModule({
@@ -542,8 +543,6 @@ describe("the stable link", () => {
 });
 
 describe("a File owner's storage usage", () => {
-  const AVATAR = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]);
-
   it("is zero before the File owner has Files", async () => {
     const files = world();
 
@@ -594,5 +593,31 @@ describe("a File owner's storage usage", () => {
     });
 
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
+  });
+});
+
+describe("inspecting bytes during promotion", () => {
+  const HTML = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
+
+  it("refuses a file whose content does not match its declared type, and drops it", async () => {
+    const files = world();
+    const upload = await files.requestUpload({
+      actor: MEMBER,
+      kind: "product-photo",
+      size: HTML.byteLength,
+      type: "image/jpeg",
+    });
+    await files.browser.send(upload.link, HTML);
+
+    const error = await refusal(files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId }));
+
+    expect(error).toMatchObject({ code: "content_mismatch", statusCode: 415 });
+    expect(error.message).toBe(
+      "This file is not really image/jpeg: its content is of an unknown type.",
+    );
+    expect(await files.storage.list()).toEqual([]);
+    expect(
+      await refusal(files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId })),
+    ).toMatchObject({ code: "upload_already_completed" });
   });
 });
