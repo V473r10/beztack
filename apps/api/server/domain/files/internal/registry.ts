@@ -24,8 +24,12 @@ export type FileRecord = {
   kind: string;
   storageLocation: string;
   key: string;
+  /** The stored bytes' size. */
   size: number;
+  /** Detected from the bytes when promotion inspected them. */
   contentType: string;
+  /** SHA-256 of the stored bytes, hex. `null` when promotion did not inspect. */
+  hash: string | null;
   state: FileState;
   createdAt: Date;
 };

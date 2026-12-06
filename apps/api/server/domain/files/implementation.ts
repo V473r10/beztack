@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  FILE_CACHE_MAX_AGE_SECONDS,
   type FileKindDeclaration,
   type FileLink,
   type FileOwner,
@@ -13,6 +14,7 @@ import {
   type StorageInstance,
   type UploadLink,
 } from "./contract";
+import { inspect, inspects } from "./internal/inspection";
 import type { FileRecord, FileRegistry, UploadRecord } from "./internal/registry";
 
 /** How long an upload link stays valid. */
@@ -141,6 +143,7 @@ function toSummary(file: FileRecord): FileSummary {
     uploaderId: file.uploaderId,
     size: file.size,
     type: file.contentType,
+    hash: file.hash,
     state: file.state,
     path: filePath(file.id),
   };
@@ -397,7 +400,39 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           const fileId = newId();
           const owner: FileOwner = { type: upload.ownerType, id: upload.ownerId };
           const key = `${ownerPrefix(owner)}/${upload.kind}/${fileId}`;
-          if (instance.copy) {
+          const kind = declaration.kinds[upload.kind];
+          const stored = {
+            size: upload.size,
+            contentType: upload.contentType,
+            hash: null as string | null,
+          };
+          if (kind && inspects(kind)) {
+            const staged = await instance.adapter.download(stagingKey(upload.id));
+            const inspection = await inspect(
+              new Uint8Array(await staged.arrayBuffer()),
+              upload.contentType,
+            );
+            if (inspection.outcome === "refused") {
+              await instance.adapter.delete(stagingKey(upload.id));
+              return {
+                decision: { status: "refused" as const },
+                result: new FilesError(
+                  "content_mismatch",
+                  `This file is not really ${upload.contentType}: its content is ${inspection.detectedType ?? "of an unknown type"}.`,
+                ),
+              };
+            }
+            const { bytes, type } = inspection.file;
+            await instance.adapter.upload(key, bytes, {
+              contentType: type,
+              ...(instance.adapter.capabilities?.cacheControl
+                ? { cacheControl: `max-age=${FILE_CACHE_MAX_AGE_SECONDS}` }
+                : {}),
+            });
+            stored.size = bytes.byteLength;
+            stored.contentType = type;
+            stored.hash = inspection.file.hash;
+          } else if (instance.copy) {
             await instance.copy(stagingKey(upload.id), key, { contentType: upload.contentType });
           } else {
             await instance.adapter.copy(stagingKey(upload.id), key);
@@ -413,8 +448,9 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             kind: upload.kind,
             storageLocation: upload.storageLocation,
             key,
-            size: upload.size,
-            contentType: upload.contentType,
+            size: stored.size,
+            contentType: stored.contentType,
+            hash: stored.hash,
             state: "pending",
             createdAt: now(),
           };

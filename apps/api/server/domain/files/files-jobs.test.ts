@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, createMemoryFileRegistry } from "./testing";
+import { createFilesTestModule, createMemoryFileRegistry, testImage } from "./testing";
 
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
-const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PHOTO = await testImage("jpeg");
 /** Link lifetime plus the completion grace: an upload is dead after this. */
 const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
@@ -143,7 +143,7 @@ describe("the storage alarm", () => {
     await files.checkStorageAlarm();
 
     expect(files.notices).toHaveLength(1);
-    expect(files.notices[0]?.text).toContain("16 bytes");
+    expect(files.notices[0]?.text).toContain(`${2 * PHOTO.byteLength} bytes`);
   });
 
   it("notifies again on the next crossing, after usage fell back under the threshold", async () => {

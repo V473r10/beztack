@@ -42,6 +42,7 @@ function toFile(row: FileRow): FileRecord {
     key: row.key,
     size: row.size,
     contentType: row.contentType,
+    hash: row.hash,
     state: row.state as FileState,
     createdAt: row.createdAt,
   };

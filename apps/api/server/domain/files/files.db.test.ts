@@ -8,11 +8,12 @@
  * database whose name ends in `_test` (the schema is dropped and rebuilt from
  * the real migrations); skipped otherwise, except on CI, where it must run.
  */
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, TEST_FILE_KINDS } from "./testing";
+import { createFilesTestModule, TEST_FILE_KINDS, testImage } from "./testing";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -23,7 +24,7 @@ if (process.env.CI && !TEST_DATABASE_URL) {
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../../../../../packages/db/drizzle");
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
 const OTHER_MEMBER = { userId: "user_other", activeOrganizationId: "org_1" };
-const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PHOTO = await testImage("jpeg");
 
 type Modules = {
   dbModule: typeof import("@beztack/db");
@@ -98,9 +99,9 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     expect(file).toMatchObject({
       owner: { type: "organization", id: "org_1" },
       state: "pending",
-      size: PHOTO.byteLength,
     });
     const [stored] = await files.storage.list();
+    expect(file.size).toBe(stored?.size);
     expect(stored?.key).toMatch(/^orgs\/org_1\/product-photo\//);
     expect(await files.resolveLink(file.id)).toEqual({
       type: "redirect",
@@ -108,13 +109,29 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     });
   });
 
+  it("keeps the real size, hash and detected type of an inspected File", async () => {
+    const files = world();
+    const photo = await testImage("jpeg", { gps: true });
+
+    const file = await files.upload(MEMBER, "product-photo", photo, "image/jpeg");
+
+    const [stored] = await files.storage.list();
+    const bytes = await files.storage.bytes(stored?.key ?? "");
+    const registry = modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db);
+    expect(await registry.findFile(file.id)).toMatchObject({
+      size: bytes.byteLength,
+      contentType: "image/jpeg",
+      hash: createHash("sha256").update(bytes).digest("hex"),
+    });
+  });
+
   it("sums a File owner's stored bytes as a number, leaving out purged Files", async () => {
     const files = world();
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
 
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const first = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     const purged = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const third = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     const { db, file } = modules.dbModule;
     // Files has no purge yet: set the state the way it will.
     await db
@@ -123,7 +140,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       .where(sql`${file.id} = ${purged.id}`);
 
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
-      2 * PHOTO.byteLength,
+      first.size + third.size,
     );
   });
 

@@ -1,10 +1,13 @@
+import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, createMemoryFileRegistry } from "./testing";
+import { createFilesTestModule, createMemoryFileRegistry, testImage } from "./testing";
 
 const MB = 1024 * 1024;
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
-const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PHOTO = await testImage("jpeg");
+const AVATAR = await testImage("png");
 
 function world(options: Parameters<typeof createFilesTestModule>[0] = {}) {
   return createFilesTestModule({
@@ -45,7 +48,6 @@ describe("uploading a Public File", () => {
       kind: "product-photo",
       owner: { type: "organization", id: "org_1" },
       uploaderId: MEMBER.userId,
-      size: PHOTO.byteLength,
       type: "image/jpeg",
       state: "pending",
       path: `/files/${file.id}`,
@@ -53,7 +55,7 @@ describe("uploading a Public File", () => {
     const stored = await files.storage.list();
     expect(stored).toHaveLength(1);
     expect(stored[0]?.key).toMatch(/^orgs\/org_1\//);
-    expect(await files.storage.bytes(stored[0]?.key ?? "")).toEqual(PHOTO);
+    expect((await files.storage.bytes(stored[0]?.key ?? "")).byteLength).toBe(file.size);
   });
 
   it("signs a link to the staging key only, expiring in about five minutes", async () => {
@@ -288,13 +290,14 @@ describe("completing an upload", () => {
     const files = world();
     const upload = await sent(files);
     const file = await files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId });
+    const link = await files.resolveLink(file.id);
+    const finalKey = link.type === "redirect" ? link.url.replace("memory://", "") : "";
+    const promoted = await files.storage.bytes(finalKey);
 
     await files.browser.send(upload.link, new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9]));
 
-    const link = await files.resolveLink(file.id);
-    const finalKey = link.type === "redirect" ? link.url.replace("memory://", "") : "";
     expect(finalKey).not.toContain("staging/");
-    expect(await files.storage.bytes(finalKey)).toEqual(PHOTO);
+    expect(await files.storage.bytes(finalKey)).toEqual(promoted);
   });
 
   it("never links the browser to the final key", async () => {
@@ -405,7 +408,7 @@ describe("relayed uploads, for backends that sign no links", () => {
 
     const [stored] = await files.storage.list();
     expect(stored?.key).toMatch(/^orgs\/org_1\//);
-    expect(file.size).toBe(PHOTO.byteLength);
+    expect(file.size).toBe(stored?.size);
   });
 
   it("writes a staging key once, and never after completion or expiry", async () => {
@@ -542,8 +545,6 @@ describe("the stable link", () => {
 });
 
 describe("a File owner's storage usage", () => {
-  const AVATAR = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]);
-
   it("is zero before the File owner has Files", async () => {
     const files = world();
 
@@ -552,20 +553,20 @@ describe("a File owner's storage usage", () => {
 
   it("sums the sizes of the File owner's Files only", async () => {
     const files = world();
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
-    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const first = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const second = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
     await files.upload(
       { ...MEMBER, activeOrganizationId: "org_2" },
       "product-photo",
       PHOTO,
       "image/jpeg",
     );
-    await files.upload(MEMBER, "avatar", AVATAR, "image/png");
+    const avatar = await files.upload(MEMBER, "avatar", AVATAR, "image/png");
 
     expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
-      2 * PHOTO.byteLength,
+      first.size + second.size,
     );
-    expect(await files.storageUsed({ type: "user", id: MEMBER.userId })).toBe(AVATAR.byteLength);
+    expect(await files.storageUsed({ type: "user", id: MEMBER.userId })).toBe(avatar.size);
   });
 
   it("counts Trashed Files until they are purged", async () => {
@@ -581,7 +582,7 @@ describe("a File owner's storage usage", () => {
     trashed.state = "trashed";
     purged.state = "purged";
 
-    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(PHOTO.byteLength);
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(trashed.size);
   });
 
   it("does not count uploads that were never completed", async () => {
@@ -597,18 +598,186 @@ describe("a File owner's storage usage", () => {
   });
 });
 
+describe("inspecting bytes during promotion", () => {
+  const HTML = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
+
+  it("refuses a file whose content does not match its declared type, and drops it", async () => {
+    const files = world();
+    const upload = await files.requestUpload({
+      actor: MEMBER,
+      kind: "product-photo",
+      size: HTML.byteLength,
+      type: "image/jpeg",
+    });
+    await files.browser.send(upload.link, HTML);
+
+    const error = await refusal(files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId }));
+
+    expect(error).toMatchObject({ code: "content_mismatch", statusCode: 415 });
+    expect(error.message).toBe(
+      "This file is not really image/jpeg: its content is of an unknown type.",
+    );
+    expect(await files.storage.list()).toEqual([]);
+    expect(
+      await refusal(files.completeUpload({ actor: MEMBER, uploadId: upload.uploadId })),
+    ).toMatchObject({ code: "upload_already_completed" });
+  });
+
+  it("stores a phone photo without its location metadata, as the same image", async () => {
+    const files = world();
+    const photo = await testImage("jpeg", { gps: true, width: 24, height: 12 });
+    expect((await sharp(photo).metadata()).exif).toBeDefined();
+
+    await files.upload(MEMBER, "product-photo", photo, "image/jpeg");
+
+    const [stored] = await files.storage.list();
+    const bytes = await files.storage.bytes(stored?.key ?? "");
+    const metadata = await sharp(bytes).metadata();
+    expect(metadata).toMatchObject({ format: "jpeg", width: 24, height: 12 });
+    expect(metadata.exif).toBeUndefined();
+    const { channels } = await sharp(bytes).stats();
+    // The fixture is a flat red: r 200, g 40, b 40.
+    expect(channels.map((channel) => Math.round(channel.mean / 10))).toEqual([20, 4, 4]);
+  });
+
+  it("records the real size, hash and type of the stored bytes, not the browser's claims", async () => {
+    const registry = createMemoryFileRegistry();
+    const files = world({ registry });
+    const photo = await testImage("jpeg", { gps: true });
+
+    const file = await files.upload(MEMBER, "product-photo", photo, "image/jpeg");
+
+    const [stored] = await files.storage.list();
+    const bytes = await files.storage.bytes(stored?.key ?? "");
+    expect(bytes.byteLength).not.toBe(photo.byteLength);
+    const expected = {
+      size: bytes.byteLength,
+      contentType: "image/jpeg",
+      hash: createHash("sha256").update(bytes).digest("hex"),
+    };
+    expect(await registry.findFile(file.id)).toMatchObject(expected);
+    expect(file).toMatchObject({ size: expected.size, type: "image/jpeg", hash: expected.hash });
+  });
+
+  const SVG = new TextEncoder().encode(
+    [
+      '<?xml version="1.0"?>',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)">',
+      "<script>alert(2)</script>",
+      '<a href="javascript:alert(3)"><circle cx="5" cy="5" r="4" fill="red"/></a>',
+      "</svg>",
+    ].join(""),
+  );
+
+  it("refuses an SVG in a default kind, even renamed as another image", async () => {
+    const files = world();
+    expect(
+      await refusal(
+        files.requestUpload({
+          actor: MEMBER,
+          kind: "product-photo",
+          size: SVG.byteLength,
+          type: "image/svg+xml",
+        }),
+      ),
+    ).toMatchObject({ code: "type_not_allowed" });
+
+    const error = await refusal(files.upload(MEMBER, "product-photo", SVG, "image/png"));
+
+    expect(error.code).toBe("content_mismatch");
+    expect(await files.storage.list()).toEqual([]);
+  });
+
+  it("stores an SVG sanitized, without scripts, for a kind that allows it", async () => {
+    const files = world({
+      kinds: {
+        logo: {
+          label: "Logos",
+          owner: "organization",
+          visibility: "public",
+          storage: "public",
+          maxSize: MB,
+          types: ["image/svg+xml"],
+        },
+      },
+    });
+
+    const file = await files.upload(MEMBER, "logo", SVG, "image/svg+xml");
+
+    const [stored] = await files.storage.list();
+    const text = new TextDecoder().decode(await files.storage.bytes(stored?.key ?? ""));
+    expect(file).toMatchObject({ type: "image/svg+xml", size: stored?.size });
+    expect(text).toContain("<circle");
+    expect(text).not.toMatch(/script|onload|javascript:/i);
+  });
+
+  const NOT_INSPECTED = {
+    "price-list": {
+      label: "Price lists",
+      owner: "organization" as const,
+      visibility: "public" as const,
+      storage: "public",
+      maxSize: MB,
+      types: ["text/csv"],
+    },
+  };
+  const CSV = new TextEncoder().encode("name,price\nmilanesa,420\n");
+
+  it("promotes a kind without inspection by a copy of the exact bytes, with no hash", async () => {
+    const files = world({ kinds: NOT_INSPECTED });
+
+    const file = await files.upload(MEMBER, "price-list", CSV, "text/csv");
+
+    const [stored] = await files.storage.list();
+    expect(await files.storage.bytes(stored?.key ?? "")).toEqual(CSV);
+    expect(file).toMatchObject({ size: CSV.byteLength, type: "text/csv", hash: null });
+  });
+
+  it("inspects a kind that turns inspection on, and every document kind", async () => {
+    const files = world({
+      kinds: {
+        archive: {
+          ...NOT_INSPECTED["price-list"],
+          label: "Archives",
+          types: ["application/zip"],
+          inspect: true,
+        },
+        invoice: {
+          ...NOT_INSPECTED["price-list"],
+          label: "Invoices",
+          types: ["application/pdf"],
+          inspect: false,
+        },
+      },
+    });
+
+    expect(await refusal(files.upload(MEMBER, "archive", CSV, "application/zip"))).toMatchObject({
+      code: "content_mismatch",
+    });
+    expect(await refusal(files.upload(MEMBER, "invoice", CSV, "application/pdf"))).toMatchObject({
+      code: "content_mismatch",
+    });
+    const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+    await expect(files.upload(MEMBER, "invoice", pdf, "application/pdf")).resolves.toMatchObject({
+      type: "application/pdf",
+      size: pdf.byteLength,
+      hash: createHash("sha256").update(pdf).digest("hex"),
+    });
+  });
+});
+
 describe("the Storage quota", () => {
   it("refuses an upload that would pass the quota before any bytes are sent, naming the room left", async () => {
-    const files = world({ quotaBytes: () => 20 });
+    const files = world({ quotaBytes: () => PHOTO.byteLength + 20 });
     await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
 
     const error = await refusal(
-      files.requestUpload({ actor: MEMBER, kind: "product-photo", size: 13, type: "image/jpeg" }),
+      files.requestUpload({ actor: MEMBER, kind: "product-photo", size: 21, type: "image/jpeg" }),
     );
 
     expect(error.code).toBe("storage_quota_reached");
     expect(error.message).toBe(
-      "There are 12 bytes of storage left; this file is 13 bytes. Free up space or upgrade to upload it.",
+      "There are 20 bytes of storage left; this file is 21 bytes. Free up space or upgrade to upload it.",
     );
     expect(await files.storage.list()).toHaveLength(1);
   });
@@ -702,9 +871,9 @@ describe("the Storage quota", () => {
         "image/jpeg",
       ),
     ).resolves.toBeDefined();
-    await expect(
-      files.upload(MEMBER, "avatar", new Uint8Array(2 * PHOTO.byteLength), "image/png"),
-    ).resolves.toBeDefined();
+    const bigAvatar = await testImage("jpeg", { width: 64, height: 64 });
+    expect(bigAvatar.byteLength).toBeGreaterThan(PHOTO.byteLength);
+    await expect(files.upload(MEMBER, "avatar", bigAvatar, "image/jpeg")).resolves.toBeDefined();
   });
 
   it("refuses a completion whose real size exceeds its reservation, and removes the staging object", async () => {
@@ -785,7 +954,7 @@ describe("a Storage allowance", () => {
         { userId: MEMBER.userId, organizationId: "org_1" },
         { userId: OTHER_MEMBER.userId, organizationId: "org_1" },
       ],
-      quotaBytes: () => 1000,
+      quotaBytes: () => 10 * PHOTO.byteLength,
       // A fake allowance source: only MEMBER has one, of two photos.
       allowanceBytes: ({ userId }) => (userId === MEMBER.userId ? 2 * PHOTO.byteLength : null),
       ...allowanceBytes,
@@ -807,8 +976,9 @@ describe("a Storage allowance", () => {
     const error = await refusal(request(files));
 
     expect(error.code).toBe("storage_allowance_reached");
+    const photo = PHOTO.byteLength;
     expect(error.message).toBe(
-      "You have used 16 bytes of your storage allowance of 16 bytes in this organization; this file is 8 bytes.",
+      `You have used ${2 * photo} bytes of your storage allowance of ${2 * photo} bytes in this organization; this file is ${photo} bytes.`,
     );
     await expect(request(files, OTHER_MEMBER)).resolves.toBeDefined();
   });
@@ -848,8 +1018,6 @@ describe("a Storage allowance", () => {
   it("leaves personal Files alone: an allowance lives inside an organization", async () => {
     const files = allowanceWorld({ allowanceBytes: () => 0 });
 
-    await expect(
-      files.upload(MEMBER, "avatar", new Uint8Array([0x89, 0x50, 0x4e, 0x47]), "image/png"),
-    ).resolves.toBeDefined();
+    await expect(files.upload(MEMBER, "avatar", AVATAR, "image/png")).resolves.toBeDefined();
   });
 });
