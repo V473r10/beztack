@@ -154,6 +154,22 @@ export interface FileRegistry {
   /** The total size of the owner's Files in any state but `purged`. */
   sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
 
+  /**
+   * The owner's Files in any state but `purged`, counted and summed per
+   * Uploader, in no particular order.
+   */
+  sumStoredBytesByUploader(owner: {
+    ownerType: FileOwnerType;
+    ownerId: string;
+  }): Promise<Array<{ uploaderId: string; fileCount: number; totalSize: number }>>;
+
+  /** The owner's Files one Uploader put there, any state but `purged`, newest first. */
+  findUploaderFiles(filter: {
+    ownerType: FileOwnerType;
+    ownerId: string;
+    uploaderId: string;
+  }): Promise<FileRecord[]>;
+
   /** The total size of every File in any state but `purged`. */
   totalStoredBytes(): Promise<number>;
 

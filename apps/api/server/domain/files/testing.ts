@@ -300,6 +300,40 @@ export function createMemoryFileRegistry(): FileRegistry & {
       return changed;
     },
 
+    async sumStoredBytesByUploader({ ownerType, ownerId }) {
+      const byUploader = new Map<
+        string,
+        { uploaderId: string; fileCount: number; totalSize: number }
+      >();
+      for (const file of files) {
+        if (file.ownerType !== ownerType || file.ownerId !== ownerId || file.state === "purged") {
+          continue;
+        }
+        const usage = byUploader.get(file.uploaderId) ?? {
+          uploaderId: file.uploaderId,
+          fileCount: 0,
+          totalSize: 0,
+        };
+        usage.fileCount += 1;
+        usage.totalSize += file.size;
+        byUploader.set(file.uploaderId, usage);
+      }
+      return [...byUploader.values()];
+    },
+
+    async findUploaderFiles({ ownerType, ownerId, uploaderId }) {
+      return files
+        .filter(
+          (file) =>
+            file.ownerType === ownerType &&
+            file.ownerId === ownerId &&
+            file.uploaderId === uploaderId &&
+            file.state !== "purged",
+        )
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+        .map((file) => ({ ...file }));
+    },
+
     async sumStoredBytes({ ownerType, ownerId }) {
       return files
         .filter(

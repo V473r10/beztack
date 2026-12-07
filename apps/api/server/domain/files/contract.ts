@@ -53,6 +53,10 @@
  *   its Uploader) and sends an allowed reader to a link that expires within
  *   minutes, signed by the backend or, for one that cannot sign, by Beztack
  *   for `/files/<id>` itself. Every refusal reads like a missing File.
+ * - A File keeps its Uploader after they leave the organization. An
+ *   Organization admin lists the organization's Files by Uploader, former
+ *   members included, and trashes or purges one Uploader's Files together:
+ *   each File with the usual permissions, purge only with a confirmation.
  */
 
 import type { FileOwnerType, FileVisibility } from "@beztack/files";
@@ -168,7 +172,8 @@ export type FilesErrorCode =
   | "restore_not_allowed"
   | "trash_not_allowed"
   | "purge_not_allowed"
-  | "purge_confirmation_required";
+  | "purge_confirmation_required"
+  | "organization_admin_required";
 
 const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   organization_required: 409,
@@ -199,6 +204,7 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   trash_not_allowed: 403,
   purge_not_allowed: 403,
   purge_confirmation_required: 400,
+  organization_admin_required: 403,
 };
 
 /** A refusal. `message` is user-visible and names the limit it enforces. */
@@ -298,6 +304,41 @@ export interface Files {
   purge(input: { actor: FilesActor; fileId: string; confirm: boolean }): Promise<void>;
 
   /**
+   * An Organization admin's view of the Active organization's Files by
+   * Uploader: each Uploader's File count and total size, as the Storage quota
+   * counts them (Trashed Files included). Uploaders who are no longer
+   * members are listed too, marked `formerMember`; `formerMembers: true`
+   * lists only them. Largest total first.
+   */
+  uploaders(input: { actor: FilesActor; formerMembers?: boolean }): Promise<UploaderUsage[]>;
+
+  /**
+   * The Files one Uploader keeps in the Active organization, newest first,
+   * with their count and total size. For Organization admins, like
+   * `uploaders`.
+   */
+  uploaderFiles(input: { actor: FilesActor; uploaderId: string }): Promise<UploaderFiles>;
+
+  /**
+   * Trash every File one Uploader keeps in the Active organization, for an
+   * Organization admin. Each File is trashed as `trash` would, with the usual
+   * permissions: a File the admin may not trash (one of its records refuses
+   * the change) stays, and is reported in `refused`.
+   */
+  trashUploaderFiles(input: { actor: FilesActor; uploaderId: string }): Promise<UploaderTrash>;
+
+  /**
+   * Purge every Trashed File one Uploader keeps in the Active organization,
+   * for an Organization admin, only with `confirm: true`. Files not in the
+   * trash are left alone: trash them first.
+   */
+  purgeUploaderFiles(input: {
+    actor: FilesActor;
+    uploaderId: string;
+    confirm: boolean;
+  }): Promise<UploaderPurge>;
+
+  /**
    * Where `/files/<id>` sends a reader. A Public File goes to its storage URL
    * (or its bytes). A Private File goes to a link that expires shortly, only
    * for a `viewer` the read check of one of its records allows, or, while it
@@ -357,6 +398,30 @@ export interface Files {
    */
   checkStorageAlarm(): Promise<StorageAlarmCheck>;
 }
+
+/** What one Uploader keeps in an organization. */
+export type UploaderUsage = {
+  uploaderId: string;
+  /** Whether the Uploader is no longer a member of the organization. */
+  formerMember: boolean;
+  fileCount: number;
+  /** In bytes. */
+  totalSize: number;
+};
+
+export type UploaderFiles = UploaderUsage & { files: FileSummary[] };
+
+export type UploaderTrash = {
+  trashedFiles: number;
+  /** Files left out of the trash, and why. */
+  refused: Array<{ fileId: string; code: FilesErrorCode; message: string }>;
+};
+
+export type UploaderPurge = {
+  purgedFiles: number;
+  /** In bytes. */
+  freedSize: number;
+};
 
 /** A message for Beztack's operator, not for a File owner. */
 export type OperatorNotice = { subject: string; text: string };
