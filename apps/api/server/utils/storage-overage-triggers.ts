@@ -65,10 +65,18 @@ export async function recalculateAfterCatalogEdit(): Promise<void> {
 
 /**
  * The File owners a catalog edit would put over their Storage quota, before
- * it is saved. Unlike a recalculation, a failure is thrown: an edit that
- * cannot be previewed is not saved.
+ * it is saved: one preview for all its changes. Unlike a recalculation, a
+ * failure is thrown: an edit that cannot be previewed is not saved.
  */
-export async function previewCatalogEdit(change: ContributionChange): Promise<QuotaChangePreview> {
+export async function previewCatalogEdit(
+  changes: ContributionChange[],
+): Promise<QuotaChangePreview> {
   const files = await loadFiles();
-  return await files.previewQuotaChange({ change });
+  const preview: QuotaChangePreview = { owners: [], excessBytes: 0 };
+  for (const change of changes) {
+    const part = await files.previewQuotaChange({ change });
+    preview.owners.push(...part.owners);
+    preview.excessBytes += part.excessBytes;
+  }
+  return preview;
 }

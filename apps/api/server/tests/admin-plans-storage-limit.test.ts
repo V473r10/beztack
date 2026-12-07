@@ -100,12 +100,9 @@ describe("lowering a tier's storage limit", () => {
 
     expect(error.statusCode).toBe(409);
     expect(error.data).toEqual({ code: "storage_limit_confirmation_required", preview: PREVIEW });
-    expect(mocks.previewCatalogEdit).toHaveBeenCalledWith({
-      kind: "tier",
-      id: "pro",
-      source: "plan_pro",
-      bytes: 10 * GIB,
-    });
+    expect(mocks.previewCatalogEdit).toHaveBeenCalledWith([
+      { kind: "tier", id: "pro", source: "plan_pro", bytes: 10 * GIB },
+    ]);
     expect(mocks.updates).toEqual([]);
     expect(mocks.recalculateAfterCatalogEdit).not.toHaveBeenCalled();
   });
@@ -121,7 +118,7 @@ describe("lowering a tier's storage limit", () => {
     const error = await refusal(patch({ limits }));
 
     expect(error.statusCode).toBe(409);
-    expect(mocks.previewCatalogEdit).toHaveBeenCalledWith(expect.objectContaining({ bytes }));
+    expect(mocks.previewCatalogEdit).toHaveBeenCalledWith([expect.objectContaining({ bytes })]);
     expect(mocks.updates).toEqual([]);
   });
 
@@ -144,5 +141,53 @@ describe("changing limits without lowering storage", () => {
     expect(mocks.previewCatalogEdit).not.toHaveBeenCalled();
     expect(mocks.updates).toEqual([{ limits }]);
     expect(mocks.recalculateAfterCatalogEdit).toHaveBeenCalledOnce();
+  });
+});
+
+describe("moving a plan to another tier", () => {
+  it("without confirmation answers the preview of both tiers and changes nothing", async () => {
+    const error = await refusal(patch({ canonicalTierId: "basic" }));
+
+    expect(error.statusCode).toBe(409);
+    expect(error.data).toEqual({ code: "storage_limit_confirmation_required", preview: PREVIEW });
+    // Its old tier loses what the row contributed; its new tier may get it instead.
+    expect(mocks.previewCatalogEdit).toHaveBeenCalledWith([
+      { kind: "tier", id: "pro", source: "plan_pro", bytes: 0 },
+      { kind: "tier", id: "basic", bytes: 100 * GIB },
+    ]);
+    expect(mocks.updates).toEqual([]);
+    expect(mocks.recalculateAfterCatalogEdit).not.toHaveBeenCalled();
+  });
+
+  it("previews the new tier with the limits sent along", async () => {
+    await refusal(patch({ canonicalTierId: "basic", limits: { storageBytes: 5 * GIB } }));
+
+    expect(mocks.previewCatalogEdit).toHaveBeenCalledWith([
+      { kind: "tier", id: "pro", source: "plan_pro", bytes: 0 },
+      { kind: "tier", id: "basic", bytes: 5 * GIB },
+    ]);
+  });
+
+  it("once confirmed, saves it and recalculates every File owner", async () => {
+    await patch({ canonicalTierId: "basic", confirm: true });
+
+    expect(mocks.updates).toEqual([{ canonicalTierId: "basic" }]);
+    expect(mocks.recalculateAfterCatalogEdit).toHaveBeenCalledOnce();
+  });
+
+  it("needs no confirmation when it can only raise storage", async () => {
+    mocks.existing.limits = { users: 50 };
+
+    await patch({ canonicalTierId: "basic", limits: { storageBytes: -1 } });
+
+    expect(mocks.previewCatalogEdit).not.toHaveBeenCalled();
+    expect(mocks.recalculateAfterCatalogEdit).toHaveBeenCalledOnce();
+  });
+
+  it("keeping the same tier is no move", async () => {
+    await patch({ canonicalTierId: "pro", displayName: "Pro" });
+
+    expect(mocks.previewCatalogEdit).not.toHaveBeenCalled();
+    expect(mocks.recalculateAfterCatalogEdit).not.toHaveBeenCalled();
   });
 });
