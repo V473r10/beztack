@@ -108,6 +108,32 @@ async function detectType(bytes: Uint8Array): Promise<string | null> {
   return (await fileTypeFromBuffer(bytes))?.mime ?? null;
 }
 
+/**
+ * Container formats the first bytes cannot tell apart, and the declared types
+ * each may stand for: .doc, .xls and .ppt are all Compound File Binary.
+ */
+const CONTAINER_TYPES: Record<string, readonly string[]> = {
+  "application/x-cfb": [
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+  ],
+};
+
+/** The declared type, when the detected one is it or a container it may be. */
+function matchingType(declaredType: string, detectedType: string | null): string | null {
+  if (!detectedType) {
+    return null;
+  }
+  if (detectedType === declaredType) {
+    return detectedType;
+  }
+  return Object.hasOwn(CONTAINER_TYPES, detectedType) &&
+    CONTAINER_TYPES[detectedType]?.includes(declaredType)
+    ? declaredType
+    : null;
+}
+
 /** An SVG is text: it has no magic bytes, at most an XML declaration. */
 function mayBeSvg(declaredType: string, detectedType: string | null): boolean {
   return declaredType === SVG_TYPE && (detectedType === null || detectedType === "application/xml");
@@ -130,16 +156,17 @@ export async function inspect(bytes: Uint8Array, declaredType: string): Promise<
     }
     return { outcome: "accepted", file: hashed(sanitized, SVG_TYPE) };
   }
-  if (!detectedType || detectedType !== declaredType) {
+  const type = matchingType(declaredType, detectedType);
+  if (!type) {
     return { outcome: "refused", detectedType };
   }
   let stored = bytes;
-  if (detectedType.startsWith("image/")) {
-    const reencoded = await reencodeImage(bytes, detectedType);
+  if (type.startsWith("image/")) {
+    const reencoded = await reencodeImage(bytes, type);
     if (!reencoded) {
       return { outcome: "refused", detectedType: null };
     }
     stored = reencoded;
   }
-  return { outcome: "accepted", file: hashed(stored, detectedType) };
+  return { outcome: "accepted", file: hashed(stored, type) };
 }

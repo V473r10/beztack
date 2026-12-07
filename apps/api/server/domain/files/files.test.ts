@@ -764,6 +764,32 @@ describe("inspecting bytes during promotion", () => {
       hash: createHash("sha256").update(pdf).digest("hex"),
     });
   });
+
+  it.each(["application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"])(
+    "accepts a legacy Office document declared as %s, keeping that type",
+    async (type) => {
+      // .doc, .xls and .ppt share one container format, detected as application/x-cfb.
+      const legacyOffice = new Uint8Array(1024);
+      legacyOffice.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+      const files = world({
+        kinds: {
+          "office-document": {
+            ...NOT_INSPECTED["price-list"],
+            label: "Office documents",
+            types: [type],
+          },
+        },
+      });
+
+      await expect(
+        files.upload(MEMBER, "office-document", legacyOffice, type),
+      ).resolves.toMatchObject({ type, size: legacyOffice.byteLength });
+      const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+      expect(await refusal(files.upload(MEMBER, "office-document", pdf, type))).toMatchObject({
+        code: "content_mismatch",
+      });
+    },
+  );
 });
 
 describe("the Storage quota", () => {
