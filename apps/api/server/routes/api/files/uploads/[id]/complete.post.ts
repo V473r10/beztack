@@ -1,5 +1,6 @@
 import { defineEventHandler, getRouterParam } from "h3";
 import { files } from "@/server/domain/files";
+import { toFilesActor } from "@/server/utils/files-actor";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 import { requireAuth } from "@/server/utils/membership";
 
@@ -9,7 +10,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const file = await files.completeUpload({
-      actor: { userId: auth.user.id, activeOrganizationId: auth.session.activeOrganizationId },
+      actor: toFilesActor(auth),
       uploadId: getRouterParam(event, "id") ?? "",
     });
     return { file };

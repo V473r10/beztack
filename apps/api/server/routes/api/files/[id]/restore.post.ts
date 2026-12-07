@@ -1,5 +1,6 @@
 import { defineEventHandler, getRouterParam } from "h3";
 import { files } from "@/server/domain/files";
+import { toFilesActor } from "@/server/utils/files-actor";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 import { requireAuth } from "@/server/utils/membership";
 
@@ -12,7 +13,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const file = await files.restore({
-      actor: { userId: auth.user.id, activeOrganizationId: auth.session.activeOrganizationId },
+      actor: toFilesActor(auth),
       fileId: getRouterParam(event, "id") ?? "",
     });
     return { file };

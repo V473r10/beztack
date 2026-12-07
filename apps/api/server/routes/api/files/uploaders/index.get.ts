@@ -1,5 +1,6 @@
 import { defineEventHandler, getQuery } from "h3";
 import { files } from "@/server/domain/files";
+import { toFilesActor } from "@/server/utils/files-actor";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 import { requireAuth } from "@/server/utils/membership";
 
@@ -13,7 +14,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const uploaders = await files.uploaders({
-      actor: { userId: auth.user.id, activeOrganizationId: auth.session.activeOrganizationId },
+      actor: toFilesActor(auth),
       formerMembers: getQuery(event).former === "true",
     });
     return { uploaders };
