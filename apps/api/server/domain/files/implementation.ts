@@ -36,6 +36,7 @@ import type {
   LockedFiles,
   LockedOwner,
   OverageRecord,
+  OwnerKey,
   UploadRecord,
 } from "./internal/registry";
 
@@ -239,11 +240,16 @@ export function nextPseudonym(taken: string[]): string {
   return `former-member-${highest + 1}`;
 }
 
+/** The File owner a registry row names. */
+function fileOwnerOf(row: OwnerKey): FileOwner {
+  return { type: row.ownerType, id: row.ownerId };
+}
+
 function toSummary(file: FileRecord): FileSummary {
   return {
     id: file.id,
     kind: file.kind,
-    owner: { type: file.ownerType, id: file.ownerId },
+    owner: fileOwnerOf(file),
     uploaderId: file.uploaderId,
     size: file.size,
     type: file.contentType,
@@ -545,13 +551,13 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     return upload;
   }
 
-  function ownerKey(owner: FileOwner) {
+  function ownerKey(owner: FileOwner): OwnerKey {
     return { ownerType: owner.type, ownerId: owner.id };
   }
 
   function toOverage(record: OverageRecord): StorageOverage {
     return {
-      owner: { type: record.ownerType, id: record.ownerId },
+      owner: fileOwnerOf(record),
       startedAt: record.startedAt,
       readOnlyAt: record.readOnlyAt,
       trashAt: record.trashAt,
@@ -917,7 +923,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           }
 
           const fileId = newId();
-          const owner: FileOwner = { type: upload.ownerType, id: upload.ownerId };
+          const owner = fileOwnerOf(upload);
           const key = `${ownerPrefix(owner)}/${upload.kind}/${fileId}`;
           const kind = declaration.kinds[upload.kind];
           const stored = {
@@ -1121,7 +1127,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       if (!found) {
         throw new FilesError("file_not_found", "There is no such file in the trash.");
       }
-      const owner: FileOwner = { type: found.ownerType, id: found.ownerId };
+      const owner = fileOwnerOf(found);
       // Read only for Files Beztack trashed: they need room to come back.
       const quota =
         found.trashedBy === "beztack"
@@ -1183,7 +1189,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         return file;
       });
       // Purging is how an owner gets back under its quota: the overage ends at once.
-      const owner: FileOwner = { type: purged.ownerType, id: purged.ownerId };
+      const owner = fileOwnerOf(purged);
       if (await registry.findActiveOverage(ownerKey(owner))) {
         await recalculate(
           owner,
@@ -1364,7 +1370,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async storageUsed(owner) {
-      return await registry.sumStoredBytes({ ownerType: owner.type, ownerId: owner.id });
+      return await registry.sumStoredBytes(ownerKey(owner));
     },
 
     async sweepStaging() {
@@ -1519,7 +1525,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     async recalculateAllOverages({ cause }) {
       const result = { started: 0, ended: 0 };
       for (const key of await registry.findOwners()) {
-        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
+        const owner = fileOwnerOf(key);
         const before = await registry.findActiveOverage(key);
         const after = await recalculateAndNotify(owner, await ownerQuota(owner), cause);
         result.started += !before && after.overage ? 1 : 0;
@@ -1543,7 +1549,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         if (usedBytes === 0) {
           continue;
         }
-        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
+        const owner = fileOwnerOf(key);
         const { before, after } = await storageQuotaChange({ owner, change });
         const excessBefore = before === null ? 0 : Math.max(0, usedBytes - before);
         if (after === null || usedBytes - after <= excessBefore) {
@@ -1563,7 +1569,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       // that lapses on its date sends no billing event, and only this step
       // notices that its quota dropped.
       for (const key of await registry.findOwners()) {
-        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
+        const owner = fileOwnerOf(key);
         // One owner failing never holds up the others.
         try {
           const quota = await ownerQuota(owner);

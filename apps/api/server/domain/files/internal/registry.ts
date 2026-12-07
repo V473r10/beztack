@@ -1,5 +1,8 @@
 import type { FileOwnerType, FileState, OverageNoticeKind } from "../contract";
 
+/** A File owner as the registry's rows name it. */
+export type OwnerKey = { ownerType: FileOwnerType; ownerId: string };
+
 /** An `uploading` row: a reserved upload whose link was signed. */
 export type UploadRecord = {
   id: string;
@@ -91,8 +94,6 @@ export type OverageRecord = {
   /** When each notice was claimed: sent, or overtaken by a more urgent one. */
   notices: Partial<Record<OverageNoticeKind, Date>>;
 };
-
-export type OwnerKey = { ownerType: FileOwnerType; ownerId: string };
 
 /** One File owner's Files and overages, while the owner is locked. */
 export interface LockedOwner extends LockedFiles {
@@ -218,29 +219,24 @@ export interface FileRegistry {
   findOwners(): Promise<OwnerKey[]>;
 
   /** The bytes the owner's quota counts: Files not purged, except those Beztack trashed. */
-  sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
+  sumStoredBytes(owner: OwnerKey): Promise<number>;
 
   /**
    * The owner's Files in any state but `purged`, counted and summed per
    * Uploader, in no particular order.
    */
-  sumStoredBytesByUploader(owner: {
-    ownerType: FileOwnerType;
-    ownerId: string;
-  }): Promise<Array<{ uploaderId: string; fileCount: number; totalSize: number }>>;
+  sumStoredBytesByUploader(
+    owner: OwnerKey,
+  ): Promise<Array<{ uploaderId: string; fileCount: number; totalSize: number }>>;
 
   /** The owner's Files one Uploader put there, any state but `purged`, newest first. */
-  findUploaderFiles(filter: {
-    ownerType: FileOwnerType;
-    ownerId: string;
-    uploaderId: string;
-  }): Promise<FileRecord[]>;
+  findUploaderFiles(filter: OwnerKey & { uploaderId: string }): Promise<FileRecord[]>;
 
   /**
    * Trash, by Beztack at `at`, every pending or attached File of the owner,
    * leaving their Attachments live. Answers how many it trashed.
    */
-  trashOwnerFiles(owner: { ownerType: FileOwnerType; ownerId: string }, at: Date): Promise<number>;
+  trashOwnerFiles(owner: OwnerKey, at: Date): Promise<number>;
 
   /**
    * Replace `uploaderId` on every organization's Files with a pseudonym, one
