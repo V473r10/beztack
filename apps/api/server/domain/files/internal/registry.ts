@@ -1,4 +1,4 @@
-import type { FileOwnerType, FileState } from "../contract";
+import type { FileOwnerType, FileState, OverageNoticeKind } from "../contract";
 
 /** An `uploading` row: a reserved upload whose link was signed. */
 export type UploadRecord = {
@@ -76,13 +76,51 @@ export interface LockedFiles {
   deleteFile(fileId: string): Promise<void>;
 }
 
+/** A Storage overage, in force while `endedAt` is `null`. Ended ones are kept for the allowance. */
+export type OverageRecord = {
+  id: string;
+  ownerType: FileOwnerType;
+  ownerId: string;
+  startedAt: Date;
+  /** The end of its grace period. */
+  readOnlyAt: Date;
+  /** Day 180. */
+  trashAt: Date;
+  consumesAllowance: boolean;
+  endedAt: Date | null;
+  /** When each notice was claimed: sent, or overtaken by a more urgent one. */
+  notices: Partial<Record<OverageNoticeKind, Date>>;
+};
+
+export type OwnerKey = { ownerType: FileOwnerType; ownerId: string };
+
+/** One File owner's Files and overages, while the owner is locked. */
+export interface LockedOwner extends LockedFiles {
+  /** The overage in force, or `null`. */
+  activeOverage(): Promise<OverageRecord | null>;
+  /** The owner's overages, ended or not, whose grace period ended after `since`. */
+  overagesWithGraceAfter(since: Date): Promise<OverageRecord[]>;
+  addOverage(overage: OverageRecord): Promise<void>;
+  updateOverage(
+    overageId: string,
+    change: Partial<Pick<OverageRecord, "endedAt" | "notices">>,
+  ): Promise<void>;
+  /** The bytes its quota counts: Files not purged, except the ones Beztack trashed. */
+  countedBytes(): Promise<number>;
+  /** The Files its quota counts, newest first. */
+  countedFilesNewestFirst(): Promise<FileRecord[]>;
+}
+
 /** A File owner's usage, as measured when reserving an upload. */
 export type OwnerUsage = {
   /** Pending Files of the upload's kind plus uploads of that kind in flight. */
   pendingOfKind: number;
   /** Files of the upload's kind not purged plus uploads of that kind in flight. */
   filesOfKind: number;
-  /** Bytes of Files not purged plus bytes reserved by uploads in flight. */
+  /**
+   * Bytes of Files not purged, except Files Beztack trashed, plus bytes
+   * reserved by uploads in flight.
+   */
   storedBytes: number;
   /** The part of `storedBytes` the upload's Uploader put there. */
   uploaderBytes: number;
@@ -148,7 +186,22 @@ export interface FileRegistry {
   /** Id and key of every File in the storage location not yet `purged`. */
   listFileKeys(storageLocation: string): Promise<Array<{ id: string; key: string }>>;
 
-  /** The total size of the owner's Files in any state but `purged`. */
+  /**
+   * Run `work` in one transaction holding the File owner's lock, the one
+   * `reserveUpload` takes, so usage cannot change underneath it.
+   */
+  withLockedOwner<T>(owner: OwnerKey, work: (locked: LockedOwner) => Promise<T>): Promise<T>;
+
+  /** The owner's overage in force, or `null`. Read without locks. */
+  findActiveOverage(owner: OwnerKey): Promise<OverageRecord | null>;
+
+  /** Every File owner with a File not purged, or an overage in force. */
+  findOwners(): Promise<OwnerKey[]>;
+
+  /** Every File owner with an overage in force. */
+  findOwnersInOverage(): Promise<OwnerKey[]>;
+
+  /** The bytes the owner's quota counts: Files not purged, except those Beztack trashed. */
   sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
 
   /** The total size of every File in any state but `purged`. */

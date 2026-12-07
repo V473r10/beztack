@@ -17,6 +17,9 @@
  *   unlimited. A missing or invalid value contributes 0 bytes: an unreadable
  *   catalog row never grants storage.
  * - Any unlimited contribution makes the quota unlimited (`bytes: null`).
+ * - A tier's `limits.storageGraceDays` sets the grace period of a Storage
+ *   overage (ADR 0010); 30 days when it sets none or an invalid value. With
+ *   several contributions setting one, the shortest applies.
  */
 // Type-only imports: erased at runtime, so tests never load the production adapters.
 import type { FileOwner } from "@/server/domain/files";
@@ -24,6 +27,12 @@ import type { MembershipBillingCadence, MembershipInfo } from "./membership";
 
 /** The Pricing catalog's `limits` key for a tier's storage, in bytes. */
 export const STORAGE_BYTES_LIMIT = "storageBytes";
+
+/** The Pricing catalog's `limits` key for a tier's Storage overage grace period, in days. */
+export const STORAGE_GRACE_DAYS_LIMIT = "storageGraceDays";
+
+/** The grace period when the Pricing catalog sets none. */
+export const DEFAULT_STORAGE_GRACE_DAYS = 30;
 
 const UNLIMITED = -1;
 const FREE_TIER = "free";
@@ -34,6 +43,8 @@ export type StorageContribution = {
   id: string;
   /** Bytes, or `"unlimited"`. */
   bytes: number | "unlimited";
+  /** The grace period this entitlement sets, in days, when it sets one. */
+  graceDays?: number;
 };
 
 export type StorageQuotaRequest = {
@@ -50,6 +61,8 @@ export type StorageQuota = {
   /** The most bytes the File owner may keep, or `null` when unlimited. */
   bytes: number | null;
   contributions: StorageContribution[];
+  /** The grace period of a Storage overage, in days. */
+  graceDays: number;
 };
 
 /** One kind of entitlement: what it contributes to a File owner's quota. */
@@ -81,6 +94,11 @@ export function isStorageBytesLimit(value: unknown): value is number {
   );
 }
 
+/** A valid `limits.storageGraceDays`: a whole number of days, zero or more. */
+export function isStorageGraceDaysLimit(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 function toContributionBytes(value: unknown): number | "unlimited" {
   if (!isStorageBytesLimit(value)) {
     return 0;
@@ -106,11 +124,13 @@ export function tierContributor(dependencies: TierContributorDependencies): Stor
     }
 
     const limits = await dependencies.tierLimitsOf(membership.tier, membership.billingCadence);
+    const graceDays = limits?.[STORAGE_GRACE_DAYS_LIMIT];
     return [
       {
         kind: "tier",
         id: membership.tier,
         bytes: toContributionBytes(limits?.[STORAGE_BYTES_LIMIT]),
+        ...(isStorageGraceDaysLimit(graceDays) ? { graceDays } : {}),
       },
     ];
   };
@@ -193,5 +213,13 @@ export async function getStorageQuota(
     bytes += contribution.bytes;
   }
 
-  return { owner: request.owner, bytes, contributions };
+  const graceDays = contributions.flatMap((contribution) =>
+    contribution.graceDays === undefined ? [] : [contribution.graceDays],
+  );
+  return {
+    owner: request.owner,
+    bytes,
+    contributions,
+    graceDays: graceDays.length > 0 ? Math.min(...graceDays) : DEFAULT_STORAGE_GRACE_DAYS,
+  };
 }

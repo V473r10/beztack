@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MembershipInfo } from "./membership";
 import { getStorageQuota, type StorageQuotaDependencies, tierContributor } from "./storage-quota";
+import { planLimitsSchema } from "./plan-limits";
 
 const GIB = 1024 ** 3;
 
@@ -165,5 +166,40 @@ describe("a File owner's Storage quota", () => {
     );
 
     expect(quota.bytes).toBeNull();
+  });
+});
+
+describe("a File owner's grace period", () => {
+  it("is the tier's storageGraceDays from the Pricing catalog", async () => {
+    const quota = await getStorageQuota(
+      { owner: { type: "user", id: "user_1" }, actorUserId: "user_1" },
+      world({
+        subscriptionMode: "user",
+        catalog: { free: { storageBytes: 1 * GIB, storageGraceDays: 7 } },
+      }),
+    );
+
+    expect(quota.graceDays).toBe(7);
+  });
+
+  it("is 30 days when the tier sets none, or sets one that is not a whole number of days", async () => {
+    for (const storageGraceDays of [undefined, -1, 2.5]) {
+      const limits: Record<string, number> = { storageBytes: 1 * GIB };
+      if (storageGraceDays !== undefined) {
+        limits.storageGraceDays = storageGraceDays;
+      }
+      const quota = await getStorageQuota(
+        { owner: { type: "user", id: "user_1" }, actorUserId: "user_1" },
+        world({ subscriptionMode: "user", catalog: { free: limits } }),
+      );
+
+      expect(quota.graceDays).toBe(30);
+    }
+  });
+
+  it("is validated by the admin plans routes", () => {
+    expect(planLimitsSchema.safeParse({ storageGraceDays: 14 }).success).toBe(true);
+    expect(planLimitsSchema.safeParse({ storageGraceDays: -3 }).success).toBe(false);
+    expect(planLimitsSchema.safeParse({ storageGraceDays: 1.5 }).success).toBe(false);
   });
 });

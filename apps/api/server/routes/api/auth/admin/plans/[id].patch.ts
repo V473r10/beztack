@@ -9,6 +9,7 @@ import { ensurePaymentProvider } from "@/lib/payments";
 import { planLimitsSchema } from "@/server/utils/plan-limits";
 import { invalidateProductsCache } from "@/server/utils/products-cache";
 import { requireAdmin } from "@/server/utils/require-auth";
+import { recalculateAfterCatalogEdit } from "@/server/utils/storage-overage-triggers";
 
 const updateSchema = z.object({
   // canonicalTierId is a NOT NULL column (packages/db schema): accept a value
@@ -62,6 +63,10 @@ export default defineEventHandler(async (event) => {
 
   // The public Products response is built from these plans: drop its cache.
   invalidateProductsCache();
+  // A changed storage limit or grace period moves every File owner on that tier.
+  if (data.limits) {
+    await recalculateAfterCatalogEdit();
+  }
 
   return { plan: updated };
 });

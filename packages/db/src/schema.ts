@@ -552,6 +552,37 @@ export const fileStorageAlarm = pgTable("file_storage_alarm", {
     .notNull(),
 });
 
+/**
+ * Storage overages (docs/adr/0010): one row per overage of a File owner, in
+ * force while `ended_at` is null. Ended rows stay: the grace a File owner used
+ * in the last 12 months is read from them.
+ */
+export const fileStorageOverage = pgTable(
+  "file_storage_overage",
+  {
+    id: text("id").primaryKey(),
+    ownerType: text("owner_type").notNull(),
+    ownerId: text("owner_id").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    /** The end of the grace period: Files are read-only from here. */
+    readOnlyAt: timestamp("read_only_at", { withTimezone: true }).notNull(),
+    /** Day 180: Beztack trashes the newest Files if still over. */
+    trashAt: timestamp("trash_at", { withTimezone: true }).notNull(),
+    /** False when a Pricing catalog edit caused it: its grace is not drawn from the allowance. */
+    consumesAllowance: boolean("consumes_allowance").notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** When each notice was claimed, by kind, as ISO timestamps. */
+    notices: jsonb("notices").$type<Record<string, string>>().default({}).notNull(),
+  },
+  (table) => [
+    // One overage in force per File owner.
+    uniqueIndex("file_storage_overage_active_uidx")
+      .on(table.ownerType, table.ownerId)
+      .where(sql`${table.endedAt} is null`),
+    index("file_storage_overage_owner_idx").on(table.ownerType, table.ownerId, table.readOnlyAt),
+  ],
+);
+
 // Export schema object for Better Auth drizzle adapter
 export const schema = {
   user,
@@ -575,4 +606,5 @@ export const schema = {
   file,
   fileAttachment,
   fileStorageAlarm,
+  fileStorageOverage,
 };

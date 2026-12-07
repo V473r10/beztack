@@ -46,6 +46,20 @@
  *   became pending (at completion, or when restored without Attachments).
  *   Each File is locked and checked again before it goes, so a File being
  *   attached at that moment is kept.
+ * - Storage overage (ADR 0010): `recalculateOverage` compares usage with the
+ *   quota and is the only way an overage starts or ends; billing changes,
+ *   purges, upload requests and the daily step call it. Uploads (and
+ *   completions in flight) stop at once. Grace is the tier's (30 days by
+ *   default), capped by what is left of 30 days per rolling 12 months; a
+ *   catalog edit's grace does not draw from it. After the grace period,
+ *   attaching, detaching and restoring are refused and Public Files answer a
+ *   placeholder; reads, trash and purge still work. At day 180, once the
+ *   1-day notice went out at least 12 hours earlier, Beztack trashes the
+ *   newest Files until the owner is back under its quota: they stop counting,
+ *   keep their Attachments, and restoring one needs room under the quota.
+ * - Overage notices go out once each: at the start, 3 days before a grace
+ *   period longer than 3 days ends, and 30, 7 and 1 days before day 180. A
+ *   step that missed days sends only the most urgent one.
  */
 
 import type { FileOwnerType } from "@beztack/files";
@@ -111,6 +125,8 @@ export type AttachmentSummary = { slot: string; file: FileSummary };
 
 export type FileLink =
   | { type: "redirect"; url: string }
+  /** A Public File of a File owner whose overage made its Files read-only. */
+  | { type: "placeholder" }
   | { type: "stream"; body: ReadableStream<Uint8Array>; contentType: string; size: number };
 
 export type FilesErrorCode =
@@ -141,7 +157,9 @@ export type FilesErrorCode =
   | "restore_not_allowed"
   | "trash_not_allowed"
   | "purge_not_allowed"
-  | "purge_confirmation_required";
+  | "purge_confirmation_required"
+  | "storage_overage"
+  | "storage_read_only";
 
 const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   organization_required: 409,
@@ -172,6 +190,8 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   trash_not_allowed: 403,
   purge_not_allowed: 403,
   purge_confirmation_required: 400,
+  storage_overage: 409,
+  storage_read_only: 409,
 };
 
 /** A refusal. `message` is user-visible and names the limit it enforces. */
@@ -270,7 +290,10 @@ export interface Files {
    */
   purge(input: { actor: FilesActor; fileId: string; confirm: boolean }): Promise<void>;
 
-  /** Where `/files/<id>` sends a reader. Public Files only, for now. */
+  /**
+   * Where `/files/<id>` sends a reader. Public Files only, for now. A Public
+   * File of an owner whose Files are read-only answers a placeholder.
+   */
   resolveLink(fileId: string): Promise<FileLink>;
 
   /**
@@ -317,7 +340,88 @@ export interface Files {
    * again only after the total fell back to the threshold or below.
    */
   checkStorageAlarm(): Promise<StorageAlarmCheck>;
+
+  /**
+   * Compare the File owner's usage with its Storage quota: the only way a
+   * Storage overage starts or ends. Run it whenever what the owner's
+   * entitlements contribute changes. `catalog_edit` is for a Pricing catalog
+   * change, whose grace period does not use up the owner's allowance.
+   * Answers the overage in force afterwards, or `null`.
+   */
+  recalculateOverage(input: {
+    owner: FileOwner;
+    cause?: OverageCause;
+  }): Promise<StorageOverage | null>;
+
+  /**
+   * Recalculate every File owner storing Files, for a change that may move
+   * many quotas at once, such as a Pricing catalog edit.
+   */
+  recalculateAllOverages(input: {
+    cause: OverageCause;
+  }): Promise<{ started: number; ended: number }>;
+
+  /** The File owner's Storage overage in force, or `null`. */
+  storageOverage(owner: FileOwner): Promise<StorageOverage | null>;
+
+  /**
+   * The daily overage step: recalculate every File owner in an overage
+   * (ending those back under their quota), send the notices that are due,
+   * and at day 180 trash the newest Files of those still over.
+   */
+  stepOverages(): Promise<OverageStep>;
 }
+
+/**
+ * What made the quota drop. `entitlements` covers a Downgrade, a
+ * cancellation, an unpaid period, a revocation and an Admin tier override
+ * removed or lowered. `catalog_edit` is Beztack's own change.
+ */
+export type OverageCause = "entitlements" | "catalog_edit";
+
+/**
+ * A File owner storing more than its Storage quota (ADR 0010). Uploads stop
+ * at once; Files are read-only from `readOnlyAt`; at `trashAt` (day 180)
+ * Beztack trashes the newest Files until the owner is back under the quota.
+ */
+export type StorageOverage = {
+  owner: FileOwner;
+  startedAt: Date;
+  /**
+   * The end of the grace period. Equal to `startedAt` when the owner's
+   * allowance of grace days in the last 12 months was used up.
+   */
+  readOnlyAt: Date;
+  trashAt: Date;
+  /** Whether its grace period draws from the owner's yearly allowance. */
+  consumesAllowance: boolean;
+  phase: "grace" | "read_only";
+};
+
+/** The notices of an overage, each sent once. */
+export type OverageNoticeKind =
+  | "started"
+  | "grace_ending"
+  | "trash_in_30_days"
+  | "trash_in_7_days"
+  | "trash_in_1_day";
+
+/** What a File owner is told about its overage. */
+export type OverageNotice = {
+  kind: OverageNoticeKind;
+  overage: StorageOverage;
+  usedBytes: number;
+  quotaBytes: number;
+};
+
+export type OverageStep = {
+  /** Overages that ended because their owner was back under its quota. */
+  ended: number;
+  /** Notices sent. */
+  notices: number;
+  /** Files Beztack trashed at day 180. */
+  trashedFiles: number;
+};
 
 /** A message for Beztack's operator, not for a File owner. */
 export type OperatorNotice = { subject: string; text: string };

@@ -17,6 +17,10 @@ function query() {
   return builder;
 }
 
+vi.mock("@/server/utils/storage-overage-triggers", () => ({
+  recalculateAfterCatalogEdit: vi.fn(),
+  recalculateAfterOverrideChange: vi.fn(),
+}));
 vi.mock("h3", () => ({
   createError(input: { message?: string; statusCode?: number }) {
     return Object.assign(new Error(input.message ?? "Error"), input);

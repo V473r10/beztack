@@ -7,6 +7,7 @@ import type {
   FilesDeclaration,
   RecordTypeDeclaration,
   OperatorNotice,
+  OverageNotice,
   StorageInstance,
   UploadLink,
 } from "./contract";
@@ -17,6 +18,9 @@ import type {
   FileRecord,
   FileRegistry,
   LockedFiles,
+  LockedOwner,
+  OverageRecord,
+  OwnerKey,
   UploadRecord,
 } from "./internal/registry";
 
@@ -107,10 +111,20 @@ export function createMemoryFileRegistry(): FileRegistry & {
   uploads: UploadRecord[];
   files: FileRecord[];
   attachments: AttachmentRecord[];
+  overages: OverageRecord[];
 } {
   const uploads: UploadRecord[] = [];
   const files: FileRecord[] = [];
   const attachments: AttachmentRecord[] = [];
+  const overages: OverageRecord[] = [];
+  const ownedBy = (owner: OwnerKey) => (row: OwnerKey) =>
+    row.ownerType === owner.ownerType && row.ownerId === owner.ownerId;
+  /** What a Storage quota counts: not purged, and not trashed by Beztack. */
+  const counted = (file: FileRecord) => file.state !== "purged" && file.trashedBy !== "beztack";
+  const copyOverage = (row: OverageRecord): OverageRecord => ({
+    ...row,
+    notices: { ...row.notices },
+  });
   const locks = new Map<string, Promise<unknown>>();
   // One lock for every File: enough to serialize attaching in tests.
   let fileLock: Promise<unknown> = Promise.resolve();
@@ -166,10 +180,80 @@ export function createMemoryFileRegistry(): FileRegistry & {
   };
   let alarmRaised = false;
 
+  function lockedOwner(owner: OwnerKey): LockedOwner {
+    const mine = ownedBy(owner);
+    return {
+      ...locked,
+      async activeOverage() {
+        const row = overages.find((candidate) => mine(candidate) && candidate.endedAt === null);
+        return row ? copyOverage(row) : null;
+      },
+      async overagesWithGraceAfter(since) {
+        return overages
+          .filter((row) => mine(row) && row.readOnlyAt > since)
+          .map((row) => copyOverage(row));
+      },
+      async addOverage(overage) {
+        overages.push(copyOverage(overage));
+      },
+      async updateOverage(overageId, change) {
+        const row = overages.find((candidate) => candidate.id === overageId);
+        if (row) {
+          Object.assign(
+            row,
+            change.notices ? { ...change, notices: { ...change.notices } } : change,
+          );
+        }
+      },
+      async countedBytes() {
+        return files
+          .filter((file) => mine(file) && counted(file))
+          .reduce((total, file) => total + file.size, 0);
+      },
+      async countedFilesNewestFirst() {
+        return files
+          .filter((file) => mine(file) && counted(file))
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+          .map((file) => ({ ...file }));
+      },
+    };
+  }
+
   return {
     uploads,
     files,
     attachments,
+    overages,
+
+    async withLockedOwner(owner, work) {
+      const run = fileLock.catch(() => undefined).then(() => work(lockedOwner(owner)));
+      fileLock = run;
+      return await run;
+    },
+
+    async findActiveOverage(owner) {
+      const row = overages.find((candidate) => ownedBy(owner)(candidate) && !candidate.endedAt);
+      return row ? copyOverage(row) : null;
+    },
+
+    async findOwners() {
+      const keys = new Map<string, OwnerKey>();
+      for (const row of [...files.filter((file) => file.state !== "purged"), ...overages]) {
+        if (!("endedAt" in row && row.endedAt)) {
+          keys.set(`${row.ownerType}:${row.ownerId}`, {
+            ownerType: row.ownerType,
+            ownerId: row.ownerId,
+          });
+        }
+      }
+      return [...keys.values()];
+    },
+
+    async findOwnersInOverage() {
+      return overages
+        .filter((row) => row.endedAt === null)
+        .map((row) => ({ ownerType: row.ownerType, ownerId: row.ownerId }));
+    },
 
     async withLockedFiles(work) {
       const run = fileLock.catch(() => undefined).then(() => work(locked));
@@ -203,8 +287,11 @@ export function createMemoryFileRegistry(): FileRegistry & {
           ownerFiles.filter((file) => ofKind(file) && file.state === "pending").length +
           inFlight.filter(ofKind).length,
         filesOfKind: ownerFiles.filter(ofKind).length + inFlight.filter(ofKind).length,
-        storedBytes: [...ownerFiles, ...inFlight].reduce((total, row) => total + row.size, 0),
-        uploaderBytes: [...ownerFiles, ...inFlight]
+        storedBytes: [...ownerFiles.filter(counted), ...inFlight].reduce(
+          (total, row) => total + row.size,
+          0,
+        ),
+        uploaderBytes: [...ownerFiles.filter(counted), ...inFlight]
           .filter((row) => row.uploaderId === upload.uploaderId)
           .reduce((total, row) => total + row.size, 0),
       });
@@ -280,10 +367,7 @@ export function createMemoryFileRegistry(): FileRegistry & {
 
     async sumStoredBytes({ ownerType, ownerId }) {
       return files
-        .filter(
-          (file) =>
-            file.ownerType === ownerType && file.ownerId === ownerId && file.state !== "purged",
-        )
+        .filter((file) => file.ownerType === ownerType && file.ownerId === ownerId && counted(file))
         .reduce((total, file) => total + file.size, 0);
     },
   };
@@ -304,6 +388,10 @@ export type FilesTestWorld = {
   quotaBytes?: (owner: FileOwner) => number | null;
   /** A fake Storage allowance source. Default: no member has one. */
   allowanceBytes?: (input: { organizationId: string; userId: string }) => number | null;
+  /** Each File owner's grace period in days, from its tier. Default: the module's. */
+  graceDays?: (owner: FileOwner) => number;
+  /** Replaces the recording of overage notices, e.g. to make sending fail. */
+  notifyOwner?: (notice: OverageNotice) => Promise<void>;
 };
 
 /** The Files module over files-sdk's `memory` adapter and an in-memory registry. */
@@ -322,6 +410,7 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
   let clock = world.now ?? new Date("2026-12-06T12:00:00.000Z");
   let ids = 0;
   const notices: OperatorNotice[] = [];
+  const overageNotices: OverageNotice[] = [];
 
   const files = createFiles({
     declaration,
@@ -345,6 +434,14 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
     async notifyOperator(notice) {
       notices.push(notice);
     },
+    ...(world.graceDays
+      ? { graceDays: async (owner: FileOwner) => world.graceDays?.(owner) ?? 0 }
+      : {}),
+    notifyOwner:
+      world.notifyOwner ??
+      (async (notice) => {
+        overageNotices.push(notice);
+      }),
     now: () => clock,
     newId: () => `id_${String(++ids).padStart(4, "0")}`,
   });
@@ -376,6 +473,8 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
     browser,
     /** What the operator was told, in order. */
     notices,
+    /** What File owners were told about their overages, in order. */
+    overageNotices,
     now: () => clock,
     advance(ms: number) {
       clock = new Date(clock.getTime() + ms);

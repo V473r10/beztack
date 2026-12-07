@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   applyAdminTierOverride: vi.fn(),
+  recalculateAfterOverrideChange: vi.fn(),
   enrichProductWithCatalog: vi.fn(),
   ensurePaymentProvider: vi.fn(),
   canManageBilling: vi.fn(),
@@ -20,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/server/utils/storage-overage-triggers", () => ({
+  recalculateAfterCatalogEdit: vi.fn(),
+  recalculateAfterOverrideChange: mocks.recalculateAfterOverrideChange,
+}));
 vi.mock("h3", () => ({
   createError(input: {
     data?: unknown;
@@ -102,6 +107,11 @@ describe("POST /api/subscriptions/checkout", () => {
     const response = await handler({});
 
     expect(mocks.ensurePaymentProvider).not.toHaveBeenCalled();
+    // The override changed the quota's tier: its Storage overage is recalculated.
+    expect(mocks.recalculateAfterOverrideChange).toHaveBeenCalledWith({
+      type: "user",
+      id: "admin_1",
+    });
     expect(mocks.applyAdminTierOverride).toHaveBeenCalledWith(
       expect.objectContaining({
         billingPeriod: "monthly",
