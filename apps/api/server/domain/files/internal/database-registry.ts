@@ -2,15 +2,19 @@ import {
   fileAttachment as attachmentTable,
   file as fileTable,
   fileStorageAlarm as fileStorageAlarmTable,
+  fileStorageOverage as overageTable,
   fileUpload as fileUploadTable,
 } from "@beztack/db";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
-import type { FileOwnerType, FileState } from "../contract";
+import type { FileOwnerType, FileState, OverageNoticeKind } from "../contract";
 import type {
   AttachmentRecord,
   FileRecord,
   FileRegistry,
   LockedFiles,
+  LockedOwner,
+  OverageRecord,
+  OwnerKey,
   UploadRecord,
 } from "./registry";
 
@@ -22,6 +26,7 @@ const STORAGE_ALARM_ID = "total";
 type UploadRow = typeof fileUploadTable.$inferSelect;
 type FileRow = typeof fileTable.$inferSelect;
 type AttachmentRow = typeof attachmentTable.$inferSelect;
+type OverageRow = typeof overageTable.$inferSelect;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 function toUpload(row: UploadRow): UploadRecord {
@@ -69,6 +74,103 @@ function toAttachment(row: AttachmentRow): AttachmentRecord {
     slot: row.slot,
     createdAt: row.createdAt,
     removedAt: row.removedAt,
+  };
+}
+
+/** What a Storage quota counts: Files not purged, except those Beztack trashed. */
+const counted = and(
+  ne(fileTable.state, "purged"),
+  sql`${fileTable.trashedBy} is distinct from 'beztack'`,
+);
+
+function ownedBy(owner: OwnerKey) {
+  return and(eq(fileTable.ownerType, owner.ownerType), eq(fileTable.ownerId, owner.ownerId));
+}
+
+function overageOwnedBy(owner: OwnerKey) {
+  return and(eq(overageTable.ownerType, owner.ownerType), eq(overageTable.ownerId, owner.ownerId));
+}
+
+function toOverage(row: OverageRow): OverageRecord {
+  const notices: OverageRecord["notices"] = {};
+  for (const [kind, at] of Object.entries(row.notices)) {
+    notices[kind as OverageNoticeKind] = new Date(at);
+  }
+  return {
+    id: row.id,
+    ownerType: row.ownerType as FileOwnerType,
+    ownerId: row.ownerId,
+    startedAt: row.startedAt,
+    readOnlyAt: row.readOnlyAt,
+    trashAt: row.trashAt,
+    consumesAllowance: row.consumesAllowance,
+    endedAt: row.endedAt,
+    notices,
+  };
+}
+
+function noticesColumn(notices: OverageRecord["notices"]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(notices).map(([kind, at]) => [kind, (at as Date).toISOString()]),
+  );
+}
+
+/** The lock `reserveUpload` and every owner-wide change take, per File owner. */
+async function lockOwner(tx: Transaction, owner: OwnerKey): Promise<void> {
+  const lockKey = `files:${owner.ownerType}:${owner.ownerId}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+}
+
+function lockedOwner(tx: Transaction, owner: OwnerKey): LockedOwner {
+  return {
+    ...lockedFiles(tx),
+
+    async activeOverage() {
+      const [row] = await tx
+        .select()
+        .from(overageTable)
+        .where(and(overageOwnedBy(owner), isNull(overageTable.endedAt)));
+      return row ? toOverage(row) : null;
+    },
+
+    async overagesWithGraceAfter(since) {
+      const rows = await tx
+        .select()
+        .from(overageTable)
+        .where(and(overageOwnedBy(owner), gt(overageTable.readOnlyAt, since)));
+      return rows.map(toOverage);
+    },
+
+    async addOverage(overage) {
+      await tx.insert(overageTable).values({ ...overage, notices: noticesColumn(overage.notices) });
+    },
+
+    async updateOverage(overageId, change) {
+      await tx
+        .update(overageTable)
+        .set({
+          ...(change.endedAt === undefined ? {} : { endedAt: change.endedAt }),
+          ...(change.notices ? { notices: noticesColumn(change.notices) } : {}),
+        })
+        .where(eq(overageTable.id, overageId));
+    },
+
+    async countedBytes() {
+      const [row] = await tx
+        .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
+        .from(fileTable)
+        .where(and(ownedBy(owner), counted));
+      return Number(row?.value ?? 0);
+    },
+
+    async countedFilesNewestFirst() {
+      const rows = await tx
+        .select()
+        .from(fileTable)
+        .where(and(ownedBy(owner), counted))
+        .orderBy(desc(fileTable.createdAt), desc(fileTable.id));
+      return rows.map(toFile);
+    },
   };
 }
 
@@ -134,15 +236,15 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         // Serialize reservations per File owner for the rest of the
         // transaction, so two requests never both see room under a cap or
         // the Storage quota.
-        const lockKey = `files:${upload.ownerType}:${upload.ownerId}`;
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+        await lockOwner(tx, upload);
 
         const [files] = await tx
           .select({
             pendingOfKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind} and ${fileTable.state} = 'pending')::int`,
             ofKind: sql<number>`count(*) filter (where ${fileTable.kind} = ${upload.kind})::int`,
-            bytes: sql<string>`coalesce(sum(${fileTable.size}), 0)`,
-            uploaderBytes: sql<string>`coalesce(sum(${fileTable.size}) filter (where ${fileTable.uploaderId} = ${upload.uploaderId}), 0)`,
+            // Files Beztack trashed do not count toward the quota.
+            bytes: sql<string>`coalesce(sum(${fileTable.size}) filter (where ${fileTable.trashedBy} is distinct from 'beztack'), 0)`,
+            uploaderBytes: sql<string>`coalesce(sum(${fileTable.size}) filter (where ${fileTable.uploaderId} = ${upload.uploaderId} and ${fileTable.trashedBy} is distinct from 'beztack'), 0)`,
           })
           .from(fileTable)
           .where(
@@ -217,6 +319,50 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
 
     async withLockedFiles(work) {
       return await db.transaction(async (tx) => await work(lockedFiles(tx)));
+    },
+
+    async withLockedOwner(owner, work) {
+      return await db.transaction(async (tx) => {
+        await lockOwner(tx, owner);
+        return await work(lockedOwner(tx, owner));
+      });
+    },
+
+    async findActiveOverage(owner) {
+      const [row] = await db
+        .select()
+        .from(overageTable)
+        .where(and(overageOwnedBy(owner), isNull(overageTable.endedAt)))
+        .limit(1);
+      return row ? toOverage(row) : null;
+    },
+
+    async findOwners() {
+      const rows = await db
+        .selectDistinct({ ownerType: fileTable.ownerType, ownerId: fileTable.ownerId })
+        .from(fileTable)
+        .where(ne(fileTable.state, "purged"))
+        .union(
+          db
+            .selectDistinct({ ownerType: overageTable.ownerType, ownerId: overageTable.ownerId })
+            .from(overageTable)
+            .where(isNull(overageTable.endedAt)),
+        );
+      return rows.map((row) => ({
+        ownerType: row.ownerType as FileOwnerType,
+        ownerId: row.ownerId,
+      }));
+    },
+
+    async findOwnersInOverage() {
+      const rows = await db
+        .select({ ownerType: overageTable.ownerType, ownerId: overageTable.ownerId })
+        .from(overageTable)
+        .where(isNull(overageTable.endedAt));
+      return rows.map((row) => ({
+        ownerType: row.ownerType as FileOwnerType,
+        ownerId: row.ownerId,
+      }));
     },
 
     async findAttachments({ recordType, recordId }) {
@@ -362,13 +508,7 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
       const [row] = await db
         .select({ value: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
         .from(fileTable)
-        .where(
-          and(
-            eq(fileTable.ownerType, ownerType),
-            eq(fileTable.ownerId, ownerId),
-            ne(fileTable.state, "purged"),
-          ),
-        );
+        .where(and(ownedBy({ ownerType, ownerId }), counted));
       // Postgres answers sum() as numeric, which the driver hands over as a string.
       return Number(row?.value ?? 0);
     },

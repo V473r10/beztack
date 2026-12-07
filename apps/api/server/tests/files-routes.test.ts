@@ -165,6 +165,16 @@ describe("GET /files/:id", () => {
     expect(mocks.sendRedirect).toHaveBeenCalledWith({}, "https://blob.example/orgs/x", 302);
   });
 
+  it("answers a placeholder picture for a Public File whose owner's Files are read-only", async () => {
+    mocks.resolveLink.mockResolvedValue({ type: "placeholder" });
+
+    const body = await (await handler())({});
+
+    expect(body).toMatch(/^<svg /);
+    expect(mocks.setResponseHeader).toHaveBeenCalledWith({}, "Content-Type", "image/svg+xml");
+    expect(mocks.sendRedirect).not.toHaveBeenCalled();
+  });
+
   it("redirects a Private File's reader to its signed link, cached by nobody", async () => {
     const expiresAt = new Date("2026-12-06T12:05:00.000Z");
     mocks.resolveLink.mockResolvedValue({

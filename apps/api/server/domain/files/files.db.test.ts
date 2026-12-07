@@ -68,7 +68,8 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
   });
 
   beforeEach(async () => {
-    const { db, file, fileStorageAlarm, fileUpload } = modules.dbModule;
+    const { db, file, fileStorageAlarm, fileStorageOverage, fileUpload } = modules.dbModule;
+    await db.delete(fileStorageOverage);
     await db.delete(file);
     await db.delete(fileUpload);
     await db.delete(fileStorageAlarm);
@@ -599,5 +600,87 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       "former-member-2",
       "former-member-3",
     ]);
+  });
+
+  describe("Storage overage", () => {
+    const ORG = { type: "organization" as const, id: "org_1" };
+
+    function overageWorld() {
+      const quota: { bytes: number | null } = { bytes: null };
+      const files = createFilesTestModule({
+        memberships: [
+          { userId: MEMBER.userId, organizationId: "org_1" },
+          { userId: ADMIN.userId, organizationId: "org_1", role: "admin" },
+        ],
+        records: { product_1: { organizationId: "org_1" } },
+        quotaBytes: () => quota.bytes,
+        registry: modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db),
+        now: new Date(),
+      });
+      return { files, quota };
+    }
+
+    it("concurrent recalculations start one overage and send one start notice", async () => {
+      const { files, quota } = overageWorld();
+      await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+      quota.bytes = 1;
+
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => files.recalculateOverage({ owner: ORG })),
+      );
+
+      expect(new Set(results.map((overage) => overage?.startedAt.getTime())).size).toBe(1);
+      expect(files.overageNotices.map((notice) => notice.kind)).toEqual(["started"]);
+    });
+
+    it("runs the timeline to day 180: newest trashed, Attachments kept, restore needs room", async () => {
+      const { files, quota } = overageWorld();
+      const oldest = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+      await files.attach({ actor: MEMBER, fileId: oldest.id, record: PRODUCT, slot: "photo" });
+      files.advance(1000);
+      const newest = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+      await files.attach({ actor: MEMBER, fileId: newest.id, record: PRODUCT, slot: "gallery" });
+      quota.bytes = PHOTO.byteLength;
+      await files.recalculateOverage({ owner: ORG });
+
+      files.advance(30 * DAY_MS);
+      expect(await files.resolveLink(newest.id)).toEqual({ type: "placeholder" });
+      await expect(
+        files.detach({ actor: MEMBER, fileId: newest.id, record: PRODUCT, slot: "gallery" }),
+      ).rejects.toMatchObject({ code: "storage_read_only" });
+
+      files.advance(149 * DAY_MS);
+      await files.stepOverages();
+      files.advance(DAY_MS);
+      expect(await files.stepOverages()).toEqual({ ended: 1, notices: 0, trashedFiles: 1 });
+
+      expect(await files.storageOverage(ORG)).toBeNull();
+      expect(await files.storageUsed(ORG)).toBe(PHOTO.byteLength);
+      expect((await files.resolveLink(oldest.id)).type).toBe("redirect");
+      expect(
+        (await files.attachments({ actor: MEMBER, record: PRODUCT })).map((a) => a.slot).sort(),
+      ).toEqual(["gallery", "photo"]);
+      await expect(files.restore({ actor: ADMIN, fileId: newest.id })).rejects.toMatchObject({
+        code: "storage_quota_reached",
+      });
+      quota.bytes = PHOTO.byteLength * 2;
+      expect((await files.restore({ actor: ADMIN, fileId: newest.id })).state).toBe("attached");
+    });
+
+    it("draws a second overage's grace from what remains of the allowance", async () => {
+      const { files, quota } = overageWorld();
+      await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+      quota.bytes = 1;
+      await files.recalculateOverage({ owner: ORG });
+      files.advance(12 * DAY_MS);
+      quota.bytes = null;
+      await files.recalculateOverage({ owner: ORG });
+
+      files.advance(DAY_MS);
+      quota.bytes = 1;
+      const second = await files.recalculateOverage({ owner: ORG });
+
+      expect(second?.readOnlyAt).toEqual(new Date(files.now().getTime() + 18 * DAY_MS));
+    });
   });
 });

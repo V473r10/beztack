@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   purgeExpiredTrash: vi.fn(),
   reconcile: vi.fn(),
   removeOrphanedFiles: vi.fn(),
+  stepOverages: vi.fn(),
   sweepStaging: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ const JOBS = [
   { route: "sweep", secret: "FILES_SWEEP_CRON_SECRET", job: mocks.sweepStaging },
   { route: "reconcile", secret: "FILES_RECONCILE_CRON_SECRET", job: mocks.reconcile },
   { route: "cleanup", secret: "FILES_CLEANUP_CRON_SECRET", job: mocks.purgeExpiredTrash },
+  { route: "overages", secret: "FILES_OVERAGES_CRON_SECRET", job: mocks.stepOverages },
 ] as const;
 
 async function handler(route: string) {
@@ -55,6 +57,7 @@ beforeEach(() => {
   mocks.reconcile.mockResolvedValue({ deletedObjects: [], missingFiles: [] });
   mocks.purgeExpiredTrash.mockResolvedValue({ purgedFiles: 3 });
   mocks.removeOrphanedFiles.mockResolvedValue({ removedFiles: 4 });
+  mocks.stepOverages.mockResolvedValue({ ended: 1, notices: 2, trashedFiles: 3 });
 });
 
 afterEach(() => {
@@ -111,5 +114,14 @@ describe("the daily cleanup", () => {
       orphans: { removedFiles: 4 },
     });
     expect(mocks.removeOrphanedFiles).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the daily overage step", () => {
+  it("answers what it did", async () => {
+    vi.stubEnv("FILES_OVERAGES_CRON_SECRET", SECRET);
+    const run = await handler("overages");
+
+    expect(await run(cronEvent(SECRET))).toEqual({ ended: 1, notices: 2, trashedFiles: 3 });
   });
 });

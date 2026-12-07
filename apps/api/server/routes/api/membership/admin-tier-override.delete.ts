@@ -3,6 +3,7 @@ import { env } from "@/env";
 import { clearAdminTierOverride } from "@/server/utils/admin-tier-override";
 import { requireAuth } from "@/server/utils/membership";
 import { getAppAdminEmails } from "@/server/domain/organization-access";
+import { recalculateAfterOverrideChange } from "@/server/utils/storage-overage-triggers";
 
 function getAuthRole(user: unknown): string | string[] | null {
   const role = (user as { role?: unknown }).role;
@@ -41,6 +42,13 @@ export default defineEventHandler(async (event) => {
       subscriptionMode: env.SUBSCRIPTION_MODE === "organization" ? "organization" : "user",
       userId: auth.user.id,
     });
+    // Removing an Admin tier override may start a Storage overage.
+    if (result.clearedOverride) {
+      await recalculateAfterOverrideChange({
+        type: result.clearedOverride.targetType,
+        id: result.clearedOverride.targetId,
+      });
+    }
 
     return {
       success: true,

@@ -79,6 +79,25 @@ five minutes. The read check is yours, so it may allow people outside the organi
 client in a customer portal. A Pending Private File is readable by its Uploader only. Everyone
 else gets the same 404 as for a File that does not exist.
 
+## Storage quota and overage
+
+Each tier's `limits.storageBytes` in the Pricing catalog sets its Storage quota (`-1` is
+unlimited). When the quota drops below what a File owner stores, after a Downgrade, a
+cancellation, an unpaid period, a revocation, an Admin tier override removed or lowered, or a
+catalog edit, a Storage overage starts (ADR 0010):
+
+- Uploads stop at once, and the File owner's Billing managers get an email.
+- After a grace period, 30 days unless the tier's `limits.storageGraceDays` sets fewer, Files are
+  read-only and Public Files answer `/files/<id>` with a grey placeholder. Grace comes from an
+  allowance of 30 days per rolling 12 months; an overage caused by a catalog edit does not use it.
+- At day 180, after notices 30, 7 and 1 days before, Beztack moves the newest Files to the trash
+  until the owner is back under its quota. They keep their Attachments and stop counting;
+  restoring one needs room under the quota.
+
+The restriction lifts as soon as the owner purges enough or its quota rises. The daily
+`/api/files/jobs/overages` job, guarded by `FILES_OVERAGES_CRON_SECRET`, moves overages along and
+sends the notices.
+
 ## Production
 
 - **Vercel Pro, or a backend outside Vercel.** The Template uses Vercel Blob in production. On the

@@ -49,7 +49,9 @@ describe("deleting an organization", () => {
 
     files.advance(30 * DAY_MS - 1);
     expect(await files.purgeExpiredTrash()).toEqual({ purgedFiles: 0 });
-    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(PHOTO.byteLength);
+    // Kept until then, though Files Beztack trashed no longer count toward a quota (ADR 0010).
+    expect(await files.storage.list()).toHaveLength(1);
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
 
     files.advance(2);
     expect(await files.purgeExpiredTrash()).toEqual({ purgedFiles: 1 });
