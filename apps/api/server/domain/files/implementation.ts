@@ -15,6 +15,8 @@ import {
   type Reconciliation,
   type StagingSweep,
   type StorageInstance,
+  type UploaderPurge,
+  type UploaderTrash,
   type UploadLink,
 } from "./contract";
 import { inspect, inspects } from "./internal/inspection";
@@ -157,6 +159,8 @@ const refusingRegistry: FileRegistry = {
   totalStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
   setStorageAlarm: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
+  findUploaderFiles: () => Promise.reject(new Error("Files: no File registry configured")),
+  sumStoredBytesByUploader: () => Promise.reject(new Error("Files: no File registry configured")),
 };
 
 function toSummary(file: FileRecord): FileSummary {
@@ -349,6 +353,27 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         : await isMember(actor.userId, file.ownerId);
     }
     return file.ownerType === "organization" && (await actsForOwner(actor, file));
+  }
+
+  /**
+   * The caller's Active organization, when they are its Organization admin:
+   * the only organization whose Files they may manage by Uploader.
+   */
+  async function adminOrganization(actor: FilesActor): Promise<string> {
+    const organizationId = actor.activeOrganizationId;
+    if (!organizationId) {
+      throw new FilesError(
+        "organization_required",
+        "Choose an organization first: its files are listed by who uploaded them.",
+      );
+    }
+    if (!(await isOrganizationAdmin(actor.userId, organizationId))) {
+      throw new FilesError(
+        "organization_admin_required",
+        "Only an organization admin can manage its files by who uploaded them.",
+      );
+    }
+    return organizationId;
   }
 
   /** Delete a locked File's bytes, then its row: a failed delete leaves the row to retry. */
@@ -755,6 +780,101 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         }
         await removeFile(locked, file);
       });
+    },
+
+    async uploaders({ actor, formerMembers = false }) {
+      const organizationId = await adminOrganization(actor);
+      const usage = await registry.sumStoredBytesByUploader({
+        ownerType: "organization",
+        ownerId: organizationId,
+      });
+      const listed = await Promise.all(
+        usage.map(async (row) => ({
+          uploaderId: row.uploaderId,
+          formerMember: !(await isMember(row.uploaderId, organizationId)),
+          fileCount: row.fileCount,
+          totalSize: row.totalSize,
+        })),
+      );
+      return listed
+        .filter((row) => !formerMembers || row.formerMember)
+        .sort((a, b) => b.totalSize - a.totalSize || a.uploaderId.localeCompare(b.uploaderId));
+    },
+
+    async uploaderFiles({ actor, uploaderId }) {
+      const organizationId = await adminOrganization(actor);
+      const rows = await registry.findUploaderFiles({
+        ownerType: "organization",
+        ownerId: organizationId,
+        uploaderId,
+      });
+      return {
+        uploaderId,
+        formerMember: !(await isMember(uploaderId, organizationId)),
+        fileCount: rows.length,
+        totalSize: rows.reduce((total, file) => total + file.size, 0),
+        files: rows.map(toSummary),
+      };
+    },
+
+    async trashUploaderFiles({ actor, uploaderId }) {
+      const organizationId = await adminOrganization(actor);
+      const outcome: UploaderTrash = { trashedFiles: 0, refused: [] };
+      const rows = await registry.findUploaderFiles({
+        ownerType: "organization",
+        ownerId: organizationId,
+        uploaderId,
+      });
+      for (const file of rows) {
+        if (file.state !== "pending" && file.state !== "attached") {
+          continue;
+        }
+        try {
+          await files.trash({ actor, fileId: file.id });
+          outcome.trashedFiles += 1;
+        } catch (error) {
+          if (!(error instanceof FilesError)) {
+            throw error;
+          }
+          // Trashed or purged by someone else meanwhile: nothing left to do.
+          if (error.code !== "file_not_found") {
+            outcome.refused.push({ fileId: file.id, code: error.code, message: error.message });
+          }
+        }
+      }
+      return outcome;
+    },
+
+    async purgeUploaderFiles({ actor, uploaderId, confirm }) {
+      if (confirm !== true) {
+        throw new FilesError(
+          "purge_confirmation_required",
+          "Confirm that you want to delete these files for good: it cannot be undone.",
+        );
+      }
+      const organizationId = await adminOrganization(actor);
+      const outcome: UploaderPurge = { purgedFiles: 0, freedSize: 0 };
+      const rows = await registry.findUploaderFiles({
+        ownerType: "organization",
+        ownerId: organizationId,
+        uploaderId,
+      });
+      for (const file of rows) {
+        if (file.state !== "trashed") {
+          continue;
+        }
+        try {
+          await files.purge({ actor, fileId: file.id, confirm: true });
+          outcome.purgedFiles += 1;
+          outcome.freedSize += file.size;
+        } catch (error) {
+          // Restored or purged meanwhile: it is not in the trash any more.
+          if (!(error instanceof FilesError && error.code === "file_not_found")) {
+            throw error;
+          }
+        }
+      }
+      return outcome;
     },
 
     async resolveLink(fileId) {

@@ -471,4 +471,44 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     const removed = cleanup.status === "fulfilled" ? cleanup.value.removedFiles : -1;
     expect(removed + attached.length).toBe(orphans.length);
   });
+
+  it("lists an organization's Files by Uploader and cleans up one Uploader's", async () => {
+    const files = world();
+    const trashed = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const kept = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(OTHER_MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "avatar", PHOTO, "image/jpeg");
+    await files.trash({ actor: MEMBER, fileId: trashed.id });
+
+    expect(await files.uploaders({ actor: ADMIN })).toEqual([
+      {
+        uploaderId: MEMBER.userId,
+        formerMember: false,
+        fileCount: 2,
+        totalSize: 2 * PHOTO.byteLength,
+      },
+      {
+        uploaderId: OTHER_MEMBER.userId,
+        formerMember: false,
+        fileCount: 1,
+        totalSize: PHOTO.byteLength,
+      },
+    ]);
+    expect(
+      (await files.uploaderFiles({ actor: ADMIN, uploaderId: MEMBER.userId })).files.map(
+        (file) => file.id,
+      ),
+    ).toEqual([kept.id, trashed.id]);
+
+    const purged = await files.purgeUploaderFiles({
+      actor: ADMIN,
+      uploaderId: MEMBER.userId,
+      confirm: true,
+    });
+
+    expect(purged).toEqual({ purgedFiles: 1, freedSize: PHOTO.byteLength });
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
+      2 * PHOTO.byteLength,
+    );
+  });
 });
