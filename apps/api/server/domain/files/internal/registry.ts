@@ -1,7 +1,16 @@
-import type { FileOwnerType, FileState, OverageNoticeKind } from "../contract";
+import type { FileOwner, FileOwnerType, FileState, OverageNoticeKind } from "../contract";
 
 /** A File owner as the registry's rows name it. */
 export type OwnerKey = { ownerType: FileOwnerType; ownerId: string };
+
+export function ownerKey(owner: FileOwner): OwnerKey {
+  return { ownerType: owner.type, ownerId: owner.id };
+}
+
+/** The File owner a registry row names. */
+export function fileOwnerOf(row: OwnerKey): FileOwner {
+  return { type: row.ownerType, id: row.ownerId };
+}
 
 /** An `uploading` row: a reserved upload whose link was signed. */
 export type UploadRecord = {
