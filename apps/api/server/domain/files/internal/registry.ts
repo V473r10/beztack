@@ -170,6 +170,9 @@ export interface FileRegistry {
     recordId: string;
   }): Promise<Array<{ attachment: AttachmentRecord; file: FileRecord }>>;
 
+  /** A File's live Attachments, without locking anything: for reading. */
+  findFileAttachments(fileId: string): Promise<AttachmentRecord[]>;
+
   /**
    * Delete the `uploading` rows whose link expired before `before`, and
    * answer how many went.
@@ -203,6 +206,22 @@ export interface FileRegistry {
 
   /** The bytes the owner's quota counts: Files not purged, except those Beztack trashed. */
   sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
+
+  /**
+   * The owner's Files in any state but `purged`, counted and summed per
+   * Uploader, in no particular order.
+   */
+  sumStoredBytesByUploader(owner: {
+    ownerType: FileOwnerType;
+    ownerId: string;
+  }): Promise<Array<{ uploaderId: string; fileCount: number; totalSize: number }>>;
+
+  /** The owner's Files one Uploader put there, any state but `purged`, newest first. */
+  findUploaderFiles(filter: {
+    ownerType: FileOwnerType;
+    ownerId: string;
+    uploaderId: string;
+  }): Promise<FileRecord[]>;
 
   /** The total size of every File in any state but `purged`. */
   totalStoredBytes(): Promise<number>;

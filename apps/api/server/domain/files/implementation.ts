@@ -9,6 +9,7 @@ import {
   FilesError,
   type FilesDeclaration,
   type FileSummary,
+  type RecordAccess,
   type RecordRef,
   type RecordTypeDeclaration,
   type OperatorNotice,
@@ -20,6 +21,8 @@ import {
   type StorageOverage,
   type StagingSweep,
   type StorageInstance,
+  type UploaderPurge,
+  type UploaderTrash,
   type UploadLink,
 } from "./contract";
 import { inspect, inspects } from "./internal/inspection";
@@ -42,6 +45,9 @@ export const UPLOAD_LINK_TTL_SECONDS = 5 * 60;
  * still counts against the Pending File cap.
  */
 export const COMPLETION_GRACE_MS = 5 * 60 * 1000;
+
+/** How long a Private File's link stays valid: shortly, so a forwarded one dies. */
+export const PRIVATE_LINK_TTL_SECONDS = 5 * 60;
 
 export const DEFAULT_PENDING_FILE_CAP = 50;
 
@@ -194,6 +200,7 @@ const refusingRegistry: FileRegistry = {
   findFileIds: () => Promise.reject(new Error("Files: no File registry configured")),
   withLockedFiles: () => Promise.reject(new Error("Files: no File registry configured")),
   findAttachments: () => Promise.reject(new Error("Files: no File registry configured")),
+  findFileAttachments: () => Promise.reject(new Error("Files: no File registry configured")),
   listFileKeys: () => Promise.reject(new Error("Files: no File registry configured")),
   removeExpiredUploads: () => Promise.reject(new Error("Files: no File registry configured")),
   totalStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
@@ -203,6 +210,8 @@ const refusingRegistry: FileRegistry = {
   findOwners: () => Promise.reject(new Error("Files: no File registry configured")),
   findOwnersInOverage: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
+  findUploaderFiles: () => Promise.reject(new Error("Files: no File registry configured")),
+  sumStoredBytesByUploader: () => Promise.reject(new Error("Files: no File registry configured")),
 };
 
 function toSummary(file: FileRecord): FileSummary {
@@ -252,6 +261,13 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         throw new Error(`Files: no storage instance named "${name}" is declared`);
       }
       instance = create();
+      for (const [kindName, kind] of Object.entries(declaration.kinds)) {
+        if (kind.storage === name && kind.visibility !== instance.visibility) {
+          throw new Error(
+            `Files: the ${kind.visibility} kind "${kindName}" is stored on "${name}", a ${instance.visibility} storage instance. A kind's storage instance must have its visibility.`,
+          );
+        }
+      }
       instances.set(name, instance);
     }
     return instance;
@@ -312,20 +328,25 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     return type;
   }
 
-  async function requireRecordAccess(
-    check: "canChange" | "canRead",
-    actor: FilesActor,
-    record: RecordRef,
-  ): Promise<void> {
+  /** What a record type's checks are asked about the caller and a record. */
+  async function recordAccess(actor: FilesActor, recordId: string): Promise<RecordAccess> {
     const organizationId = actor.activeOrganizationId;
-    const allowed = await recordType(record.type)[check]({
+    return {
       userId: actor.userId,
       // Only an Active organization the caller is a member of reaches the
       // checks, so a Derived project never has to verify membership itself.
       activeOrganizationId:
         organizationId && (await isMember(actor.userId, organizationId)) ? organizationId : null,
-      recordId: record.id,
-    });
+      recordId,
+    };
+  }
+
+  async function requireRecordAccess(
+    check: "canChange" | "canRead",
+    actor: FilesActor,
+    record: RecordRef,
+  ): Promise<void> {
+    const allowed = await recordType(record.type)[check](await recordAccess(actor, record.id));
     if (!allowed) {
       throw new FilesError(
         "record_access_denied",
@@ -334,6 +355,27 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           : "You may not read this record's files.",
       );
     }
+  }
+
+  /**
+   * May `viewer` read a Private File? Its Uploader while it is pending; once
+   * attached, whoever the read check of one of its records allows, members
+   * of the File owner or not.
+   */
+  async function mayRead(file: FileRecord, viewer: FilesActor): Promise<boolean> {
+    if (file.state === "pending") {
+      return file.uploaderId === viewer.userId;
+    }
+    const records = declaration.records ?? {};
+    for (const attachment of await registry.findFileAttachments(file.id)) {
+      const type = Object.hasOwn(records, attachment.recordType)
+        ? records[attachment.recordType]
+        : undefined;
+      if (type && (await type.canRead(await recordAccess(viewer, attachment.recordId)))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function checkSlot(slot: string): void {
@@ -399,6 +441,27 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         : await isMember(actor.userId, file.ownerId);
     }
     return file.ownerType === "organization" && (await actsForOwner(actor, file));
+  }
+
+  /**
+   * The caller's Active organization, when they are its Organization admin:
+   * the only organization whose Files they may manage by Uploader.
+   */
+  async function adminOrganization(actor: FilesActor): Promise<string> {
+    const organizationId = actor.activeOrganizationId;
+    if (!organizationId) {
+      throw new FilesError(
+        "organization_required",
+        "Choose an organization first: its files are listed by who uploaded them.",
+      );
+    }
+    if (!(await isOrganizationAdmin(actor.userId, organizationId))) {
+      throw new FilesError(
+        "organization_admin_required",
+        "Only an organization admin can manage its files by who uploaded them.",
+      );
+    }
+    return organizationId;
   }
 
   /** Delete a locked File's bytes, then its row: a failed delete leaves the row to retry. */
@@ -1083,33 +1146,162 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       }
     },
 
-    async resolveLink(fileId) {
-      const file = await registry.findFile(fileId);
-      const kind = file ? declaration.kinds[file.kind] : undefined;
-      // Trashed Files answer "unavailable"; Private Files are not served yet.
-      if (
-        !(file && kind) ||
-        kind.visibility !== "public" ||
-        (file.state !== "pending" && file.state !== "attached")
-      ) {
-        throw new FilesError("file_not_found", "This file is not available.");
+    async uploaders({ actor, formerMembers = false }) {
+      const organizationId = await adminOrganization(actor);
+      const usage = await registry.sumStoredBytesByUploader({
+        ownerType: "organization",
+        ownerId: organizationId,
+      });
+      const listed = await Promise.all(
+        usage.map(async (row) => ({
+          uploaderId: row.uploaderId,
+          formerMember: !(await isMember(row.uploaderId, organizationId)),
+          fileCount: row.fileCount,
+          totalSize: row.totalSize,
+        })),
+      );
+      return listed
+        .filter((row) => !formerMembers || row.formerMember)
+        .sort((a, b) => b.totalSize - a.totalSize || a.uploaderId.localeCompare(b.uploaderId));
+    },
+
+    async uploaderFiles({ actor, uploaderId }) {
+      const organizationId = await adminOrganization(actor);
+      const rows = await registry.findUploaderFiles({
+        ownerType: "organization",
+        ownerId: organizationId,
+        uploaderId,
+      });
+      return {
+        uploaderId,
+        formerMember: !(await isMember(uploaderId, organizationId)),
+        fileCount: rows.length,
+        totalSize: rows.reduce((total, file) => total + file.size, 0),
+        files: rows.map(toSummary),
+      };
+    },
+
+    async trashUploaderFiles({ actor, uploaderId }) {
+      const organizationId = await adminOrganization(actor);
+      const outcome: UploaderTrash = { trashedFiles: 0, refused: [] };
+      const rows = await registry.findUploaderFiles({
+        ownerType: "organization",
+        ownerId: organizationId,
+        uploaderId,
+      });
+      for (const file of rows) {
+        if (file.state !== "pending" && file.state !== "attached") {
+          continue;
+        }
+        try {
+          await files.trash({ actor, fileId: file.id });
+          outcome.trashedFiles += 1;
+        } catch (error) {
+          if (!(error instanceof FilesError)) {
+            throw error;
+          }
+          // Trashed or purged by someone else meanwhile: nothing left to do.
+          if (error.code !== "file_not_found") {
+            outcome.refused.push({ fileId: file.id, code: error.code, message: error.message });
+          }
+        }
       }
-      // Restricted public serving is the point of read-only (ADR 0010).
-      const overage = await registry.findActiveOverage(file);
-      if (overage && now() >= overage.readOnlyAt) {
-        return { type: "placeholder" } satisfies FileLink;
+      return outcome;
+    },
+
+    async purgeUploaderFiles({ actor, uploaderId, confirm }) {
+      if (confirm !== true) {
+        throw new FilesError(
+          "purge_confirmation_required",
+          "Confirm that you want to delete these files for good: it cannot be undone.",
+        );
+      }
+      const organizationId = await adminOrganization(actor);
+      const outcome: UploaderPurge = { purgedFiles: 0, freedSize: 0 };
+      const rows = await registry.findUploaderFiles({
+        ownerType: "organization",
+        ownerId: organizationId,
+        uploaderId,
+      });
+      for (const file of rows) {
+        if (file.state !== "trashed") {
+          continue;
+        }
+        try {
+          await files.purge({ actor, fileId: file.id, confirm: true });
+          outcome.purgedFiles += 1;
+          outcome.freedSize += file.size;
+        } catch (error) {
+          // Restored or purged meanwhile: it is not in the trash any more.
+          if (!(error instanceof FilesError && error.code === "file_not_found")) {
+            throw error;
+          }
+        }
+      }
+      return outcome;
+    },
+
+    async resolveLink(fileId, { viewer, signed } = {}) {
+      // Every refusal reads the same, so it never tells whether the File exists.
+      const unavailable = () => new FilesError("file_not_found", "This file is not available.");
+      const file = await registry.findFile(fileId);
+      // Trashed Files answer "unavailable".
+      if (!file || (file.state !== "pending" && file.state !== "attached")) {
+        throw unavailable();
       }
       const instance = storage(file.storageLocation);
-      if (instance.serve === "redirect") {
-        return { type: "redirect", url: await instance.adapter.url(file.key) } satisfies FileLink;
+      // Read-only ends free public serving (ADR 0010); Private Files stay
+      // readable by whoever their records allow.
+      if (instance.visibility === "public") {
+        const overage = await registry.findActiveOverage(file);
+        if (overage && now() >= overage.readOnlyAt) {
+          return { type: "placeholder" } satisfies FileLink;
+        }
       }
-      const stored = await instance.adapter.download(file.key);
-      return {
+      const stream = async (): Promise<FileLink> => ({
         type: "stream",
-        body: stored.stream(),
+        body: (await instance.adapter.download(file.key)).stream(),
         contentType: file.contentType,
         size: file.size,
-      } satisfies FileLink;
+        visibility: instance.visibility,
+      });
+
+      if (instance.visibility === "public") {
+        if (instance.serve === "redirect") {
+          return { type: "redirect", url: await instance.adapter.url(file.key) };
+        }
+        return await stream();
+      }
+
+      const { signing } = instance;
+      if (signed) {
+        // A link Beztack signed: the signature stands for the read check.
+        const expiresAt = Number(signed.expires);
+        const valid =
+          signing !== "adapter" &&
+          Number.isSafeInteger(expiresAt) &&
+          now().getTime() <= expiresAt &&
+          signing.verify(file.key, expiresAt, signed.signature);
+        if (!valid) {
+          throw unavailable();
+        }
+        return await stream();
+      }
+
+      const reader = (await viewer?.()) ?? null;
+      if (!(reader && (await mayRead(file, reader)))) {
+        throw unavailable();
+      }
+      const expiresAt = new Date(now().getTime() + PRIVATE_LINK_TTL_SECONDS * 1000);
+      if (signing === "adapter") {
+        const url = await instance.adapter.url(file.key, { expiresIn: PRIVATE_LINK_TTL_SECONDS });
+        return { type: "signed", url, expiresAt };
+      }
+      const query = new URLSearchParams({
+        expires: String(expiresAt.getTime()),
+        signature: signing.sign(file.key, expiresAt.getTime()),
+      });
+      return { type: "signed", url: `${filePath(file.id)}?${query}`, expiresAt };
     },
 
     async storageUsed(owner) {

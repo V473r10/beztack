@@ -9,8 +9,19 @@ export {
   type FileOwnerType,
   type FilesDeclaration,
   type FileVisibility,
+  type LinkSigner,
+  type PrivateStorageInstance,
+  type PublicStorageInstance,
   type RecordAccess,
   type RecordTypeDeclaration,
   type StorageInstance,
 } from "./declaration";
-export { localDiskStorage, memoryStorage, vercelBlobPublicStorage } from "./storage";
+export {
+  hmacLinkSigner,
+  localDiskPrivateStorage,
+  localDiskStorage,
+  memoryPrivateStorage,
+  memoryStorage,
+  vercelBlobPrivateStorage,
+  vercelBlobPublicStorage,
+} from "./storage";

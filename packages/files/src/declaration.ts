@@ -25,7 +25,11 @@ export type FileKindDeclaration = {
   owner: FileOwnerType;
   /** A File never changes visibility. Private unless declared public. */
   visibility: FileVisibility;
-  /** Name of the storage instance in `storage` that holds this kind's Files. */
+  /**
+   * Name of the storage instance in `storage` that holds this kind's Files.
+   * Its visibility must be the kind's: the Files module refuses a kind
+   * stored on an instance of the other visibility.
+   */
   storage: string;
   /** Largest accepted File, in bytes. */
   maxSize: number;
@@ -51,10 +55,18 @@ export type FileKindDeclaration = {
 };
 
 /**
- * One storage backend, built from a files-sdk adapter. Its name is the
- * Storage location recorded with each File.
+ * Signs links to Beztack's own `/files/<id>` for a private backend that
+ * cannot sign download links itself (`fs` in development, `memory` in
+ * tests). Beztack checks the signature and the expiry before it streams the
+ * bytes.
  */
-export type StorageInstance = {
+export type LinkSigner = {
+  /** The signature of `key` until `expiresAt` (ms since the epoch). */
+  sign(key: string, expiresAt: number): string;
+  verify(key: string, expiresAt: number, signature: string): boolean;
+};
+
+type StorageInstanceBase = {
   adapter: Adapter;
   /**
    * `true` when the adapter signs upload links the browser writes to
@@ -63,16 +75,43 @@ export type StorageInstance = {
    */
   directUpload: boolean;
   /**
-   * How `/files/<id>` answers for a Public File: `redirect` to the adapter's
-   * URL, or `stream` the bytes (for `fs`, whose files have no URL).
-   */
-  serve: "redirect" | "stream";
-  /**
    * Promotion copy, for an adapter whose own `copy` cannot set the short
    * cache time Files are stored with. Defaults to `adapter.copy`.
    */
   copy?: (from: string, to: string, options: { contentType: string }) => Promise<void>;
 };
+
+/** A storage instance whose objects anyone with their URL can read. */
+export type PublicStorageInstance = StorageInstanceBase & {
+  visibility: "public";
+  /**
+   * How `/files/<id>` answers for a Public File: `redirect` to the adapter's
+   * URL, or `stream` the bytes (for `fs`, whose files have no URL).
+   */
+  serve: "redirect" | "stream";
+};
+
+/**
+ * A storage instance whose objects have no permanent URL: a reader gets a
+ * link that expires shortly.
+ */
+export type PrivateStorageInstance = StorageInstanceBase & {
+  visibility: "private";
+  /**
+   * Who signs that link: `adapter`, the backend itself (Vercel Blob's
+   * presigned URLs), or a `LinkSigner` for a link to Beztack's own
+   * `/files/<id>`, which then streams the bytes.
+   */
+  signing: "adapter" | LinkSigner;
+};
+
+/**
+ * One storage backend, built from a files-sdk adapter. Its name is the
+ * Storage location recorded with each File. An adapter fixes its access when
+ * it is created (a Vercel Blob store for good), so an instance is public or
+ * private, and only kinds of the same visibility may use it.
+ */
+export type StorageInstance = PublicStorageInstance | PrivateStorageInstance;
 
 /** What a record type's checks are asked about: one caller and one record. */
 export type RecordAccess = {

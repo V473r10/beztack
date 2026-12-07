@@ -393,6 +393,15 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
       return rows.map((row) => row.id);
     },
 
+    async findFileAttachments(fileId) {
+      const rows = await db
+        .select()
+        .from(attachmentTable)
+        .where(and(eq(attachmentTable.fileId, fileId), isNull(attachmentTable.removedAt)))
+        .orderBy(asc(attachmentTable.createdAt), asc(attachmentTable.id));
+      return rows.map(toAttachment);
+    },
+
     async listFileKeys(storageLocation) {
       return await db
         .select({ id: fileTable.id, key: fileTable.key })
@@ -406,6 +415,42 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         .where(and(eq(fileUploadTable.status, "uploading"), lt(fileUploadTable.expiresAt, before)))
         .returning({ id: fileUploadTable.id });
       return removed.length;
+    },
+
+    async sumStoredBytesByUploader({ ownerType, ownerId }) {
+      const rows = await db
+        .select({
+          uploaderId: fileTable.uploaderId,
+          fileCount: sql<number>`count(*)::int`,
+          totalSize: sql<string>`sum(${fileTable.size})`,
+        })
+        .from(fileTable)
+        .where(
+          and(
+            eq(fileTable.ownerType, ownerType),
+            eq(fileTable.ownerId, ownerId),
+            ne(fileTable.state, "purged"),
+          ),
+        )
+        .groupBy(fileTable.uploaderId);
+      // sum() is numeric, which the driver hands over as a string.
+      return rows.map((row) => ({ ...row, totalSize: Number(row.totalSize) }));
+    },
+
+    async findUploaderFiles({ ownerType, ownerId, uploaderId }) {
+      const rows = await db
+        .select()
+        .from(fileTable)
+        .where(
+          and(
+            eq(fileTable.ownerType, ownerType),
+            eq(fileTable.ownerId, ownerId),
+            eq(fileTable.uploaderId, uploaderId),
+            ne(fileTable.state, "purged"),
+          ),
+        )
+        .orderBy(desc(fileTable.createdAt), desc(fileTable.id));
+      return rows.map(toFile);
     },
 
     async sumStoredBytes({ ownerType, ownerId }) {

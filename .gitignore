@@ -64,3 +64,4 @@ playwright-report
 
 # Files written by the `fs` storage in development (apps/api/file-kinds.ts)
 apps/api/.files
+apps/api/.files-private

@@ -12,6 +12,7 @@ const ADMIN = { userId: "user_admin", activeOrganizationId: "org_1" };
 const ORG: FileOwner = { type: "organization", id: "org_1" };
 const PRODUCT = { type: "test-product", id: "product_1" };
 const PHOTO = await testImage("jpeg");
+const INVOICE = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
 
 /** A world whose org_1 quota the test lowers and raises, like a Downgrade and an upgrade. */
 function world(options: Parameters<typeof createFilesTestModule>[0] = {}) {
@@ -171,6 +172,19 @@ describe("after the grace period", () => {
       expect((await refusal(write)).code).toMatch(/^storage_(read_only|overage)$/);
     }
     expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toHaveLength(1);
+  });
+
+  it("a Private File stays readable by whoever its records allow", async () => {
+    const files = world();
+    const invoice = await files.upload(MEMBER, "invoice", INVOICE, "application/pdf");
+    await files.attach({ actor: MEMBER, fileId: invoice.id, record: PRODUCT, slot: "invoice" });
+    files.setQuota(1);
+    await files.recalculateOverage({ owner: ORG });
+    files.advance(30 * DAY_MS);
+
+    const link = await files.resolveLink(invoice.id, { viewer: async () => MEMBER });
+
+    expect(link.type).toBe("signed");
   });
 
   it("reads, trash and purge still work, and purging enough lifts the restriction", async () => {

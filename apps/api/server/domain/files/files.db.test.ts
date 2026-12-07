@@ -240,6 +240,24 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     ).toEqual([first.id, second.id]);
   });
 
+  it("lets only the readers of a Private File's live Attachments read it", async () => {
+    const files = world();
+    const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+    const invoice = await files.upload(MEMBER, "invoice", pdf, "application/pdf");
+    await files.attach({ actor: MEMBER, fileId: invoice.id, record: PRODUCT, slot: "invoice" });
+    const outsider = { userId: "user_outsider", activeOrganizationId: null };
+
+    const link = await files.resolveLink(invoice.id, { viewer: async () => OTHER_MEMBER });
+
+    expect(link.type).toBe("signed");
+    if (link.type === "signed") {
+      expect(await files.browser.read(link.url)).toEqual(pdf);
+    }
+    await expect(
+      files.resolveLink(invoice.id, { viewer: async () => outsider }),
+    ).rejects.toMatchObject({ code: "file_not_found" });
+  });
+
   it("records one Attachment when the same File is attached to one slot in parallel", async () => {
     const files = world();
     const photo = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
@@ -471,6 +489,46 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     });
     const removed = cleanup.status === "fulfilled" ? cleanup.value.removedFiles : -1;
     expect(removed + attached.length).toBe(orphans.length);
+  });
+
+  it("lists an organization's Files by Uploader and cleans up one Uploader's", async () => {
+    const files = world();
+    const trashed = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const kept = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(OTHER_MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(MEMBER, "avatar", PHOTO, "image/jpeg");
+    await files.trash({ actor: MEMBER, fileId: trashed.id });
+
+    expect(await files.uploaders({ actor: ADMIN })).toEqual([
+      {
+        uploaderId: MEMBER.userId,
+        formerMember: false,
+        fileCount: 2,
+        totalSize: 2 * PHOTO.byteLength,
+      },
+      {
+        uploaderId: OTHER_MEMBER.userId,
+        formerMember: false,
+        fileCount: 1,
+        totalSize: PHOTO.byteLength,
+      },
+    ]);
+    expect(
+      (await files.uploaderFiles({ actor: ADMIN, uploaderId: MEMBER.userId })).files.map(
+        (file) => file.id,
+      ),
+    ).toEqual([kept.id, trashed.id]);
+
+    const purged = await files.purgeUploaderFiles({
+      actor: ADMIN,
+      uploaderId: MEMBER.userId,
+      confirm: true,
+    });
+
+    expect(purged).toEqual({ purgedFiles: 1, freedSize: PHOTO.byteLength });
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
+      2 * PHOTO.byteLength,
+    );
   });
 
   describe("Storage overage", () => {

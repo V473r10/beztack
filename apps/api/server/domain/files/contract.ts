@@ -46,6 +46,17 @@
  *   became pending (at completion, or when restored without Attachments).
  *   Each File is locked and checked again before it goes, so a File being
  *   attached at that moment is kept.
+ * - A kind's visibility is its storage instance's: a kind stored on an
+ *   instance of the other visibility is refused when the instance is built.
+ * - A Private File is never served from a permanent URL. `/files/<id>` runs
+ *   the read check of each record it is attached to (a Pending File: only
+ *   its Uploader) and sends an allowed reader to a link that expires within
+ *   minutes, signed by the backend or, for one that cannot sign, by Beztack
+ *   for `/files/<id>` itself. Every refusal reads like a missing File.
+ * - A File keeps its Uploader after they leave the organization. An
+ *   Organization admin lists the organization's Files by Uploader, former
+ *   members included, and trashes or purges one Uploader's Files together:
+ *   each File with the usual permissions, purge only with a confirmation.
  * - Storage overage (ADR 0010): `recalculateOverage` compares usage with the
  *   quota and is the only way an overage starts or ends; billing changes,
  *   purges, upload requests and the daily step call it. Uploads (and
@@ -62,7 +73,7 @@
  *   step that missed days sends only the most urgent one.
  */
 
-import type { FileOwnerType } from "@beztack/files";
+import type { FileOwnerType, FileVisibility } from "@beztack/files";
 
 // The declaration vocabulary (File kinds, storage instances) lives in
 // @beztack/files, the one place Beztack uses files-sdk. Callers keep
@@ -74,6 +85,9 @@ export {
   type FileOwnerType,
   type FilesDeclaration,
   type FileVisibility,
+  type LinkSigner,
+  type PrivateStorageInstance,
+  type PublicStorageInstance,
   type RecordAccess,
   type RecordTypeDeclaration,
   type StorageInstance,
@@ -123,11 +137,28 @@ export type FileSummary = {
 /** A record's Attachment, as the record reads it: the File through its stable link. */
 export type AttachmentSummary = { slot: string; file: FileSummary };
 
+/**
+ * How `/files/<id>` answers a reader. `redirect` is a Public File's storage
+ * URL, the same for everyone and cacheable. `signed` is a Private File's link
+ * for this reader only, which expires at `expiresAt`. `stream` serves the
+ * bytes from Beztack itself.
+ */
 export type FileLink =
   | { type: "redirect"; url: string }
   /** A Public File of a File owner whose overage made its Files read-only. */
   | { type: "placeholder" }
-  | { type: "stream"; body: ReadableStream<Uint8Array>; contentType: string; size: number };
+  | { type: "signed"; url: string; expiresAt: Date }
+  | {
+      type: "stream";
+      body: ReadableStream<Uint8Array>;
+      contentType: string;
+      size: number;
+      /** A private stream must not be cached for other readers. */
+      visibility: FileVisibility;
+    };
+
+/** The query of a link Beztack signed to `/files/<id>`. */
+export type SignedLinkQuery = { expires: string; signature: string };
 
 export type FilesErrorCode =
   | "organization_required"
@@ -159,7 +190,8 @@ export type FilesErrorCode =
   | "purge_not_allowed"
   | "purge_confirmation_required"
   | "storage_overage"
-  | "storage_read_only";
+  | "storage_read_only"
+  | "organization_admin_required";
 
 const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   organization_required: 409,
@@ -192,6 +224,7 @@ const STATUS_BY_CODE: Record<FilesErrorCode, number> = {
   purge_confirmation_required: 400,
   storage_overage: 409,
   storage_read_only: 409,
+  organization_admin_required: 403,
 };
 
 /** A refusal. `message` is user-visible and names the limit it enforces. */
@@ -291,10 +324,55 @@ export interface Files {
   purge(input: { actor: FilesActor; fileId: string; confirm: boolean }): Promise<void>;
 
   /**
-   * Where `/files/<id>` sends a reader. Public Files only, for now. A Public
-   * File of an owner whose Files are read-only answers a placeholder.
+   * An Organization admin's view of the Active organization's Files by
+   * Uploader: each Uploader's File count and total size, as the Storage quota
+   * counts them (Trashed Files included). Uploaders who are no longer
+   * members are listed too, marked `formerMember`; `formerMembers: true`
+   * lists only them. Largest total first.
    */
-  resolveLink(fileId: string): Promise<FileLink>;
+  uploaders(input: { actor: FilesActor; formerMembers?: boolean }): Promise<UploaderUsage[]>;
+
+  /**
+   * The Files one Uploader keeps in the Active organization, newest first,
+   * with their count and total size. For Organization admins, like
+   * `uploaders`.
+   */
+  uploaderFiles(input: { actor: FilesActor; uploaderId: string }): Promise<UploaderFiles>;
+
+  /**
+   * Trash every File one Uploader keeps in the Active organization, for an
+   * Organization admin. Each File is trashed as `trash` would, with the usual
+   * permissions: a File the admin may not trash (one of its records refuses
+   * the change) stays, and is reported in `refused`.
+   */
+  trashUploaderFiles(input: { actor: FilesActor; uploaderId: string }): Promise<UploaderTrash>;
+
+  /**
+   * Purge every Trashed File one Uploader keeps in the Active organization,
+   * for an Organization admin, only with `confirm: true`. Files not in the
+   * trash are left alone: trash them first.
+   */
+  purgeUploaderFiles(input: {
+    actor: FilesActor;
+    uploaderId: string;
+    confirm: boolean;
+  }): Promise<UploaderPurge>;
+
+  /**
+   * Where `/files/<id>` sends a reader. A Public File goes to its storage URL
+   * (or its bytes). A Private File goes to a link that expires shortly, only
+   * for a `viewer` the read check of one of its records allows, or, while it
+   * is pending, for its Uploader. `viewer` is asked only for Private Files,
+   * and answers `null` for an anonymous reader. A link Beztack signed comes
+   * back with its `signed` query and is served while it has not expired.
+   * Every refusal is `file_not_found`, so it never tells whether the File
+   * exists. A Public File of an owner whose Files are read-only answers a
+   * placeholder.
+   */
+  resolveLink(
+    fileId: string,
+    options?: { viewer?: () => Promise<FilesActor | null>; signed?: SignedLinkQuery },
+  ): Promise<FileLink>;
 
   /**
    * The bytes a File owner keeps, as its Storage quota counts them: every
@@ -421,6 +499,30 @@ export type OverageStep = {
   notices: number;
   /** Files Beztack trashed at day 180. */
   trashedFiles: number;
+};
+
+/** What one Uploader keeps in an organization. */
+export type UploaderUsage = {
+  uploaderId: string;
+  /** Whether the Uploader is no longer a member of the organization. */
+  formerMember: boolean;
+  fileCount: number;
+  /** In bytes. */
+  totalSize: number;
+};
+
+export type UploaderFiles = UploaderUsage & { files: FileSummary[] };
+
+export type UploaderTrash = {
+  trashedFiles: number;
+  /** Files left out of the trash, and why. */
+  refused: Array<{ fileId: string; code: FilesErrorCode; message: string }>;
+};
+
+export type UploaderPurge = {
+  purgedFiles: number;
+  /** In bytes. */
+  freedSize: number;
 };
 
 /** A message for Beztack's operator, not for a File owner. */
