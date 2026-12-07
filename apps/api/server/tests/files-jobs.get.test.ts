@@ -122,6 +122,11 @@ describe("the daily overage step", () => {
     vi.stubEnv("FILES_OVERAGES_CRON_SECRET", SECRET);
     const run = await handler("overages");
 
-    expect(await run(cronEvent(SECRET))).toEqual({ ended: 1, notices: 2, trashedFiles: 3 });
+    expect(await run(cronEvent(SECRET))).toEqual({
+      started: 0,
+      ended: 1,
+      notices: 2,
+      trashedFiles: 3,
+    });
   });
 });
