@@ -219,7 +219,6 @@ const refusingRegistry: FileRegistry = {
   withLockedOwner: () => Promise.reject(new Error("Files: no File registry configured")),
   findActiveOverage: () => Promise.reject(new Error("Files: no File registry configured")),
   findOwners: () => Promise.reject(new Error("Files: no File registry configured")),
-  findOwnersInOverage: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
   findUploaderFiles: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytesByUploader: () => Promise.reject(new Error("Files: no File registry configured")),
@@ -1545,14 +1544,19 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async stepOverages() {
-      const step: OverageStep = { ended: 0, notices: 0, trashedFiles: 0 };
+      const step: OverageStep = { started: 0, ended: 0, notices: 0, trashedFiles: 0 };
       const failures: unknown[] = [];
-      for (const key of await registry.findOwnersInOverage()) {
+      // Every owner storing Files, not only those in an overage: a Membership
+      // that lapses on its date sends no billing event, and only this step
+      // notices that its quota dropped.
+      for (const key of await registry.findOwners()) {
         const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
         // One owner failing never holds up the others.
         try {
           const quota = await ownerQuota(owner);
+          const before = await registry.findActiveOverage(key);
           const result = await recalculateAndNotify(owner, quota, "entitlements");
+          step.started += !before && result.overage ? 1 : 0;
           step.ended += result.ended ? 1 : 0;
           step.notices += result.notices;
           const overage = result.overage;

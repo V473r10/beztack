@@ -201,9 +201,6 @@ export interface FileRegistry {
   /** Every File owner with a File not purged, or an overage in force. */
   findOwners(): Promise<OwnerKey[]>;
 
-  /** Every File owner with an overage in force. */
-  findOwnersInOverage(): Promise<OwnerKey[]>;
-
   /** The bytes the owner's quota counts: Files not purged, except those Beztack trashed. */
   sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
 

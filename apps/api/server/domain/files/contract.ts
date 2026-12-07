@@ -66,7 +66,8 @@
  *   Those Files stay with the organization.
  * - Storage overage (ADR 0010): `recalculateOverage` compares usage with the
  *   quota and is the only way an overage starts or ends; billing changes,
- *   purges, upload requests and the daily step call it. Uploads (and
+ *   purges, upload requests and the daily step (every owner storing Files,
+ *   so a Membership that lapses with no billing event is noticed) call it. Uploads (and
  *   completions in flight) stop at once. Grace is the tier's (30 days by
  *   default), capped by what is left of 30 days per rolling 12 months; a
  *   catalog edit's grace does not draw from it. After the grace period,
@@ -479,9 +480,10 @@ export interface Files {
   previewQuotaChange(input: { change: ContributionChange }): Promise<QuotaChangePreview>;
 
   /**
-   * The daily overage step: recalculate every File owner in an overage
-   * (ending those back under their quota), send the notices that are due,
-   * and at day 180 trash the newest Files of those still over.
+   * The daily overage step: recalculate every File owner storing Files or in
+   * an overage (starting the overages of owners whose Membership lapsed with
+   * no billing event, ending those back under their quota), send the notices
+   * that are due, and at day 180 trash the newest Files of those still over.
    */
   stepOverages(): Promise<OverageStep>;
 }
@@ -565,6 +567,8 @@ export type OverageNotice = {
 };
 
 export type OverageStep = {
+  /** Overages that started, such as when a Membership lapsed on its date. */
+  started: number;
   /** Overages that ended because their owner was back under its quota. */
   ended: number;
   /** Notices sent. */

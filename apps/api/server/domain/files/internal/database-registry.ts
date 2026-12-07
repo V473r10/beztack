@@ -354,17 +354,6 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
       }));
     },
 
-    async findOwnersInOverage() {
-      const rows = await db
-        .select({ ownerType: overageTable.ownerType, ownerId: overageTable.ownerId })
-        .from(overageTable)
-        .where(isNull(overageTable.endedAt));
-      return rows.map((row) => ({
-        ownerType: row.ownerType as FileOwnerType,
-        ownerId: row.ownerId,
-      }));
-    },
-
     async findAttachments({ recordType, recordId }) {
       const rows = await db
         .select({ attachment: attachmentTable, file: fileTable })

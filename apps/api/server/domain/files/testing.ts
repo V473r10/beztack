@@ -266,12 +266,6 @@ export function createMemoryFileRegistry(): FileRegistry & {
       return [...keys.values()];
     },
 
-    async findOwnersInOverage() {
-      return overages
-        .filter((row) => row.endedAt === null)
-        .map((row) => ({ ownerType: row.ownerType, ownerId: row.ownerId }));
-    },
-
     async withLockedFiles(work) {
       const run = fileLock.catch(() => undefined).then(() => work(locked));
       fileLock = run;

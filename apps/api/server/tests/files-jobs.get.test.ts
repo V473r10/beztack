@@ -57,7 +57,7 @@ beforeEach(() => {
   mocks.reconcile.mockResolvedValue({ deletedObjects: [], missingFiles: [] });
   mocks.purgeExpiredTrash.mockResolvedValue({ purgedFiles: 3 });
   mocks.removeOrphanedFiles.mockResolvedValue({ removedFiles: 4 });
-  mocks.stepOverages.mockResolvedValue({ ended: 1, notices: 2, trashedFiles: 3 });
+  mocks.stepOverages.mockResolvedValue({ started: 0, ended: 1, notices: 2, trashedFiles: 3 });
 });
 
 afterEach(() => {

@@ -652,7 +652,12 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       files.advance(149 * DAY_MS);
       await files.stepOverages();
       files.advance(DAY_MS);
-      expect(await files.stepOverages()).toEqual({ ended: 1, notices: 0, trashedFiles: 1 });
+      expect(await files.stepOverages()).toEqual({
+        started: 0,
+        ended: 1,
+        notices: 0,
+        trashedFiles: 1,
+      });
 
       expect(await files.storageOverage(ORG)).toBeNull();
       expect(await files.storageUsed(ORG)).toBe(PHOTO.byteLength);
