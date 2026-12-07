@@ -201,7 +201,7 @@ export function createMemoryFileRegistry(): FileRegistry & {
         Object.assign(row, change);
       }
     },
-    async deleteFile(fileId) {
+    async purgeFile(fileId) {
       const keptFiles = files.filter((row) => row.id !== fileId);
       const keptAttachments = attachments.filter((row) => row.fileId !== fileId);
       files.splice(0, files.length, ...keptFiles);

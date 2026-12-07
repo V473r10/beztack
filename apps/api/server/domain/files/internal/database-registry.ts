@@ -255,7 +255,7 @@ function lockedFiles(tx: Transaction): LockedFiles {
       await tx.update(fileTable).set(change).where(eq(fileTable.id, fileId));
     },
 
-    async deleteFile(fileId) {
+    async purgeFile(fileId) {
       // Its Attachments go with it (ON DELETE CASCADE).
       await tx.delete(fileTable).where(eq(fileTable.id, fileId));
     },

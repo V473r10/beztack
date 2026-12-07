@@ -461,13 +461,13 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     return organizationId;
   }
 
-  /** Delete a locked File's bytes, then its row: a failed delete leaves the row to retry. */
-  async function removeFile(locked: LockedFiles, file: FileRecord): Promise<void> {
+  /** Purge a locked File: its bytes, then its row, so a failed purge leaves the row to retry. */
+  async function purgeLocked(locked: LockedFiles, file: FileRecord): Promise<void> {
     const instance = storage(file.storageLocation);
     if (await instance.adapter.exists(file.key)) {
       await instance.adapter.delete(file.key);
     }
-    await locked.deleteFile(file.id);
+    await locked.purgeFile(file.id);
   }
 
   async function signLink(instance: StorageInstance, upload: UploadRecord): Promise<UploadLink> {
@@ -559,7 +559,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       ) {
         throw new FilesError(
           "storage_overage",
-          "Storage is over its quota, so uploads are paused. Delete files or upgrade to upload again.",
+          "Storage is over its quota, so uploads are paused. Purge files from the trash or upgrade to upload again.",
         );
       }
       const refusal = await registry.reserveUpload(
@@ -656,7 +656,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
               decision: { status: "refused" as const },
               result: new FilesError(
                 "storage_overage",
-                "Storage is over its quota, so uploads are paused. Delete files or upgrade to upload again.",
+                "Storage is over its quota, so uploads are paused. Purge files from the trash or upgrade to upload again.",
               ),
             };
           }
@@ -938,10 +938,10 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         if (!(await actsForOwner(actor, file))) {
           throw new FilesError(
             "purge_not_allowed",
-            "Only an organization admin can delete its files for good.",
+            "Only an organization admin can purge its files.",
           );
         }
-        await removeFile(locked, file);
+        await purgeLocked(locked, file);
         return file;
       });
       // Purging is how an owner gets back under its quota: the overage ends at once.
@@ -1169,7 +1169,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           if (!(file?.state === "trashed" && file.trashedAt && file.trashedAt < before)) {
             return 0;
           }
-          await removeFile(locked, file);
+          await purgeLocked(locked, file);
           return 1;
         });
       }
@@ -1187,7 +1187,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           if (!(file?.state === "pending" && file.pendingSince && file.pendingSince < before)) {
             return 0;
           }
-          await removeFile(locked, file);
+          await purgeLocked(locked, file);
           return 1;
         });
       }

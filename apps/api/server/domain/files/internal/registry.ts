@@ -85,7 +85,7 @@ export interface LockedFiles {
       Partial<Pick<FileRecord, "pendingSince">>,
   ): Promise<void>;
   /** Remove the File's row and its Attachments, live or removed. */
-  deleteFile(fileId: string): Promise<void>;
+  purgeFile(fileId: string): Promise<void>;
 }
 
 /** A Storage overage, in force while `endedAt` is `null`. Ended ones are kept for the allowance. */

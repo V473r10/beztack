@@ -79,10 +79,10 @@ export type CreatePlanState = {
 };
 
 /**
- * What lowering a plan's storage limit would do, as the API answers before it
+ * What lowering a plan's storage contribution would do, as the API answers before it
  * is confirmed: the File owners it would put over their Storage quota.
  */
-export type StorageLimitPreview = {
+export type QuotaChangePreview = {
   owners: Array<{
     owner: { type: "organization" | "user"; id: string };
     usedBytes: number;

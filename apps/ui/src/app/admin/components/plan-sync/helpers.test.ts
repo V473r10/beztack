@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/env", () => ({ env: { VITE_API_URL: "http://api.test" } }));
 
 import { ApiError } from "@/lib/api-client";
-import { priceInputToMinorUnits, storageLimitPreview, storageLimitWarning } from "./helpers";
+import { priceInputToMinorUnits, quotaChangePreview, quotaChangeWarning } from "./helpers";
 
 describe("priceInputToMinorUnits", () => {
   it.each([
@@ -27,7 +27,7 @@ describe("priceInputToMinorUnits", () => {
   });
 });
 
-describe("storageLimitPreview", () => {
+describe("quotaChangePreview", () => {
   const preview = {
     owners: [
       {
@@ -40,13 +40,13 @@ describe("storageLimitPreview", () => {
     excessBytes: 20,
   };
 
-  it("reads the preview a lowered storage limit answers before it is confirmed", () => {
+  it("reads the preview a lowered storage contribution answers before it is confirmed", () => {
     const error = new ApiError("Confirm to save it.", {
       statusCode: 409,
-      data: { code: "storage_limit_confirmation_required", preview },
+      data: { code: "storage_quota_confirmation_required", preview },
     });
 
-    expect(storageLimitPreview(error)).toEqual(preview);
+    expect(quotaChangePreview(error)).toEqual(preview);
   });
 
   it.each([
@@ -54,11 +54,11 @@ describe("storageLimitPreview", () => {
     new ApiError("Plan is out-of-sync", { statusCode: 409 }),
     new ApiError("Bad", { statusCode: 400, data: { code: "other", preview } }),
   ])("is null for any other failure", (error) => {
-    expect(storageLimitPreview(error)).toBeNull();
+    expect(quotaChangePreview(error)).toBeNull();
   });
 });
 
-describe("storageLimitWarning", () => {
+describe("quotaChangeWarning", () => {
   const MIB = 1024 ** 2;
   const over = (id: string, excessBytes: number) => ({
     owner: { type: "organization" as const, id },
@@ -69,18 +69,18 @@ describe("storageLimitWarning", () => {
 
   it("tells how many File owners would go over their quota, and by how much in total", () => {
     expect(
-      storageLimitWarning(
+      quotaChangeWarning(
         { owners: [over("org_1", 2 * MIB), over("org_2", MIB)], excessBytes: 3 * MIB },
         "en",
       ),
     ).toBe("2 File owners would go over their storage quota, by 3 MB in total.");
-    expect(storageLimitWarning({ owners: [over("org_1", MIB)], excessBytes: MIB }, "en")).toBe(
+    expect(quotaChangeWarning({ owners: [over("org_1", MIB)], excessBytes: MIB }, "en")).toBe(
       "1 File owner would go over their storage quota, by 1 MB in total.",
     );
   });
 
   it("says when nobody would go over", () => {
-    expect(storageLimitWarning({ owners: [], excessBytes: 0 }, "en")).toBe(
+    expect(quotaChangeWarning({ owners: [], excessBytes: 0 }, "en")).toBe(
       "No File owner would go over their storage quota.",
     );
   });

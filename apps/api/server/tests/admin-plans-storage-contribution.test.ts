@@ -1,5 +1,5 @@
 /**
- * PATCH /api/auth/admin/plans/:id and a tier's storage limit (ADR 0010):
+ * PATCH /api/auth/admin/plans/:id and a tier's storage contribution (ADR 0010):
  * lowering it first answers a preview of the File owners it would put over
  * their Storage quota, and saves only once confirmed.
  */
@@ -94,12 +94,12 @@ beforeEach(() => {
   mocks.previewCatalogEdit.mockResolvedValue(PREVIEW);
 });
 
-describe("lowering a tier's storage limit", () => {
+describe("lowering a tier's storage contribution", () => {
   it("without confirmation answers the preview and changes nothing", async () => {
     const error = await refusal(patch({ limits: { users: 50, storageBytes: 10 * GIB } }));
 
     expect(error.statusCode).toBe(409);
-    expect(error.data).toEqual({ code: "storage_limit_confirmation_required", preview: PREVIEW });
+    expect(error.data).toEqual({ code: "storage_quota_confirmation_required", preview: PREVIEW });
     expect(mocks.previewCatalogEdit).toHaveBeenCalledWith([
       { kind: "tier", id: "pro", source: "plan_pro", bytes: 10 * GIB },
     ]);
@@ -149,7 +149,7 @@ describe("moving a plan to another tier", () => {
     const error = await refusal(patch({ canonicalTierId: "basic" }));
 
     expect(error.statusCode).toBe(409);
-    expect(error.data).toEqual({ code: "storage_limit_confirmation_required", preview: PREVIEW });
+    expect(error.data).toEqual({ code: "storage_quota_confirmation_required", preview: PREVIEW });
     // Its old tier loses what the row contributed; its new tier may get it instead.
     expect(mocks.previewCatalogEdit).toHaveBeenCalledWith([
       { kind: "tier", id: "pro", source: "plan_pro", bytes: 0 },

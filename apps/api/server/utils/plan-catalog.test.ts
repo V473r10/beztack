@@ -62,7 +62,7 @@ describe("the seeded plan catalog declares each tier's Storage quota contributio
     expect(storageOf("ultimate")).toBe(1000 * GIB);
   });
 
-  it("keeps no second storage limit in gigabytes", () => {
+  it("keeps no second storage contribution in gigabytes", () => {
     for (const plan of buildSeedPlans("polar", "USD")) {
       expect(plan.limits).not.toHaveProperty("storage");
     }

@@ -1,6 +1,6 @@
 /**
  * Previewing a change in what entitlements contribute to Storage quotas
- * (ADR 0010): a lower storage limit on a tier's Pricing catalog row, later a
+ * (ADR 0010): a lower storage contribution on a tier's Pricing catalog row, later a
  * seat removed. The preview changes nothing; confirming the change and
  * recalculating starts overages for exactly the owners it named.
  */
@@ -82,7 +82,7 @@ function world(tiers: Record<string, string>, catalog: Record<string, number | n
   });
 }
 
-describe("previewing a lower storage limit on a tier", () => {
+describe("previewing a lower storage contribution on a tier", () => {
   it("names the File owners it would put over their quota and their total excess, and changes nothing", async () => {
     const files = world({ org_1: "pro", org_2: "pro", org_3: "pro" }, { pro: 10 * SIZE });
     await files.fill("org_1", 3);
@@ -178,7 +178,7 @@ describe("previewing a seat removed", () => {
   });
 });
 
-describe("confirming a lower storage limit", () => {
+describe("confirming a lower storage contribution", () => {
   it("starts overages for exactly the owners the preview named, without using their allowance", async () => {
     const files = world(
       { org_1: "pro", org_2: "pro", org_3: "basic" },

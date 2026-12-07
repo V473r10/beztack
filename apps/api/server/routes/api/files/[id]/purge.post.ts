@@ -8,7 +8,7 @@ import { requireAuth } from "@/server/utils/membership";
 const purgeSchema = z.object({ confirm: z.boolean().optional() });
 
 /**
- * Delete a Trashed File for good, bytes and registry row. Needs
+ * Purge a Trashed File: its bytes and its registry row, for good. Needs
  * `{ "confirm": true }`: without it Files refuses with
  * `purge_confirmation_required`.
  */

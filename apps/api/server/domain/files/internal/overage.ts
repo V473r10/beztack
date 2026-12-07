@@ -279,7 +279,7 @@ export function createOverages({
     if (overage && now() >= overage.readOnlyAt) {
       throw new FilesError(
         "storage_read_only",
-        "These files are read-only because storage is over its quota. Delete files or upgrade to change them again.",
+        "These files are read-only because storage is over its quota. Purge files from the trash or upgrade to change them again.",
       );
     }
   }

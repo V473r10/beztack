@@ -35,13 +35,13 @@ export function overageNoticeEmail(
   const readOnlyDay = formatDay(overage.readOnlyAt);
   const trashDay = formatDay(overage.trashAt);
   const action =
-    "Liberá espacio vaciando la papelera o mejorá tu plan: la restricción se levanta en cuanto vuelvas a estar dentro del límite.";
+    "Liberá espacio vaciando la papelera o mejorá tu plan: la restricción se levanta en cuanto vuelvas a estar dentro de la cuota.";
 
   let subject: string;
   let paragraphs: string[];
   switch (notice.kind) {
     case "started": {
-      subject = `${name} superó su límite de almacenamiento`;
+      subject = `${name} superó su cuota de almacenamiento`;
       const grace =
         overage.readOnlyAt.getTime() > overage.startedAt.getTime()
           ? `Hasta el ${readOnlyDay} podés seguir usando los archivos como siempre. Desde ese día quedan en solo lectura y los archivos públicos dejan de mostrarse.`
@@ -57,7 +57,7 @@ export function overageNoticeEmail(
       subject = `Los archivos de ${name} pasan a solo lectura el ${readOnlyDay}`;
       paragraphs = [
         `${name} sigue usando ${usage} de almacenamiento.`,
-        `El ${readOnlyDay} los archivos quedan en solo lectura y los archivos públicos dejan de mostrarse. Vas a poder verlos, descargarlos y borrarlos.`,
+        `El ${readOnlyDay} los archivos quedan en solo lectura y los archivos públicos dejan de mostrarse. Vas a poder verlos, descargarlos, mandarlos a la papelera y eliminarlos para siempre.`,
         action,
       ];
       break;
@@ -68,7 +68,7 @@ export function overageNoticeEmail(
       subject = `${when} vamos a mover archivos de ${name} a la papelera`;
       paragraphs = [
         `${name} sigue usando ${usage} de almacenamiento.`,
-        `El ${trashDay} vamos a mover a la papelera los archivos más nuevos, hasta volver al límite. Vas a poder restaurarlos durante 30 días si hay lugar para ellos.`,
+        `El ${trashDay} vamos a mover a la papelera los archivos más nuevos, hasta volver a la cuota. Vas a poder restaurarlos durante 30 días si hay lugar para ellos.`,
         action,
       ];
     }

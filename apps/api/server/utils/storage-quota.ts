@@ -250,7 +250,7 @@ function changes(change: ContributionChange, owner: FileOwner, contribution: Sto
 
 /**
  * The File owner's Storage quota before and after a change in what one
- * entitlement contributes, such as a lower storage limit on a tier's catalog
+ * entitlement contributes, such as a lower storage contribution on a tier's catalog
  * row or a seat removed, read once.
  */
 export async function getStorageQuotaChange(

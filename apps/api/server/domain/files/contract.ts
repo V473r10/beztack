@@ -495,7 +495,7 @@ export interface Files {
 
 /**
  * A change in what one entitlement contributes to Storage quotas: a tier's
- * catalog row whose storage limit an App admin edits, later a seat removed.
+ * catalog row whose `storageBytes` an App admin edits, later a seat removed.
  * Every contribution of that `kind` and `id` (and, when given, `source`)
  * contributes `bytes` afterwards.
  */
