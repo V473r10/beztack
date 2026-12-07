@@ -57,6 +57,13 @@
  *   Organization admin lists the organization's Files by Uploader, former
  *   members included, and trashes or purges one Uploader's Files together:
  *   each File with the usual permissions, purge only with a confirmation.
+ * - Deleting a File owner (Better Auth's `beforeDelete` hooks) trashes every
+ *   File it holds, by Beztack: their Attachments stay, and the daily cleanup
+ *   purges them when the retention period ends. Deleting a user also
+ *   replaces their Uploader id, in every organization they uploaded to, with
+ *   a pseudonym per organization (`former-member-<n>`, "Former member #n"),
+ *   and forgets their uploads, so no registry row names them as Uploader.
+ *   Those Files stay with the organization.
  */
 
 import type { FileOwnerType, FileVisibility } from "@beztack/files";
@@ -337,6 +344,26 @@ export interface Files {
     uploaderId: string;
     confirm: boolean;
   }): Promise<UploaderPurge>;
+
+  /**
+   * Before an organization is deleted: trash every File it owns, by Beztack.
+   * Their Attachments stay, so restoring one needs no change to records; the
+   * daily cleanup purges them when the retention period ends.
+   */
+  organizationDeleted(organizationId: string): Promise<{ trashedFiles: number }>;
+
+  /**
+   * Before a user is deleted: trash every File they own, as for an
+   * organization. In every organization they uploaded Files to, replace
+   * them as Uploader with that organization's next pseudonym,
+   * `former-member-<n>`, so its admins still see those Files together, as a
+   * former member's. Their uploads not yet completed are forgotten.
+   */
+  userDeleted(userId: string): Promise<{
+    trashedFiles: number;
+    /** The pseudonym that replaced them in each organization. */
+    pseudonyms: Array<{ organizationId: string; uploaderId: string }>;
+  }>;
 
   /**
    * Where `/files/<id>` sends a reader. A Public File goes to its storage URL
