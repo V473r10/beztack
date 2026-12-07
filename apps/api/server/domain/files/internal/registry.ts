@@ -126,8 +126,23 @@ export type OwnerUsage = {
   uploaderBytes: number;
 };
 
+/**
+ * A last check of a completed upload against its owner's Storage quota, for
+ * a File stored bigger than its reservation (a re-encoded image). The
+ * registry runs it under the File owner's lock, the one `reserveUpload`
+ * takes, with the owner's usage without this upload: `storedBytes` counts
+ * Files the quota counts and the other uploads in flight since
+ * `inFlightSince`. A refusal settles the upload as refused instead.
+ */
+export type QuotaCheck<Refusal> = {
+  inFlightSince: Date;
+  refusal: (usage: { storedBytes: number }) => Promise<Refusal | null>;
+};
+
 /** What to do with an upload once its row is locked. */
-export type UploadDecision = { status: "completed"; file: FileRecord } | { status: "refused" };
+export type UploadDecision<Refusal = never> =
+  | { status: "completed"; file: FileRecord; quotaCheck?: QuotaCheck<Refusal> }
+  | { status: "refused" };
 
 /**
  * The File registry as the Files module needs it. Two adapters: Postgres in
@@ -150,10 +165,11 @@ export interface FileRegistry {
   /**
    * Lock the upload's row, run `decide`, and apply its decision in the same
    * transaction. Concurrent calls for one upload id run one after the other.
+   * A completion with a `quotaCheck` that refuses answers that refusal.
    */
   settleUpload<T>(
     uploadId: string,
-    decide: (upload: UploadRecord | null) => Promise<{ decision: UploadDecision; result: T }>,
+    decide: (upload: UploadRecord | null) => Promise<{ decision: UploadDecision<T>; result: T }>,
   ): Promise<T>;
 
   findFile(fileId: string): Promise<FileRecord | null>;

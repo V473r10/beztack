@@ -15,6 +15,7 @@ import type {
   LockedOwner,
   OverageRecord,
   OwnerKey,
+  QuotaCheck,
   UploadRecord,
 } from "./registry";
 
@@ -119,6 +120,39 @@ function noticesColumn(notices: OverageRecord["notices"]): Record<string, string
 async function lockOwner(tx: Transaction, owner: OwnerKey): Promise<void> {
   const lockKey = `files:${owner.ownerType}:${owner.ownerId}`;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+}
+
+/**
+ * Run a completed upload's quota check under its File owner's lock, with the
+ * owner's usage except the upload itself.
+ */
+async function checkQuota<Refusal>(
+  tx: Transaction,
+  file: FileRecord,
+  uploadId: string,
+  check: QuotaCheck<Refusal>,
+): Promise<Refusal | null> {
+  const owner: OwnerKey = { ownerType: file.ownerType, ownerId: file.ownerId };
+  await lockOwner(tx, owner);
+  const [files] = await tx
+    .select({ bytes: sql<string>`coalesce(sum(${fileTable.size}), 0)` })
+    .from(fileTable)
+    .where(and(ownedBy(owner), counted));
+  const [inFlight] = await tx
+    .select({ bytes: sql<string>`coalesce(sum(${fileUploadTable.size}), 0)` })
+    .from(fileUploadTable)
+    .where(
+      and(
+        eq(fileUploadTable.ownerType, owner.ownerType),
+        eq(fileUploadTable.ownerId, owner.ownerId),
+        eq(fileUploadTable.status, "uploading"),
+        gt(fileUploadTable.expiresAt, check.inFlightSince),
+        ne(fileUploadTable.id, uploadId),
+      ),
+    );
+  return await check.refusal({
+    storedBytes: Number(files?.bytes ?? 0) + Number(inFlight?.bytes ?? 0),
+  });
 }
 
 function lockedOwner(tx: Transaction, owner: OwnerKey): LockedOwner {
@@ -301,14 +335,18 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
           .where(eq(fileUploadTable.id, uploadId))
           .for("update");
         const { decision, result } = await decide(row ? toUpload(row) : null);
-        if (decision.status === "completed") {
+        const refusal =
+          decision.status === "completed" && decision.quotaCheck
+            ? await checkQuota(tx, decision.file, uploadId, decision.quotaCheck)
+            : null;
+        if (decision.status === "completed" && refusal === null) {
           await tx.insert(fileTable).values(decision.file);
         }
         await tx
           .update(fileUploadTable)
-          .set({ status: decision.status })
+          .set({ status: refusal === null ? decision.status : "refused" })
           .where(eq(fileUploadTable.id, uploadId));
-        return result;
+        return refusal ?? result;
       });
     },
 

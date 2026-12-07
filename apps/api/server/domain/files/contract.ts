@@ -278,7 +278,10 @@ export interface Files {
 
   /**
    * Check the Staged upload, promote it under the File owner's prefix and
-   * record a Pending File. Only the Uploader completes, once.
+   * record a Pending File. Only the Uploader completes, once. A File stored
+   * bigger than its reservation (a re-encoded image) must still fit under
+   * the Storage quota, checked under the File owner's lock, or it is refused
+   * with `storage_quota_reached`: uploads never start an overage (ADR 0010).
    */
   completeUpload(input: { actor: FilesActor; uploadId: string }): Promise<FileSummary>;
 

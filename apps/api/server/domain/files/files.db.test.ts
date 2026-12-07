@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, TEST_FILE_KINDS, testImage } from "./testing";
+import { createFilesTestModule, roughTestPhoto, TEST_FILE_KINDS, testImage } from "./testing";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -77,7 +77,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
 
   function world(
     kinds = TEST_FILE_KINDS,
-    quotaBytes?: number,
+    quotaBytes?: number | (() => number | null),
     allowanceBytes?: (input: { userId: string }) => number | null,
     storageAlarmBytes?: number,
   ) {
@@ -90,7 +90,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       ],
       records: { product_1: { organizationId: "org_1" } },
       kinds,
-      quotaBytes: () => quotaBytes ?? null,
+      quotaBytes: typeof quotaBytes === "function" ? quotaBytes : () => quotaBytes ?? null,
       allowanceBytes,
       registry: modules.registryModule.createDatabaseFileRegistry(modules.dbModule.db),
       // Postgres compares expiry against real time.
@@ -291,6 +291,43 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
         code: "storage_quota_reached",
       });
     }
+  });
+
+  it("checks a re-encoded image that grew against the quota, with the other uploads in flight", async () => {
+    const rough = await roughTestPhoto();
+    // Its size once stored, learnt with no quota.
+    const storedSize = (
+      await createFilesTestModule({
+        memberships: [{ userId: MEMBER.userId, organizationId: "org_1" }],
+      }).upload(MEMBER, "product-photo", rough, "image/jpeg")
+    ).size;
+    expect(storedSize).toBeGreaterThan(rough.byteLength);
+    const quota: { bytes: number | null } = { bytes: storedSize };
+    const files = world(TEST_FILE_KINDS, () => quota.bytes);
+
+    // Exactly room for it once stored: it fits, its own reservation aside.
+    await expect(files.upload(MEMBER, "product-photo", rough, "image/jpeg")).resolves.toMatchObject(
+      {
+        size: storedSize,
+      },
+    );
+
+    // Another upload in flight holds its reservation: a grown image no longer fits.
+    quota.bytes = 2 * storedSize + PHOTO.byteLength - 1;
+    const inFlight = await files.requestUpload({
+      actor: OTHER_MEMBER,
+      kind: "product-photo",
+      size: PHOTO.byteLength,
+      type: "image/jpeg",
+    });
+    await files.browser.send(inFlight.link, PHOTO, "image/jpeg");
+    await expect(files.upload(MEMBER, "product-photo", rough, "image/jpeg")).rejects.toMatchObject({
+      code: "storage_quota_reached",
+    });
+    await files.completeUpload({ actor: OTHER_MEMBER, uploadId: inFlight.uploadId });
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(
+      storedSize + PHOTO.byteLength,
+    );
   });
 
   it("holds the File-count cap, Trashed Files included, under parallel requests", async () => {

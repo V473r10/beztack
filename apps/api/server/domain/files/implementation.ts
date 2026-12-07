@@ -959,6 +959,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           }
           await instance.adapter.delete(stagingKey(upload.id));
 
+          const grew = stored.size > upload.size;
           const file: FileRecord = {
             id: fileId,
             uploadId: upload.id,
@@ -977,7 +978,29 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             trashedBy: null,
             pendingSince: now(),
           };
-          return { decision: { status: "completed" as const, file }, result: file };
+          // The reservation held the declared size. A re-encoded image that
+          // grew must still fit, or uploads could start an overage (ADR 0010).
+          const quota = grew ? await storageQuota({ owner, actorUserId: actor.userId }) : null;
+          const quotaCheck =
+            quota === null
+              ? undefined
+              : {
+                  inFlightSince: new Date(now().getTime() - COMPLETION_GRACE_MS),
+                  refusal: async ({ storedBytes }: { storedBytes: number }) => {
+                    if (storedBytes + file.size <= quota) {
+                      return null;
+                    }
+                    await instance.adapter.delete(key);
+                    return new FilesError(
+                      "storage_quota_reached",
+                      `There are ${formatBytes(Math.max(0, quota - storedBytes))} of storage left; this file is ${formatBytes(file.size)} once stored. Free up space or upgrade to upload it.`,
+                    );
+                  },
+                };
+          return {
+            decision: { status: "completed" as const, file, quotaCheck },
+            result: file as FileRecord | FilesError,
+          };
         },
       );
 
