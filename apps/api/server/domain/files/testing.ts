@@ -1,4 +1,4 @@
-import { memoryStorage } from "@beztack/files";
+import { memoryPrivateStorage, memoryStorage } from "@beztack/files";
 import sharp from "sharp";
 import type {
   FileKindDeclaration,
@@ -22,7 +22,7 @@ import type {
 
 const MB = 1024 * 1024;
 
-/** The Template's example kind, plus a user-owned one. */
+/** The Template's example kinds, plus a user-owned one. */
 export const TEST_FILE_KINDS: Record<string, FileKindDeclaration> = {
   "product-photo": {
     label: "Product photos",
@@ -31,6 +31,14 @@ export const TEST_FILE_KINDS: Record<string, FileKindDeclaration> = {
     storage: "public",
     maxSize: 5 * MB,
     types: ["image/jpeg", "image/png", "image/webp"],
+  },
+  invoice: {
+    label: "Invoices",
+    owner: "organization",
+    visibility: "private",
+    storage: "private",
+    maxSize: 5 * MB,
+    types: ["application/pdf"],
   },
   avatar: {
     label: "Avatars",
@@ -75,6 +83,8 @@ export type TestRecord = {
   locked?: boolean;
   /** Anyone may change it, to show the File owner check still holds. */
   anyoneMayChange?: boolean;
+  /** Users outside the organization who may read it, as in a customer portal. */
+  readers?: string[];
 };
 
 /**
@@ -96,8 +106,14 @@ export function testRecordTypes(
         }
         return record.anyoneMayChange === true || record.organizationId === activeOrganizationId;
       },
-      canRead: ({ activeOrganizationId, recordId }) =>
-        product(recordId)?.organizationId === activeOrganizationId,
+      canRead: ({ userId, activeOrganizationId, recordId }) => {
+        const record = product(recordId);
+        return (
+          record !== undefined &&
+          (record.organizationId === activeOrganizationId ||
+            record.readers?.includes(userId) === true)
+        );
+      },
     },
   };
 }
@@ -188,6 +204,12 @@ export function createMemoryFileRegistry(): FileRegistry & {
           const file = files.find((row) => row.id === attachment.fileId);
           return file ? [{ attachment: { ...attachment }, file: { ...file } }] : [];
         });
+    },
+
+    async findFileAttachments(fileId) {
+      return attachments
+        .filter((row) => row.removedAt === null && row.fileId === fileId)
+        .map((row) => ({ ...row }));
     },
 
     async reserveUpload({ upload, inFlightSince }, check) {
@@ -346,9 +368,15 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
     ...memoryStorage(),
     directUpload: world.directUpload ?? true,
   };
+  const privateInstance: StorageInstance = {
+    ...memoryPrivateStorage(),
+    directUpload: world.directUpload ?? true,
+  };
   const { adapter } = instance;
+  const adapters = { public: adapter, private: privateInstance.adapter };
+  const registry = world.registry ?? createMemoryFileRegistry();
   const declaration: FilesDeclaration = {
-    storage: { public: () => instance },
+    storage: { public: () => instance, private: () => privateInstance },
     kinds: world.kinds ?? TEST_FILE_KINDS,
     records: testRecordTypes(world.records ?? {}),
   };
@@ -359,7 +387,7 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
 
   const files = createFiles({
     declaration,
-    registry: world.registry ?? createMemoryFileRegistry(),
+    registry,
     isMember: async (userId, organizationId) =>
       memberships.some(
         (membership) =>
@@ -390,9 +418,12 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
         type ?? (link.method === "PUT" ? link.headers?.["Content-Type"] : undefined) ?? "";
       const url = new URL(link.url);
       if (url.protocol === "memory:") {
-        // A signed link writes exactly the key it names.
+        // A signed link writes exactly the key it names, in the instance
+        // that signed it.
         const key = `${url.host}${url.pathname}`;
-        await adapter.upload(key, bytes, { contentType });
+        const upload = await registry.findUpload(key.slice("staging/".length));
+        const target = upload?.storageLocation === "private" ? adapters.private : adapter;
+        await target.upload(key, bytes, { contentType });
         return;
       }
       const uploadId = url.pathname.split("/").at(-1) ?? "";
@@ -402,6 +433,31 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
         type: contentType,
         readBody: async () => bytes,
       });
+    },
+
+    /**
+     * Open a link `/files/<id>` answered: a storage URL, or a link to
+     * `/files/<id>` itself that Beztack signed. Answers the bytes.
+     */
+    async read(url: string): Promise<Uint8Array> {
+      const parsed = new URL(url, "http://api.test");
+      if (parsed.protocol === "memory:") {
+        // A public `memory://` URL names its key.
+        return new Uint8Array(
+          await (await adapter.download(`${parsed.host}${parsed.pathname}`)).arrayBuffer(),
+        );
+      }
+      const fileId = parsed.pathname.split("/").at(-1) ?? "";
+      const link = await files.resolveLink(fileId, {
+        signed: {
+          expires: parsed.searchParams.get("expires") ?? "",
+          signature: parsed.searchParams.get("signature") ?? "",
+        },
+      });
+      if (link.type !== "stream") {
+        throw new Error(`expected the bytes, got a ${link.type} link`);
+      }
+      return new Uint8Array(await new Response(link.body).arrayBuffer());
     },
   };
 

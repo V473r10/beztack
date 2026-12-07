@@ -50,7 +50,10 @@ export default defineFiles({
   `@beztack/files`, so any backend it supports works. Use its storage builders, or your own
   function that returns a `StorageInstance`. The name of a storage instance is recorded with every
   File, so keep it stable. A File kind never changes visibility: public and private kinds need
-  separate instances.
+  separate instances, and a kind stored on an instance of the other visibility is refused. For
+  private kinds, use `vercelBlobPrivateStorage()` in production and
+  `localDiskPrivateStorage(".files-private")` in development (the Template's `file-kinds.ts`
+  declares both instances).
 
 ## Upload from the UI
 
@@ -70,6 +73,12 @@ completes the upload (`POST /api/files/uploads/<id>/complete`). The Template's e
 Store the File's id in your records, never a storage URL. `/files/<id>` redirects a Public File
 to its storage URL and is cached for about a minute, so trashing a File takes effect quickly.
 
+A Private File has no permanent URL. `/files/<id>` runs the read check of each record the File is
+attached to and, when one allows the signed-in reader, redirects to a link that expires within
+five minutes. The read check is yours, so it may allow people outside the organization, such as a
+client in a customer portal. A Pending Private File is readable by its Uploader only. Everyone
+else gets the same 404 as for a File that does not exist.
+
 ## Production
 
 - **Vercel Pro, or a backend outside Vercel.** The Template uses Vercel Blob in production. On the
@@ -77,5 +86,8 @@ to its storage URL and is cached for about a minute, so trashing a File takes ef
   once.
 - **`BLOB_READ_WRITE_TOKEN`** joins the environment: Vercel sets it when you connect a Blob store
   to the project. Another backend needs its own credentials instead, read in `file-kinds.ts`.
-- Development writes Files to `apps/api/.files` and needs no credentials. Tests use files-sdk's
+- **`BLOB_PRIVATE_READ_WRITE_TOKEN`** is the token of a second Blob store, created private, for
+  Private Files: a Vercel Blob store is public or private for good.
+- Development writes Files to `apps/api/.files` (Private Files to `apps/api/.files-private`) and
+  needs no credentials. Tests use files-sdk's
   in-memory adapter.
