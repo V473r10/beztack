@@ -1066,7 +1066,8 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         if (!(file && attachment)) {
           throw new FilesError("attachment_not_found", "This record has no such attachment.");
         }
-        await requireWritable({ type: file.ownerType, id: file.ownerId });
+        // Allowed while read-only: removing the last Attachment trashes the
+        // File, and read-only Files can still be trashed (ADR 0010).
         const at = now();
         await removeAttachment(locked, attachment, at);
         return toSummary((await locked.lockFile(fileId)) ?? file);

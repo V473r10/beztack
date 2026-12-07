@@ -166,7 +166,6 @@ describe("after the grace period", () => {
     expect(await files.resolveLink(attached.id)).toEqual({ type: "placeholder" });
     for (const write of [
       files.attach({ actor: MEMBER, fileId: pending.id, record: PRODUCT, slot: "gallery" }),
-      files.detach({ actor: MEMBER, fileId: attached.id, record: PRODUCT, slot: "photo" }),
       files.requestUpload({ actor: MEMBER, kind: "product-photo", size: 1, type: "image/jpeg" }),
     ]) {
       expect((await refusal(write)).code).toMatch(/^storage_(read_only|overage)$/);
@@ -202,6 +201,21 @@ describe("after the grace period", () => {
     expect(await files.storageOverage(ORG)).toBeNull();
     expect((await files.resolveLink(attached.id)).type).toBe("redirect");
     await files.detach({ actor: MEMBER, fileId: attached.id, record: PRODUCT, slot: "photo" });
+  });
+
+  it("detaching a File's last Attachment still trashes it, like trashing it does", async () => {
+    const { files, attached } = await readOnlyWorld();
+    files.advance(30 * DAY_MS);
+
+    const detached = await files.detach({
+      actor: MEMBER,
+      fileId: attached.id,
+      record: PRODUCT,
+      slot: "photo",
+    });
+
+    expect(detached.state).toBe("trashed");
+    expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toEqual([]);
   });
 });
 

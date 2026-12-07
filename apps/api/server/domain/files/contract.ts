@@ -71,8 +71,9 @@
  *   completions in flight) stop at once. Grace is the tier's (30 days by
  *   default), capped by what is left of 30 days per rolling 12 months; a
  *   catalog edit's grace does not draw from it. After the grace period,
- *   attaching, detaching and restoring are refused and Public Files answer a
- *   placeholder; reads, trash and purge still work. At day 180, once the
+ *   attaching and restoring are refused and Public Files answer a
+ *   placeholder; reads, detaching (which trashes a File's last Attachment),
+ *   trash and purge still work. At day 180, once the
  *   1-day notice went out at least 12 hours earlier, Beztack trashes the
  *   newest Files until the owner is back under its quota: they stop counting,
  *   keep their Attachments, and restoring one needs room under the quota.
@@ -302,7 +303,8 @@ export interface Files {
 
   /**
    * Remove one Attachment, with the record type's change check. Removing the
-   * File's last Attachment trashes the File.
+   * File's last Attachment trashes the File. Allowed while the File owner's
+   * overage makes its Files read-only, as trashing is.
    */
   detach(input: {
     actor: FilesActor;

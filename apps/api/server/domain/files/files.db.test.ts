@@ -683,7 +683,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
       files.advance(30 * DAY_MS);
       expect(await files.resolveLink(newest.id)).toEqual({ type: "placeholder" });
       await expect(
-        files.detach({ actor: MEMBER, fileId: newest.id, record: PRODUCT, slot: "gallery" }),
+        files.attach({ actor: MEMBER, fileId: newest.id, record: PRODUCT, slot: "photo" }),
       ).rejects.toMatchObject({ code: "storage_read_only" });
 
       files.advance(149 * DAY_MS);
