@@ -1,9 +1,11 @@
 import { z } from "zod";
+import type { ContributionChange } from "@/server/domain/files";
 import {
   isStorageBytesLimit,
   isStorageGraceDaysLimit,
   STORAGE_BYTES_LIMIT,
   STORAGE_GRACE_DAYS_LIMIT,
+  toContributionBytes,
 } from "./storage-quota";
 
 /**
@@ -31,3 +33,21 @@ export const planLimitsSchema = z
       path: [STORAGE_GRACE_DAYS_LIMIT],
     },
   );
+
+/**
+ * The change in contributions when a tier's catalog row gets new `limits`,
+ * if they lower its storage: a smaller `storageBytes`, a limit on an
+ * unlimited row, or no valid `storageBytes` left (0 bytes). `null` when
+ * storage stays or goes up, which needs no confirmation (ADR 0010).
+ */
+export function loweredStorageLimit(
+  plan: { id: string; canonicalTierId: string; limits: Record<string, number> | null },
+  limits: Record<string, number>,
+): ContributionChange | null {
+  const before = toContributionBytes(plan.limits?.[STORAGE_BYTES_LIMIT]);
+  const after = toContributionBytes(limits[STORAGE_BYTES_LIMIT]);
+  if (after === "unlimited" || (before !== "unlimited" && after >= before)) {
+    return null;
+  }
+  return { kind: "tier", id: plan.canonicalTierId, source: plan.id, bytes: after };
+}

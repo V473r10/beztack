@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  type ContributionChange,
   FILE_CACHE_MAX_AGE_SECONDS,
   type FileKindDeclaration,
   type FilesActor,
@@ -17,6 +18,7 @@ import {
   type OverageNotice,
   type OverageNoticeKind,
   type OverageStep,
+  type QuotaChangePreview,
   type Reconciliation,
   type StorageOverage,
   type StagingSweep,
@@ -161,6 +163,15 @@ export type FilesDependencies = {
     /** The signed-in user asking; `null` for jobs and billing events. */
     actorUserId: string | null;
   }) => Promise<number | null>;
+  /**
+   * The File owner's Storage quota in bytes before and after a change in
+   * what an entitlement contributes, `null` when unlimited. Default: refuse,
+   * so a change is never previewed as harmless by mistake.
+   */
+  storageQuotaChange?: (input: {
+    owner: FileOwner;
+    change: ContributionChange;
+  }) => Promise<{ before: number | null; after: number | null }>;
   /** The grace period, in days, of the File owner's tier. Default: 30. */
   graceDays?: (owner: FileOwner) => Promise<number>;
   /** Tell a File owner about its overage. Default: refuse, so no notice is lost silently. */
@@ -262,6 +273,9 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     dependencies.notifyOperator ??
     (() => Promise.reject(new Error("Files: no way to notify the operator configured")));
   const graceDays = dependencies.graceDays ?? (async () => DEFAULT_GRACE_DAYS);
+  const storageQuotaChange =
+    dependencies.storageQuotaChange ??
+    (() => Promise.reject(new Error("Files: no way to read a quota change configured")));
   const notifyOwner =
     dependencies.notifyOwner ??
     (() => Promise.reject(new Error("Files: no way to notify File owners configured")));
@@ -1505,6 +1519,29 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     async storageOverage(owner) {
       const overage = await registry.findActiveOverage(ownerKey(owner));
       return overage ? toOverage(overage) : null;
+    },
+
+    async previewQuotaChange({ change }) {
+      const owners =
+        change.owners?.map(ownerKey) ??
+        (await registry.findOwners()).map(({ ownerType, ownerId }) => ({ ownerType, ownerId }));
+      const preview: QuotaChangePreview = { owners: [], excessBytes: 0 };
+      for (const key of owners) {
+        const usedBytes = await registry.sumStoredBytes(key);
+        if (usedBytes === 0) {
+          continue;
+        }
+        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
+        const { before, after } = await storageQuotaChange({ owner, change });
+        const excessBefore = before === null ? 0 : Math.max(0, usedBytes - before);
+        if (after === null || usedBytes - after <= excessBefore) {
+          continue;
+        }
+        const excessBytes = usedBytes - after;
+        preview.owners.push({ owner, usedBytes, quotaBytes: after, excessBytes });
+        preview.excessBytes += excessBytes;
+      }
+      return preview;
     },
 
     async stepOverages() {

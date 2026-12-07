@@ -1,6 +1,7 @@
 import { memoryPrivateStorage, memoryStorage } from "@beztack/files";
 import sharp from "sharp";
 import type {
+  ContributionChange,
   FileKindDeclaration,
   FileOwner,
   FilesActor,
@@ -481,6 +482,11 @@ export type FilesTestWorld = {
   now?: Date;
   /** Each File owner's Storage quota in bytes, `null` for unlimited. Default: unlimited. */
   quotaBytes?: (owner: FileOwner) => number | null;
+  /** Each File owner's quota before and after a change in contributions. Default: unchanged. */
+  quotaChange?: (
+    owner: FileOwner,
+    change: ContributionChange,
+  ) => { before: number | null; after: number | null };
   /** A fake Storage allowance source. Default: no member has one. */
   allowanceBytes?: (input: { organizationId: string; userId: string }) => number | null;
   /** Each File owner's grace period in days, from its tier. Default: the module's. */
@@ -530,6 +536,13 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
           (membership.role === "admin" || membership.role === "owner"),
       ),
     storageQuota: async ({ owner }) => world.quotaBytes?.(owner) ?? null,
+    async storageQuotaChange({ owner, change }) {
+      if (world.quotaChange) {
+        return world.quotaChange(owner, change);
+      }
+      const quota = world.quotaBytes?.(owner) ?? null;
+      return { before: quota, after: quota };
+    },
     storageAllowance: async (input) => world.allowanceBytes?.(input) ?? null,
     relayUrl: (uploadId) => `http://api.test/api/files/uploads/${uploadId}`,
     storageAlarmBytes: world.storageAlarmBytes,

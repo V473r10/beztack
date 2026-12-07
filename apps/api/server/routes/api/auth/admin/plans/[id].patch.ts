@@ -1,15 +1,23 @@
 /**
  * PATCH /api/auth/admin/plans/:id — Update a plan's catalog metadata
+ *
+ * Lowering the plan's storage limit (`limits.storageBytes`) may put File
+ * owners over their Storage quota (ADR 0010). Without `confirm: true` it is
+ * not saved: the answer is a 409 whose `data.preview` names those owners and
+ * their total excess.
  */
 import { db, plan } from "@beztack/db";
 import { eq } from "drizzle-orm";
 import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { ensurePaymentProvider } from "@/lib/payments";
-import { planLimitsSchema } from "@/server/utils/plan-limits";
+import { loweredStorageLimit, planLimitsSchema } from "@/server/utils/plan-limits";
 import { invalidateProductsCache } from "@/server/utils/products-cache";
 import { requireAdmin } from "@/server/utils/require-auth";
-import { recalculateAfterCatalogEdit } from "@/server/utils/storage-overage-triggers";
+import {
+  previewCatalogEdit,
+  recalculateAfterCatalogEdit,
+} from "@/server/utils/storage-overage-triggers";
 
 const updateSchema = z.object({
   // canonicalTierId is a NOT NULL column (packages/db schema): accept a value
@@ -24,6 +32,8 @@ const updateSchema = z.object({
   highlighted: z.boolean().optional(),
   soon: z.boolean().optional(),
   visible: z.boolean().optional(),
+  /** Save a lower storage limit after its preview. */
+  confirm: z.boolean().optional(),
 });
 
 export default defineEventHandler(async (event) => {
@@ -35,7 +45,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event);
-  const data = updateSchema.parse(body);
+  const { confirm, ...data } = updateSchema.parse(body);
 
   const [existing] = await db.select().from(plan).where(eq(plan.id, planId)).limit(1);
 
@@ -57,6 +67,19 @@ export default defineEventHandler(async (event) => {
         });
       }
     }
+  }
+
+  const lowered = data.limits ? loweredStorageLimit(existing, data.limits) : null;
+  if (lowered && !confirm) {
+    throw createError({
+      statusCode: 409,
+      message:
+        "Lowering this plan's storage limit may put File owners over their storage quota. Confirm to save it.",
+      data: {
+        code: "storage_limit_confirmation_required",
+        preview: await previewCatalogEdit(lowered),
+      },
+    });
   }
 
   const [updated] = await db.update(plan).set(data).where(eq(plan.id, planId)).returning();
