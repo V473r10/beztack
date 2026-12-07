@@ -470,12 +470,57 @@ export interface Files {
   storageOverage(owner: FileOwner): Promise<StorageOverage | null>;
 
   /**
+   * What a change in contributions would do, before it is made: the File
+   * owners it would put over their Storage quota, or further over it, and
+   * their excess. Nothing changes; once the change is made,
+   * `recalculateOverage` or `recalculateAllOverages` starts their overages.
+   * Every File owner storing Files is checked, or only `change.owners`.
+   */
+  previewQuotaChange(input: { change: ContributionChange }): Promise<QuotaChangePreview>;
+
+  /**
    * The daily overage step: recalculate every File owner in an overage
    * (ending those back under their quota), send the notices that are due,
    * and at day 180 trash the newest Files of those still over.
    */
   stepOverages(): Promise<OverageStep>;
 }
+
+/**
+ * A change in what one entitlement contributes to Storage quotas: a tier's
+ * catalog row whose storage limit an App admin edits, later a seat removed.
+ * Every contribution of that `kind` and `id` (and, when given, `source`)
+ * contributes `bytes` afterwards.
+ */
+export type ContributionChange = {
+  /** The kind of entitlement, such as `tier` or `seat`. */
+  kind: string;
+  /** Which one, such as the tier `pro` or the seat `seat_1`. */
+  id: string;
+  /** What sets it, such as one Pricing catalog row of the tier. Any, when omitted. */
+  source?: string;
+  /** What it contributes after the change, in bytes. A removal contributes 0. */
+  bytes: number | "unlimited";
+  /** Only these File owners, such as the organization losing a seat. Every one, when omitted. */
+  owners?: FileOwner[];
+};
+
+/** A File owner a change in contributions would put over its quota, or further over. */
+export type QuotaChangeOwner = {
+  owner: FileOwner;
+  /** In bytes, as the quota counts them. */
+  usedBytes: number;
+  /** The quota after the change, in bytes. */
+  quotaBytes: number;
+  /** How far over the quota it would be: `usedBytes - quotaBytes`. */
+  excessBytes: number;
+};
+
+export type QuotaChangePreview = {
+  owners: QuotaChangeOwner[];
+  /** Their excess in total, in bytes. */
+  excessBytes: number;
+};
 
 /**
  * What made the quota drop. `entitlements` covers a Downgrade, a

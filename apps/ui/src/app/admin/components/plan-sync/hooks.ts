@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { adminApi, adminUrl } from "@/lib/admin-api";
 import { requestJson } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
+import { storageLimitPreview } from "./helpers";
 import type { SyncedPlanView } from "./types";
 
 export function useSyncStatusQuery() {
@@ -126,7 +127,11 @@ export function useUpdatePlanMutation() {
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.plansSync() });
       toast.success("Plan updated successfully");
     },
-    onError: () => {
+    onError: (error) => {
+      // A lowered storage limit waits for the App admin's confirmation, not a retry.
+      if (storageLimitPreview(error)) {
+        return;
+      }
       toast.error("Failed to update plan");
     },
   });

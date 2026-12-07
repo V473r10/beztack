@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   recalculateOverage: vi.fn(),
   recalculateAllOverages: vi.fn(),
+  previewQuotaChange: vi.fn(),
 }));
 
 vi.mock("@/server/domain/files", () => ({ files: mocks }));
 
-const { recalculateAfterCatalogEdit, recalculateAfterMembershipChange } =
+const { previewCatalogEdit, recalculateAfterCatalogEdit, recalculateAfterMembershipChange } =
   await import("./storage-overage-triggers");
 
 beforeEach(() => {
@@ -40,5 +41,22 @@ describe("after a Pricing catalog edit", () => {
     await recalculateAfterCatalogEdit();
 
     expect(mocks.recalculateAllOverages).toHaveBeenCalledWith({ cause: "catalog_edit" });
+  });
+});
+
+describe("before a Pricing catalog edit is saved", () => {
+  const change = { kind: "tier", id: "pro", source: "plan_pro", bytes: 0 };
+
+  it("previews the change through Files", async () => {
+    mocks.previewQuotaChange.mockResolvedValue({ owners: [], excessBytes: 0 });
+
+    expect(await previewCatalogEdit(change)).toEqual({ owners: [], excessBytes: 0 });
+    expect(mocks.previewQuotaChange).toHaveBeenCalledWith({ change });
+  });
+
+  it("fails when the preview does, so the edit is not saved unseen", async () => {
+    mocks.previewQuotaChange.mockRejectedValue(new Error("database down"));
+
+    await expect(previewCatalogEdit(change)).rejects.toThrow("database down");
   });
 });

@@ -10,7 +10,7 @@
  * projection then skips as a duplicate. The next change or upload request
  * for that owner recalculates again.
  */
-import type { FileOwner } from "@/server/domain/files";
+import type { ContributionChange, FileOwner, QuotaChangePreview } from "@/server/domain/files";
 
 /**
  * Files' production instance, loaded on first use: billing routes import this
@@ -61,4 +61,14 @@ export async function recalculateAfterCatalogEdit(): Promise<void> {
   } catch (error) {
     console.error("Files: could not recalculate overages after a catalog edit", error);
   }
+}
+
+/**
+ * The File owners a catalog edit would put over their Storage quota, before
+ * it is saved. Unlike a recalculation, a failure is thrown: an edit that
+ * cannot be previewed is not saved.
+ */
+export async function previewCatalogEdit(change: ContributionChange): Promise<QuotaChangePreview> {
+  const files = await loadFiles();
+  return await files.previewQuotaChange({ change });
 }

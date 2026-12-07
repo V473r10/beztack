@@ -4,7 +4,7 @@ import { db, member, organization, user } from "@beztack/db";
 import { eq } from "drizzle-orm";
 import declaration from "@/file-kinds";
 import { env } from "@/env";
-import { getStorageQuota } from "@/server/utils/storage-quota";
+import { getStorageQuota, getStorageQuotaChange } from "@/server/utils/storage-quota";
 import { getAppAdminEmails, organizationAccess } from "../organization-access";
 import type { FileOwner, OperatorNotice, OverageNotice } from "./contract";
 import { createFiles } from "./implementation";
@@ -97,6 +97,13 @@ export const files = createFiles({
   async storageQuota({ owner, actorUserId }) {
     return (await getStorageQuota({ owner, actorUserId: actorUserId ?? (await quotaActor(owner)) }))
       .bytes;
+  },
+  async storageQuotaChange({ owner, change }) {
+    const { before, after } = await getStorageQuotaChange(
+      { owner, actorUserId: await quotaActor(owner) },
+      change,
+    );
+    return { before: before.bytes, after: after.bytes };
   },
   async graceDays(owner) {
     return (await getStorageQuota({ owner, actorUserId: await quotaActor(owner) })).graceDays;

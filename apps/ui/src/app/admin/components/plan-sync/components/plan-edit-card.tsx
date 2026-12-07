@@ -12,6 +12,16 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,9 +47,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MAX_FEATURES_DISPLAY, TIER_OPTIONS } from "../constants";
-import { planToEditState } from "../helpers";
+import { planToEditState, storageLimitPreview, storageLimitWarning } from "../helpers";
 import { useUpdatePlanMutation } from "../hooks";
-import type { DbPlan, EditState } from "../types";
+import type { DbPlan, EditState, StorageLimitPreview } from "../types";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Edit card has many fields
 export function PlanEditCard({
@@ -57,6 +67,26 @@ export function PlanEditCard({
 }) {
   const [editState, setEditState] = useState<EditState>(planToEditState(plan));
   const updateMutation = useUpdatePlanMutation();
+  // A lowered storage limit, held until the App admin confirms its preview.
+  const [confirming, setConfirming] = useState<{
+    data: Record<string, unknown>;
+    preview: StorageLimitPreview;
+  } | null>(null);
+
+  const save = (data: Record<string, unknown>) => {
+    updateMutation.mutate(
+      { planId: plan.id, data },
+      {
+        onSuccess: () => onCancelEdit(),
+        onError: (error) => {
+          const preview = storageLimitPreview(error);
+          if (preview) {
+            setConfirming({ data, preview });
+          }
+        },
+      },
+    );
+  };
 
   const handleSave = () => {
     const data: Record<string, unknown> = {
@@ -84,223 +114,247 @@ export function PlanEditCard({
       return;
     }
 
-    updateMutation.mutate({ planId: plan.id, data }, { onSuccess: () => onCancelEdit() });
+    save(data);
   };
 
   if (isEditing) {
     return (
-      <Card className="w-full border-primary/50 shadow-md ring-1 ring-primary/20">
-        <CardHeader className="border-b bg-muted/30 pb-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <CardTitle className="text-lg">Edit Plan: {plan.displayName}</CardTitle>
-              <CardDescription className="mt-1.5 font-mono text-xs">{plan.id}</CardDescription>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                className="gap-2"
-                disabled={updateMutation.isPending}
-                onClick={handleSave}
-                size="sm"
-                type="button"
+      <>
+        <AlertDialog
+          onOpenChange={(open) => !open && setConfirming(null)}
+          open={Boolean(confirming)}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Lower this plan's storage limit?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {confirming && storageLimitWarning(confirming.preview)} Their uploads stop at once
+                and a grace period starts, which does not use up their yearly allowance.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => confirming && save({ ...confirming.data, confirm: true })}
               >
-                {updateMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4" />
-                )}
-                Save Changes
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditState(planToEditState(plan));
-                  onCancelEdit();
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-8 pt-6">
-          <div className="space-y-4">
-            <h4 className="flex items-center gap-2 font-medium text-foreground text-sm">
-              <Package className="h-4 w-4 text-primary" />
-              Basic Information
-            </h4>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Display Name</Label>
-                <Input
-                  onChange={(e) =>
-                    setEditState((s) => ({
-                      ...s,
-                      displayName: e.target.value,
-                    }))
-                  }
-                  placeholder="e.g. Pro Plan (Monthly)"
-                  value={editState.displayName}
-                />
+                Lower the limit
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <Card className="w-full border-primary/50 shadow-md ring-1 ring-primary/20">
+          <CardHeader className="border-b bg-muted/30 pb-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <CardTitle className="text-lg">Edit Plan: {plan.displayName}</CardTitle>
+                <CardDescription className="mt-1.5 font-mono text-xs">{plan.id}</CardDescription>
               </div>
-              <div className="space-y-2">
-                <Label>Canonical Tier</Label>
-                <Select
-                  onValueChange={(v) =>
-                    setEditState((s) => ({
-                      ...s,
-                      canonicalTierId: v === "none" ? null : v,
-                    }))
-                  }
-                  value={editState.canonicalTierId ?? "none"}
+              <div className="flex gap-2">
+                <Button
+                  className="gap-2"
+                  disabled={updateMutation.isPending}
+                  onClick={handleSave}
+                  size="sm"
+                  type="button"
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select tier" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None (Custom/Hidden)</SelectItem>
-                    {TIER_OPTIONS.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  {updateMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  Save Changes
+                </Button>
+                <Button
+                  onClick={() => {
+                    setEditState(planToEditState(plan));
+                    onCancelEdit();
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Cancel
+                </Button>
               </div>
             </div>
-            <div className="space-y-2">
-              <Label>Description</Label>
-              <Input
-                onChange={(e) =>
-                  setEditState((s) => ({
-                    ...s,
-                    description: e.target.value,
-                  }))
-                }
-                placeholder="Short description displayed under the plan name"
-                value={editState.description}
-              />
-            </div>
-          </div>
-
-          <Separator />
-
-          <div className="space-y-4">
-            <h4 className="flex items-center gap-2 font-medium text-foreground text-sm">
-              <Activity className="h-4 w-4 text-primary" />
-              Features & Permissions
-            </h4>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          </CardHeader>
+          <CardContent className="grid gap-8 pt-6">
+            <div className="space-y-4">
+              <h4 className="flex items-center gap-2 font-medium text-foreground text-sm">
+                <Package className="h-4 w-4 text-primary" />
+                Basic Information
+              </h4>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Display Name</Label>
+                  <Input
+                    onChange={(e) =>
+                      setEditState((s) => ({
+                        ...s,
+                        displayName: e.target.value,
+                      }))
+                    }
+                    placeholder="e.g. Pro Plan (Monthly)"
+                    value={editState.displayName}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Canonical Tier</Label>
+                  <Select
+                    onValueChange={(v) =>
+                      setEditState((s) => ({
+                        ...s,
+                        canonicalTierId: v === "none" ? null : v,
+                      }))
+                    }
+                    value={editState.canonicalTierId ?? "none"}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select tier" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None (Custom/Hidden)</SelectItem>
+                      {TIER_OPTIONS.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
               <div className="space-y-2">
-                <Label className="flex justify-between">
-                  <span>Features</span>
-                  <span className="font-normal text-muted-foreground text-xs">One per line</span>
-                </Label>
-                <Textarea
-                  className="min-h-[120px] resize-y"
-                  onChange={(e) =>
-                    setEditState((s) => ({
-                      ...s,
-                      features: e.target.value,
-                    }))
-                  }
-                  placeholder={"Unlimited projects\nPriority support\nCustom domains"}
-                  value={editState.features}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label className="flex justify-between">
-                  <span>Permissions</span>
-                  <span className="font-normal text-muted-foreground text-xs">One per line</span>
-                </Label>
-                <Textarea
-                  className="min-h-[120px] resize-y"
-                  onChange={(e) =>
-                    setEditState((s) => ({
-                      ...s,
-                      permissions: e.target.value,
-                    }))
-                  }
-                  placeholder={"create:project\nmanage:billing"}
-                  value={editState.permissions}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label>Limits (JSON)</Label>
-              <Textarea
-                className="min-h-[100px] font-mono text-xs"
-                onChange={(e) => setEditState((s) => ({ ...s, limits: e.target.value }))}
-                placeholder={'{\n  "projects": 10,\n  "storageBytes": 5368709120\n}'}
-                value={editState.limits}
-              />
-            </div>
-          </div>
-
-          <Separator />
-
-          <div className="space-y-4">
-            <h4 className="flex items-center gap-2 font-medium text-foreground text-sm">
-              <CreditCard className="h-4 w-4 text-primary" />
-              Presentation Settings
-            </h4>
-            <div className="grid grid-cols-1 gap-6 rounded-lg border bg-muted/30 p-4 sm:grid-cols-3">
-              <div className="space-y-3">
-                <Label>Display Order</Label>
+                <Label>Description</Label>
                 <Input
                   onChange={(e) =>
                     setEditState((s) => ({
                       ...s,
-                      displayOrder: e.target.value === "" ? null : Number(e.target.value),
+                      description: e.target.value,
                     }))
                   }
-                  placeholder="0, 1, 2..."
-                  type="number"
-                  value={editState.displayOrder ?? ""}
+                  placeholder="Short description displayed under the plan name"
+                  value={editState.description}
                 />
               </div>
-              <div className="flex flex-col justify-center space-y-3">
-                <Label>Visibility</Label>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={editState.visible}
-                    onCheckedChange={(v) => setEditState((s) => ({ ...s, visible: v }))}
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
+              <h4 className="flex items-center gap-2 font-medium text-foreground text-sm">
+                <Activity className="h-4 w-4 text-primary" />
+                Features & Permissions
+              </h4>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label className="flex justify-between">
+                    <span>Features</span>
+                    <span className="font-normal text-muted-foreground text-xs">One per line</span>
+                  </Label>
+                  <Textarea
+                    className="min-h-[120px] resize-y"
+                    onChange={(e) =>
+                      setEditState((s) => ({
+                        ...s,
+                        features: e.target.value,
+                      }))
+                    }
+                    placeholder={"Unlimited projects\nPriority support\nCustom domains"}
+                    value={editState.features}
                   />
-                  <span className="text-muted-foreground text-sm">
-                    {editState.visible ? "Visible to users" : "Hidden"}
-                  </span>
+                </div>
+                <div className="space-y-2">
+                  <Label className="flex justify-between">
+                    <span>Permissions</span>
+                    <span className="font-normal text-muted-foreground text-xs">One per line</span>
+                  </Label>
+                  <Textarea
+                    className="min-h-[120px] resize-y"
+                    onChange={(e) =>
+                      setEditState((s) => ({
+                        ...s,
+                        permissions: e.target.value,
+                      }))
+                    }
+                    placeholder={"create:project\nmanage:billing"}
+                    value={editState.permissions}
+                  />
                 </div>
               </div>
-              <div className="flex flex-col justify-center space-y-3">
-                <Label>Highlight</Label>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={editState.highlighted}
-                    onCheckedChange={(v) => setEditState((s) => ({ ...s, highlighted: v }))}
-                  />
-                  <span className="text-muted-foreground text-sm">
-                    {editState.highlighted ? "Featured plan" : "Standard"}
-                  </span>
-                </div>
+              <div className="space-y-2">
+                <Label>Limits (JSON)</Label>
+                <Textarea
+                  className="min-h-[100px] font-mono text-xs"
+                  onChange={(e) => setEditState((s) => ({ ...s, limits: e.target.value }))}
+                  placeholder={'{\n  "projects": 10,\n  "storageBytes": 5368709120\n}'}
+                  value={editState.limits}
+                />
               </div>
-              <div className="flex flex-col justify-center space-y-3">
-                <Label>Availability</Label>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={editState.soon}
-                    onCheckedChange={(v) => setEditState((s) => ({ ...s, soon: v }))}
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
+              <h4 className="flex items-center gap-2 font-medium text-foreground text-sm">
+                <CreditCard className="h-4 w-4 text-primary" />
+                Presentation Settings
+              </h4>
+              <div className="grid grid-cols-1 gap-6 rounded-lg border bg-muted/30 p-4 sm:grid-cols-3">
+                <div className="space-y-3">
+                  <Label>Display Order</Label>
+                  <Input
+                    onChange={(e) =>
+                      setEditState((s) => ({
+                        ...s,
+                        displayOrder: e.target.value === "" ? null : Number(e.target.value),
+                      }))
+                    }
+                    placeholder="0, 1, 2..."
+                    type="number"
+                    value={editState.displayOrder ?? ""}
                   />
-                  <span className="text-muted-foreground text-sm">
-                    {editState.soon ? "Coming soon" : "For sale"}
-                  </span>
+                </div>
+                <div className="flex flex-col justify-center space-y-3">
+                  <Label>Visibility</Label>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={editState.visible}
+                      onCheckedChange={(v) => setEditState((s) => ({ ...s, visible: v }))}
+                    />
+                    <span className="text-muted-foreground text-sm">
+                      {editState.visible ? "Visible to users" : "Hidden"}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-col justify-center space-y-3">
+                  <Label>Highlight</Label>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={editState.highlighted}
+                      onCheckedChange={(v) => setEditState((s) => ({ ...s, highlighted: v }))}
+                    />
+                    <span className="text-muted-foreground text-sm">
+                      {editState.highlighted ? "Featured plan" : "Standard"}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-col justify-center space-y-3">
+                  <Label>Availability</Label>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={editState.soon}
+                      onCheckedChange={(v) => setEditState((s) => ({ ...s, soon: v }))}
+                    />
+                    <span className="text-muted-foreground text-sm">
+                      {editState.soon ? "Coming soon" : "For sale"}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </>
     );
   }
 
