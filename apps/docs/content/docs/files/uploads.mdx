@@ -94,9 +94,12 @@ catalog edit, a Storage overage starts (ADR 0010):
   until the owner is back under its quota. They keep their Attachments and stop counting;
   restoring one needs room under the quota.
 
-The restriction lifts as soon as the owner purges enough or its quota rises. The daily
-`/api/files/jobs/overages` job, guarded by `FILES_OVERAGES_CRON_SECRET`, moves overages along and
-sends the notices.
+While read-only, Files can still be read, detached, trashed and purged. The restriction lifts as
+soon as the owner purges enough or its quota rises. The daily `/api/files/jobs/overages` job,
+guarded by `FILES_OVERAGES_CRON_SECRET`, recalculates every File owner storing Files (so a
+Membership that lapses on its date, with no webhook, starts its overage), moves overages along
+and sends the notices. Uploads never start an overage: an image whose re-encoding makes it
+bigger than its reservation is refused with `storage_quota_reached` when it no longer fits.
 
 ## Production
 
