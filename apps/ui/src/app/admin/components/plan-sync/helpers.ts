@@ -1,7 +1,7 @@
 import { majorToMinor } from "@beztack/payments/money";
 import { ApiError } from "@/lib/api-client";
 import { formatBytes } from "@/lib/format";
-import type { DbPlan, EditState, StorageLimitPreview, SyncedPlanView } from "./types";
+import type { DbPlan, EditState, QuotaChangePreview, SyncedPlanView } from "./types";
 
 export function planToEditState(plan: DbPlan): EditState {
   return {
@@ -59,19 +59,20 @@ export function priceInputToMinorUnits(input: string, currency: string): number 
 }
 
 /**
- * The preview a plan update answers when it lowers the storage limit and was
+ * The preview a plan update answers when it lowers a tier's storage
+ * contribution (a smaller `storageBytes`, or a move to another tier) and was
  * not confirmed, or `null` for any other failure.
  */
-export function storageLimitPreview(error: unknown): StorageLimitPreview | null {
+export function quotaChangePreview(error: unknown): QuotaChangePreview | null {
   if (!(error instanceof ApiError) || error.statusCode !== 409) {
     return null;
   }
-  const data = error.data as { code?: unknown; preview?: StorageLimitPreview } | undefined;
-  return data?.code === "storage_limit_confirmation_required" && data.preview ? data.preview : null;
+  const data = error.data as { code?: unknown; preview?: QuotaChangePreview } | undefined;
+  return data?.code === "storage_quota_confirmation_required" && data.preview ? data.preview : null;
 }
 
-/** What a lowered storage limit's preview means, for the App admin to confirm. */
-export function storageLimitWarning(preview: StorageLimitPreview, locale?: string): string {
+/** What a Storage quota change's preview means, for the App admin to confirm. */
+export function quotaChangeWarning(preview: QuotaChangePreview, locale?: string): string {
   const count = preview.owners.length;
   if (count === 0) {
     return "No File owner would go over their storage quota.";

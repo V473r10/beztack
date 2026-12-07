@@ -28,7 +28,7 @@ describe("an overage notice email", () => {
   it("at the start says how far over the owner is and when Files become read-only", () => {
     const email = overageNoticeEmail(notice("started"), { ownerName: "Acme", appUrl: APP_URL });
 
-    expect(email.subject).toBe("Acme superó su límite de almacenamiento");
+    expect(email.subject).toBe("Acme superó su cuota de almacenamiento");
     expect(email.html).toContain("12 GB de 10 GB");
     expect(email.html).toContain("5 de enero de 2027");
     expect(email.html).toContain("Liberá espacio");

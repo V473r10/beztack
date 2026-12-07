@@ -10,7 +10,6 @@ import {
   getDefaultSubscriptionProjectionDependencies,
   projectSubscriptionProviderEvent,
 } from "@/server/utils/subscription-projection";
-import { recalculateAfterMembershipChange } from "@/server/utils/storage-overage-triggers";
 
 export default defineEventHandler(async (event) => {
   const provider = await ensurePaymentProvider();
@@ -41,11 +40,6 @@ export default defineEventHandler(async (event) => {
       statusCode: 500,
       message: outcome.error ?? "Webhook processing failed",
     });
-  }
-  // A Downgrade, cancellation, unpaid period or revocation may lower the
-  // Storage quota: recalculate the overage of whoever it touched.
-  if (outcome.status === "processed") {
-    await recalculateAfterMembershipChange(outcome.touched);
   }
 
   return {

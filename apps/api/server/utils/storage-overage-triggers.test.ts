@@ -50,13 +50,32 @@ describe("before a Pricing catalog edit is saved", () => {
   it("previews the change through Files", async () => {
     mocks.previewQuotaChange.mockResolvedValue({ owners: [], excessBytes: 0 });
 
-    expect(await previewCatalogEdit(change)).toEqual({ owners: [], excessBytes: 0 });
+    expect(await previewCatalogEdit([change])).toEqual({ owners: [], excessBytes: 0 });
     expect(mocks.previewQuotaChange).toHaveBeenCalledWith({ change });
+  });
+
+  it("previews several changes as one: the owners of each, and their excess in total", async () => {
+    const owner = (id: string, excessBytes: number) => ({
+      owner: { type: "organization", id },
+      usedBytes: 10 + excessBytes,
+      quotaBytes: 10,
+      excessBytes,
+    });
+    mocks.previewQuotaChange
+      .mockResolvedValueOnce({ owners: [owner("org_1", 5)], excessBytes: 5 })
+      .mockResolvedValueOnce({ owners: [owner("org_2", 7)], excessBytes: 7 });
+    const moved = { kind: "tier", id: "basic", bytes: 10 };
+
+    expect(await previewCatalogEdit([change, moved])).toEqual({
+      owners: [owner("org_1", 5), owner("org_2", 7)],
+      excessBytes: 12,
+    });
+    expect(mocks.previewQuotaChange.mock.calls).toEqual([[{ change }], [{ change: moved }]]);
   });
 
   it("fails when the preview does, so the edit is not saved unseen", async () => {
     mocks.previewQuotaChange.mockRejectedValue(new Error("database down"));
 
-    await expect(previewCatalogEdit(change)).rejects.toThrow("database down");
+    await expect(previewCatalogEdit([change])).rejects.toThrow("database down");
   });
 });

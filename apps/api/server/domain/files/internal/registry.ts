@@ -1,4 +1,16 @@
-import type { FileOwnerType, FileState, OverageNoticeKind } from "../contract";
+import type { FileOwner, FileOwnerType, FileState, OverageNoticeKind } from "../contract";
+
+/** A File owner as the registry's rows name it. */
+export type OwnerKey = { ownerType: FileOwnerType; ownerId: string };
+
+export function ownerKey(owner: FileOwner): OwnerKey {
+  return { ownerType: owner.type, ownerId: owner.id };
+}
+
+/** The File owner a registry row names. */
+export function fileOwnerOf(row: OwnerKey): FileOwner {
+  return { type: row.ownerType, id: row.ownerId };
+}
 
 /** An `uploading` row: a reserved upload whose link was signed. */
 export type UploadRecord = {
@@ -73,7 +85,7 @@ export interface LockedFiles {
       Partial<Pick<FileRecord, "pendingSince">>,
   ): Promise<void>;
   /** Remove the File's row and its Attachments, live or removed. */
-  deleteFile(fileId: string): Promise<void>;
+  purgeFile(fileId: string): Promise<void>;
 }
 
 /** A Storage overage, in force while `endedAt` is `null`. Ended ones are kept for the allowance. */
@@ -91,8 +103,6 @@ export type OverageRecord = {
   /** When each notice was claimed: sent, or overtaken by a more urgent one. */
   notices: Partial<Record<OverageNoticeKind, Date>>;
 };
-
-export type OwnerKey = { ownerType: FileOwnerType; ownerId: string };
 
 /** One File owner's Files and overages, while the owner is locked. */
 export interface LockedOwner extends LockedFiles {
@@ -126,8 +136,23 @@ export type OwnerUsage = {
   uploaderBytes: number;
 };
 
+/**
+ * A last check of a completed upload against its owner's Storage quota, for
+ * a File stored bigger than its reservation (a re-encoded image). The
+ * registry runs it under the File owner's lock, the one `reserveUpload`
+ * takes, with the owner's usage without this upload: `storedBytes` counts
+ * Files the quota counts and the other uploads in flight since
+ * `inFlightSince`. A refusal settles the upload as refused instead.
+ */
+export type QuotaCheck<Refusal> = {
+  inFlightSince: Date;
+  refusal: (usage: { storedBytes: number }) => Promise<Refusal | null>;
+};
+
 /** What to do with an upload once its row is locked. */
-export type UploadDecision = { status: "completed"; file: FileRecord } | { status: "refused" };
+export type UploadDecision<Refusal = never> =
+  | { status: "completed"; file: FileRecord; quotaCheck?: QuotaCheck<Refusal> }
+  | { status: "refused" };
 
 /**
  * The File registry as the Files module needs it. Two adapters: Postgres in
@@ -150,10 +175,11 @@ export interface FileRegistry {
   /**
    * Lock the upload's row, run `decide`, and apply its decision in the same
    * transaction. Concurrent calls for one upload id run one after the other.
+   * A completion with a `quotaCheck` that refuses answers that refusal.
    */
   settleUpload<T>(
     uploadId: string,
-    decide: (upload: UploadRecord | null) => Promise<{ decision: UploadDecision; result: T }>,
+    decide: (upload: UploadRecord | null) => Promise<{ decision: UploadDecision<T>; result: T }>,
   ): Promise<T>;
 
   findFile(fileId: string): Promise<FileRecord | null>;
@@ -201,33 +227,25 @@ export interface FileRegistry {
   /** Every File owner with a File not purged, or an overage in force. */
   findOwners(): Promise<OwnerKey[]>;
 
-  /** Every File owner with an overage in force. */
-  findOwnersInOverage(): Promise<OwnerKey[]>;
-
   /** The bytes the owner's quota counts: Files not purged, except those Beztack trashed. */
-  sumStoredBytes(owner: { ownerType: FileOwnerType; ownerId: string }): Promise<number>;
+  sumStoredBytes(owner: OwnerKey): Promise<number>;
 
   /**
    * The owner's Files in any state but `purged`, counted and summed per
    * Uploader, in no particular order.
    */
-  sumStoredBytesByUploader(owner: {
-    ownerType: FileOwnerType;
-    ownerId: string;
-  }): Promise<Array<{ uploaderId: string; fileCount: number; totalSize: number }>>;
+  sumStoredBytesByUploader(
+    owner: OwnerKey,
+  ): Promise<Array<{ uploaderId: string; fileCount: number; totalSize: number }>>;
 
   /** The owner's Files one Uploader put there, any state but `purged`, newest first. */
-  findUploaderFiles(filter: {
-    ownerType: FileOwnerType;
-    ownerId: string;
-    uploaderId: string;
-  }): Promise<FileRecord[]>;
+  findUploaderFiles(filter: OwnerKey & { uploaderId: string }): Promise<FileRecord[]>;
 
   /**
    * Trash, by Beztack at `at`, every pending or attached File of the owner,
    * leaving their Attachments live. Answers how many it trashed.
    */
-  trashOwnerFiles(owner: { ownerType: FileOwnerType; ownerId: string }, at: Date): Promise<number>;
+  trashOwnerFiles(owner: OwnerKey, at: Date): Promise<number>;
 
   /**
    * Replace `uploaderId` on every organization's Files with a pseudonym, one

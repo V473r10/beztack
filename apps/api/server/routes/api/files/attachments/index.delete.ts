@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery } from "h3";
 import { z } from "zod";
 import { files } from "@/server/domain/files";
+import { toFilesActor } from "@/server/utils/files-actor";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 import { requireAuth } from "@/server/utils/membership";
 
@@ -21,7 +22,7 @@ export default defineEventHandler(async (event) => {
   try {
     const query = detachSchema.parse(getQuery(event));
     const file = await files.detach({
-      actor: { userId: auth.user.id, activeOrganizationId: auth.session.activeOrganizationId },
+      actor: toFilesActor(auth),
       fileId: query.fileId,
       record: { type: query.recordType, id: query.recordId },
       slot: query.slot,

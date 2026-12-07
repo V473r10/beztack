@@ -166,7 +166,6 @@ describe("after the grace period", () => {
     expect(await files.resolveLink(attached.id)).toEqual({ type: "placeholder" });
     for (const write of [
       files.attach({ actor: MEMBER, fileId: pending.id, record: PRODUCT, slot: "gallery" }),
-      files.detach({ actor: MEMBER, fileId: attached.id, record: PRODUCT, slot: "photo" }),
       files.requestUpload({ actor: MEMBER, kind: "product-photo", size: 1, type: "image/jpeg" }),
     ]) {
       expect((await refusal(write)).code).toMatch(/^storage_(read_only|overage)$/);
@@ -202,6 +201,21 @@ describe("after the grace period", () => {
     expect(await files.storageOverage(ORG)).toBeNull();
     expect((await files.resolveLink(attached.id)).type).toBe("redirect");
     await files.detach({ actor: MEMBER, fileId: attached.id, record: PRODUCT, slot: "photo" });
+  });
+
+  it("detaching a File's last Attachment still trashes it, like trashing it does", async () => {
+    const { files, attached } = await readOnlyWorld();
+    files.advance(30 * DAY_MS);
+
+    const detached = await files.detach({
+      actor: MEMBER,
+      fileId: attached.id,
+      record: PRODUCT,
+      slot: "photo",
+    });
+
+    expect(detached.state).toBe("trashed");
+    expect(await files.attachments({ actor: MEMBER, record: PRODUCT })).toEqual([]);
   });
 });
 
@@ -427,8 +441,24 @@ describe("day 180", () => {
     files.advance(20 * DAY_MS);
     const step = await files.stepOverages();
 
-    expect(step).toEqual({ ended: 1, notices: 0, trashedFiles: 0 });
+    expect(step).toEqual({ started: 0, ended: 1, notices: 0, trashedFiles: 0 });
     expect((await files.resolveLink(photo.id)).type).toBe("redirect");
+  });
+});
+
+describe("the daily step", () => {
+  it("starts the overage of a File owner whose Membership lapsed with no billing event", async () => {
+    const files = world();
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    // The paid period ends: the quota drops, and no webhook says so.
+    files.setQuota(1);
+
+    files.advance(DAY_MS);
+    const step = await files.stepOverages();
+
+    expect(step).toEqual({ started: 1, ended: 0, notices: 1, trashedFiles: 0 });
+    expect((await files.storageOverage(ORG))?.startedAt).toEqual(files.now());
+    expect(files.overageNotices.map((notice) => notice.kind)).toEqual(["started"]);
   });
 });
 

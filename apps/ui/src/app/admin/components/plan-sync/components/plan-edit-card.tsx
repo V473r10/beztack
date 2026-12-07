@@ -47,9 +47,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MAX_FEATURES_DISPLAY, TIER_OPTIONS } from "../constants";
-import { planToEditState, storageLimitPreview, storageLimitWarning } from "../helpers";
+import { planToEditState, quotaChangePreview, quotaChangeWarning } from "../helpers";
 import { useUpdatePlanMutation } from "../hooks";
-import type { DbPlan, EditState, StorageLimitPreview } from "../types";
+import type { DbPlan, EditState, QuotaChangePreview } from "../types";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Edit card has many fields
 export function PlanEditCard({
@@ -67,10 +67,10 @@ export function PlanEditCard({
 }) {
   const [editState, setEditState] = useState<EditState>(planToEditState(plan));
   const updateMutation = useUpdatePlanMutation();
-  // A lowered storage limit, held until the App admin confirms its preview.
+  // An edit that lowers Storage quotas, held until the App admin confirms its preview.
   const [confirming, setConfirming] = useState<{
     data: Record<string, unknown>;
-    preview: StorageLimitPreview;
+    preview: QuotaChangePreview;
   } | null>(null);
 
   const save = (data: Record<string, unknown>) => {
@@ -79,7 +79,7 @@ export function PlanEditCard({
       {
         onSuccess: () => onCancelEdit(),
         onError: (error) => {
-          const preview = storageLimitPreview(error);
+          const preview = quotaChangePreview(error);
           if (preview) {
             setConfirming({ data, preview });
           }
@@ -126,9 +126,9 @@ export function PlanEditCard({
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Lower this plan's storage limit?</AlertDialogTitle>
+              <AlertDialogTitle>Lower Storage quotas?</AlertDialogTitle>
               <AlertDialogDescription>
-                {confirming && storageLimitWarning(confirming.preview)} Their uploads stop at once
+                {confirming && quotaChangeWarning(confirming.preview)} Their uploads stop at once
                 and a grace period starts, which does not use up their yearly allowance.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -137,7 +137,7 @@ export function PlanEditCard({
               <AlertDialogAction
                 onClick={() => confirming && save({ ...confirming.data, confirm: true })}
               >
-                Lower the limit
+                Lower the quotas
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

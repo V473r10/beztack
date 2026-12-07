@@ -66,12 +66,14 @@
  *   Those Files stay with the organization.
  * - Storage overage (ADR 0010): `recalculateOverage` compares usage with the
  *   quota and is the only way an overage starts or ends; billing changes,
- *   purges, upload requests and the daily step call it. Uploads (and
+ *   purges, upload requests and the daily step (every owner storing Files,
+ *   so a Membership that lapses with no billing event is noticed) call it. Uploads (and
  *   completions in flight) stop at once. Grace is the tier's (30 days by
  *   default), capped by what is left of 30 days per rolling 12 months; a
  *   catalog edit's grace does not draw from it. After the grace period,
- *   attaching, detaching and restoring are refused and Public Files answer a
- *   placeholder; reads, trash and purge still work. At day 180, once the
+ *   attaching and restoring are refused and Public Files answer a
+ *   placeholder; reads, detaching (which trashes a File's last Attachment),
+ *   trash and purge still work. At day 180, once the
  *   1-day notice went out at least 12 hours earlier, Beztack trashes the
  *   newest Files until the owner is back under its quota: they stop counting,
  *   keep their Attachments, and restoring one needs room under the quota.
@@ -277,7 +279,10 @@ export interface Files {
 
   /**
    * Check the Staged upload, promote it under the File owner's prefix and
-   * record a Pending File. Only the Uploader completes, once.
+   * record a Pending File. Only the Uploader completes, once. A File stored
+   * bigger than its reservation (a re-encoded image) must still fit under
+   * the Storage quota, checked under the File owner's lock, or it is refused
+   * with `storage_quota_reached`: uploads never start an overage (ADR 0010).
    */
   completeUpload(input: { actor: FilesActor; uploadId: string }): Promise<FileSummary>;
 
@@ -298,7 +303,8 @@ export interface Files {
 
   /**
    * Remove one Attachment, with the record type's change check. Removing the
-   * File's last Attachment trashes the File.
+   * File's last Attachment trashes the File. Allowed while the File owner's
+   * overage makes its Files read-only, as trashing is.
    */
   detach(input: {
     actor: FilesActor;
@@ -479,16 +485,17 @@ export interface Files {
   previewQuotaChange(input: { change: ContributionChange }): Promise<QuotaChangePreview>;
 
   /**
-   * The daily overage step: recalculate every File owner in an overage
-   * (ending those back under their quota), send the notices that are due,
-   * and at day 180 trash the newest Files of those still over.
+   * The daily overage step: recalculate every File owner storing Files or in
+   * an overage (starting the overages of owners whose Membership lapsed with
+   * no billing event, ending those back under their quota), send the notices
+   * that are due, and at day 180 trash the newest Files of those still over.
    */
   stepOverages(): Promise<OverageStep>;
 }
 
 /**
  * A change in what one entitlement contributes to Storage quotas: a tier's
- * catalog row whose storage limit an App admin edits, later a seat removed.
+ * catalog row whose `storageBytes` an App admin edits, later a seat removed.
  * Every contribution of that `kind` and `id` (and, when given, `source`)
  * contributes `bytes` afterwards.
  */
@@ -565,6 +572,8 @@ export type OverageNotice = {
 };
 
 export type OverageStep = {
+  /** Overages that started, such as when a Membership lapsed on its date. */
+  started: number;
   /** Overages that ended because their owner was back under its quota. */
   ended: number;
   /** Notices sent. */

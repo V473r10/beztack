@@ -143,6 +143,12 @@ export type SubscriptionProjectionDependencies = {
   subscriptionMode: MembershipTargetType;
   planChangeStore?: PlanChangeProjectionStore;
   now?: () => Date;
+  /**
+   * Runs once after an event is processed, with whom it touched: a
+   * Downgrade, cancellation, unpaid period or revocation may lower their
+   * Storage quota. It must not throw, since the event is already projected.
+   */
+  onMembershipChange?: (touched: SubscriptionProjectionOutcome["touched"]) => Promise<void>;
 };
 
 export type SubscriptionProjectionOutcomeStatus = "processed" | "skipped" | "duplicate" | "failed";
@@ -881,6 +887,7 @@ export async function projectSubscriptionProviderEvent(
 
   await dependencies.store.markWebhookLogReceived(logEntry.id);
 
+  let outcome: SubscriptionProjectionOutcome;
   try {
     const workResult = await executeProjectionWork({
       envelope,
@@ -890,7 +897,7 @@ export async function projectSubscriptionProviderEvent(
 
     await dependencies.store.markWebhookLogProcessed(logEntry.id);
 
-    return {
+    outcome = {
       status: workResult.status,
       provider: envelope.provider,
       eventType: envelope.eventType,
@@ -914,6 +921,11 @@ export async function projectSubscriptionProviderEvent(
       error: errorMessage,
     };
   }
+
+  if (outcome.status === "processed") {
+    await dependencies.onMembershipChange?.(outcome.touched);
+  }
+  return outcome;
 }
 
 function getObjectPath(source: unknown, path: string[]): unknown {
@@ -1467,11 +1479,14 @@ export async function getDefaultSubscriptionProjectionDependencies(provider?: {
   cancelSubscription(subscriptionId: string, immediately?: boolean): Promise<unknown>;
   updateSubscription: PaymentProviderAdapter["updateSubscription"];
 }): Promise<SubscriptionProjectionDependencies> {
-  const [{ env }, store, planChangeStore] = await Promise.all([
-    import("@/env"),
-    createDbSubscriptionProjectionStore(),
-    createDbPendingPlanChangeActivationStore(),
-  ]);
+  const [{ env }, store, planChangeStore, { recalculateAfterMembershipChange }] = await Promise.all(
+    [
+      import("@/env"),
+      createDbSubscriptionProjectionStore(),
+      createDbPendingPlanChangeActivationStore(),
+      import("./storage-overage-triggers"),
+    ],
+  );
   const projectionProvider =
     provider?.provider === "mercadopago" || !provider
       ? await createMercadoPagoSubscriptionProjectionProvider()
@@ -1482,5 +1497,6 @@ export async function getDefaultSubscriptionProjectionDependencies(provider?: {
     provider: projectionProvider,
     subscriptionMode: env.SUBSCRIPTION_MODE,
     planChangeStore,
+    onMembershipChange: recalculateAfterMembershipChange,
   };
 }

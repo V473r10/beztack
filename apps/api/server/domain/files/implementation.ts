@@ -14,28 +14,25 @@ import {
   type RecordRef,
   type RecordTypeDeclaration,
   type OperatorNotice,
-  type OverageCause,
   type OverageNotice,
-  type OverageNoticeKind,
-  type OverageStep,
-  type QuotaChangePreview,
   type Reconciliation,
-  type StorageOverage,
   type StagingSweep,
   type StorageInstance,
   type UploaderPurge,
   type UploaderTrash,
   type UploadLink,
 } from "./contract";
+import { formatBytes } from "./internal/format-bytes";
 import { inspect, inspects } from "./internal/inspection";
-import type {
-  AttachmentRecord,
-  FileRecord,
-  FileRegistry,
-  LockedFiles,
-  LockedOwner,
-  OverageRecord,
-  UploadRecord,
+import { createOverages, DEFAULT_GRACE_DAYS } from "./internal/overage";
+import {
+  type AttachmentRecord,
+  type FileRecord,
+  type FileRegistry,
+  fileOwnerOf,
+  type LockedFiles,
+  ownerKey,
+  type UploadRecord,
 } from "./internal/registry";
 
 /** How long an upload link stays valid. */
@@ -62,33 +59,6 @@ export const ORPHAN_AFTER_MS = DAY_MS;
 
 /** How long a Trashed File can be restored before the daily cleanup purges it. */
 export const DEFAULT_TRASH_RETENTION_MS = 30 * DAY_MS;
-
-/** A tier's grace period when the Pricing catalog sets none. */
-export const DEFAULT_GRACE_DAYS = 30;
-
-/** The grace days a File owner may use up per rolling 12 months (ADR 0010). */
-export const GRACE_ALLOWANCE_DAYS = 30;
-
-const ALLOWANCE_WINDOW_MS = 365 * DAY_MS;
-
-/** How long after an overage starts Beztack trashes the newest Files. */
-export const TRASH_AFTER_DAYS = 180;
-
-/** How long before the grace period ends its notice goes out. */
-export const GRACE_ENDING_NOTICE_DAYS = 3;
-
-/** The notices before day 180, most urgent last. */
-const TRASH_NOTICES: ReadonlyArray<{ kind: OverageNoticeKind; days: number }> = [
-  { kind: "trash_in_30_days", days: 30 },
-  { kind: "trash_in_7_days", days: 7 },
-  { kind: "trash_in_1_day", days: 1 },
-];
-
-/**
- * How long before trashing the 1-day notice must have gone out: a daily job
- * that missed days sends it first and trashes on a later run.
- */
-export const LAST_NOTICE_LEAD_MS = 12 * 60 * 60 * 1000;
 
 const STAGING_PREFIX = "staging/";
 
@@ -125,16 +95,14 @@ function filePath(fileId: string): string {
   return `/files/${fileId}`;
 }
 
-const KB = 1024;
-const MB = KB * KB;
-
-/** "800 bytes", "12.5 KB", "5 MB". */
-function formatBytes(bytes: number): string {
-  if (bytes < KB) {
-    return `${bytes} bytes`;
+/** A purge cannot be undone: it needs `confirm: true`. */
+function requirePurgeConfirmation(confirm: boolean, what: "this file" | "these files"): void {
+  if (confirm !== true) {
+    throw new FilesError(
+      "purge_confirmation_required",
+      `Confirm that you want to purge ${what}: it is removed for good and cannot be undone.`,
+    );
   }
-  const [value, unit] = bytes < MB ? [bytes / KB, "KB"] : [bytes / MB, "MB"];
-  return `${Number(value.toFixed(1))} ${unit}`;
 }
 
 function describeTypes(types: readonly string[]): string {
@@ -219,7 +187,6 @@ const refusingRegistry: FileRegistry = {
   withLockedOwner: () => Promise.reject(new Error("Files: no File registry configured")),
   findActiveOverage: () => Promise.reject(new Error("Files: no File registry configured")),
   findOwners: () => Promise.reject(new Error("Files: no File registry configured")),
-  findOwnersInOverage: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
   findUploaderFiles: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytesByUploader: () => Promise.reject(new Error("Files: no File registry configured")),
@@ -245,7 +212,7 @@ function toSummary(file: FileRecord): FileSummary {
   return {
     id: file.id,
     kind: file.kind,
-    owner: { type: file.ownerType, id: file.ownerId },
+    owner: fileOwnerOf(file),
     uploaderId: file.uploaderId,
     size: file.size,
     type: file.contentType,
@@ -494,13 +461,13 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     return organizationId;
   }
 
-  /** Delete a locked File's bytes, then its row: a failed delete leaves the row to retry. */
-  async function removeFile(locked: LockedFiles, file: FileRecord): Promise<void> {
+  /** Purge a locked File: its bytes, then its row, so a failed purge leaves the row to retry. */
+  async function purgeLocked(locked: LockedFiles, file: FileRecord): Promise<void> {
     const instance = storage(file.storageLocation);
     if (await instance.adapter.exists(file.key)) {
       await instance.adapter.delete(file.key);
     }
-    await locked.deleteFile(file.id);
+    await locked.purgeFile(file.id);
   }
 
   async function signLink(instance: StorageInstance, upload: UploadRecord): Promise<UploadLink> {
@@ -547,223 +514,16 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     return upload;
   }
 
-  function ownerKey(owner: FileOwner) {
-    return { ownerType: owner.type, ownerId: owner.id };
-  }
-
-  function toOverage(record: OverageRecord): StorageOverage {
-    return {
-      owner: { type: record.ownerType, id: record.ownerId },
-      startedAt: record.startedAt,
-      readOnlyAt: record.readOnlyAt,
-      trashAt: record.trashAt,
-      consumesAllowance: record.consumesAllowance,
-      phase: now() >= record.readOnlyAt ? "read_only" : "grace",
-    };
-  }
-
-  /**
-   * The grace left in the owner's allowance: 30 days per rolling 12 months,
-   * less the grace each earlier overage that drew from it actually used.
-   */
-  async function graceLeftMs(locked: LockedOwner, at: Date): Promise<number> {
-    const windowStart = new Date(at.getTime() - ALLOWANCE_WINDOW_MS);
-    let used = 0;
-    for (const past of await locked.overagesWithGraceAfter(windowStart)) {
-      if (!past.consumesAllowance) {
-        continue;
-      }
-      const from = Math.max(past.startedAt.getTime(), windowStart.getTime());
-      const to = Math.min((past.endedAt ?? at).getTime(), past.readOnlyAt.getTime());
-      used += Math.max(0, to - from);
-    }
-    return Math.max(0, GRACE_ALLOWANCE_DAYS * DAY_MS - used);
-  }
-
-  type Recalculation = { overage: OverageRecord | null; ended: boolean };
-
-  /** Under the owner's lock: start, keep or end its overage. */
-  async function recalculate(
-    owner: FileOwner,
-    quota: number | null,
-    cause: OverageCause,
-  ): Promise<Recalculation> {
-    // Read before the lock: a tier's grace days come from outside the registry.
-    const tierGraceMs = Math.max(0, await graceDays(owner)) * DAY_MS;
-    return await registry.withLockedOwner(ownerKey(owner), async (locked) => {
-      const active = await locked.activeOverage();
-      const over = quota !== null && (await locked.countedBytes()) > quota;
-      const at = now();
-      if (!over) {
-        if (active) {
-          await locked.updateOverage(active.id, { endedAt: at });
-        }
-        return { overage: null, ended: active !== null };
-      }
-      if (active) {
-        return { overage: active, ended: false };
-      }
-      // A catalog edit is Beztack's doing: its grace does not use the allowance.
-      const consumesAllowance = cause !== "catalog_edit";
-      const graceMs = consumesAllowance
-        ? Math.min(tierGraceMs, await graceLeftMs(locked, at))
-        : tierGraceMs;
-      const overage: OverageRecord = {
-        id: newId(),
-        ownerType: owner.type,
-        ownerId: owner.id,
-        startedAt: at,
-        readOnlyAt: new Date(at.getTime() + graceMs),
-        trashAt: new Date(at.getTime() + TRASH_AFTER_DAYS * DAY_MS),
-        consumesAllowance,
-        endedAt: null,
-        notices: {},
-      };
-      await locked.addOverage(overage);
-      return { overage, ended: false };
-    });
-  }
-
-  /** The notices due at `at` not yet claimed, and the overtaken ones to claim unsent. */
-  function dueNotices(overage: OverageRecord, at: Date) {
-    const send: OverageNoticeKind[] = [];
-    const skip: OverageNoticeKind[] = [];
-    const time = at.getTime();
-    if (!overage.notices.started) {
-      send.push("started");
-    }
-    const graceEndsAt = overage.readOnlyAt.getTime();
-    const noticeLead = GRACE_ENDING_NOTICE_DAYS * DAY_MS;
-    // A grace period this short is announced by the start notice alone.
-    if (
-      !overage.notices.grace_ending &&
-      graceEndsAt - overage.startedAt.getTime() > noticeLead &&
-      time >= graceEndsAt - noticeLead &&
-      time < graceEndsAt
-    ) {
-      send.push("grace_ending");
-    }
-    const due = TRASH_NOTICES.filter(
-      ({ kind, days }) =>
-        !overage.notices[kind] && time >= overage.trashAt.getTime() - days * DAY_MS,
-    );
-    const latest = due.at(-1);
-    if (latest) {
-      // A job that missed days sends only the most urgent one.
-      send.push(latest.kind);
-      skip.push(...due.slice(0, -1).map(({ kind }) => kind));
-    }
-    return { send, skip };
-  }
-
-  /**
-   * Send the overage's due notices, each once: claimed under the owner's
-   * lock first, and released again if sending fails, so a later step retries.
-   */
-  async function deliverNotices(owner: FileOwner, quota: number): Promise<number> {
-    const claimed = await registry.withLockedOwner(ownerKey(owner), async (locked) => {
-      const overage = await locked.activeOverage();
-      if (!overage) {
-        return null;
-      }
-      const at = now();
-      const { send, skip } = dueNotices(overage, at);
-      if (send.length === 0 && skip.length === 0) {
-        return null;
-      }
-      const notices = { ...overage.notices };
-      for (const kind of [...skip, ...send]) {
-        notices[kind] = at;
-      }
-      await locked.updateOverage(overage.id, { notices });
-      return { overage: { ...overage, notices }, send, usedBytes: await locked.countedBytes() };
-    });
-    if (!claimed) {
-      return 0;
-    }
-    let sent = 0;
-    for (const kind of claimed.send) {
-      try {
-        await notifyOwner({
-          kind,
-          overage: toOverage(claimed.overage),
-          usedBytes: claimed.usedBytes,
-          quotaBytes: quota,
-        });
-        sent += 1;
-      } catch (error) {
-        await registry.withLockedOwner(ownerKey(owner), async (locked) => {
-          const overage = await locked.activeOverage();
-          if (overage) {
-            const notices = { ...overage.notices };
-            delete notices[kind];
-            await locked.updateOverage(overage.id, { notices });
-          }
-        });
-        throw error;
-      }
-    }
-    return sent;
-  }
-
-  /** Recalculate against the quota, then send the notices that made due. */
-  async function recalculateAndNotify(
-    owner: FileOwner,
-    quota: number | null,
-    cause: OverageCause,
-  ): Promise<Recalculation & { notices: number }> {
-    const result = await recalculate(owner, quota, cause);
-    const notices = result.overage && quota !== null ? await deliverNotices(owner, quota) : 0;
-    return { ...result, notices };
-  }
-
-  /** The owner's quota when no signed-in user asks: a job or a billing event. */
-  async function ownerQuota(owner: FileOwner): Promise<number | null> {
-    return await storageQuota({ owner, actorUserId: null });
-  }
-
-  /** Refuse a change to the owner's Files while its overage makes them read-only. */
-  async function requireWritable(owner: FileOwner): Promise<void> {
-    const overage = await registry.findActiveOverage(ownerKey(owner));
-    if (overage && now() >= overage.readOnlyAt) {
-      throw new FilesError(
-        "storage_read_only",
-        "These files are read-only because storage is over its quota. Delete files or upgrade to change them again.",
-      );
-    }
-  }
-
-  /**
-   * Day 180: trash the owner's newest Files until it is back under its
-   * quota. They stop counting and keep their Attachments, so restoring one
-   * puts it back where it was.
-   */
-  async function trashNewest(owner: FileOwner, quota: number): Promise<number> {
-    return await registry.withLockedOwner(ownerKey(owner), async (locked) => {
-      let usedBytes = await locked.countedBytes();
-      let trashed = 0;
-      const at = now();
-      for (const candidate of await locked.countedFilesNewestFirst()) {
-        if (usedBytes <= quota) {
-          break;
-        }
-        const file = await locked.lockFile(candidate.id);
-        if (!file || file.trashedBy === "beztack") {
-          continue;
-        }
-        // An owner-trashed File keeps its time, so restoring it still finds
-        // the Attachments removed then.
-        await locked.updateFile(file.id, {
-          state: "trashed",
-          trashedAt: file.state === "trashed" ? file.trashedAt : at,
-          trashedBy: "beztack",
-        });
-        usedBytes -= file.size;
-        trashed += 1;
-      }
-      return trashed;
-    });
-  }
+  const overages = createOverages({
+    registry,
+    storageQuota,
+    storageQuotaChange,
+    graceDays,
+    notifyOwner,
+    now,
+    newId,
+  });
+  const { recalculate, recalculateAndNotify, requireWritable } = overages;
 
   const files: Files = {
     async requestUpload({ actor, kind: kindName, size, type }) {
@@ -799,7 +559,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       ) {
         throw new FilesError(
           "storage_overage",
-          "Storage is over its quota, so uploads are paused. Delete files or upgrade to upload again.",
+          "Storage is over its quota, so uploads are paused. Purge files from the trash or upgrade to upload again.",
         );
       }
       const refusal = await registry.reserveUpload(
@@ -896,7 +656,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
               decision: { status: "refused" as const },
               result: new FilesError(
                 "storage_overage",
-                "Storage is over its quota, so uploads are paused. Delete files or upgrade to upload again.",
+                "Storage is over its quota, so uploads are paused. Purge files from the trash or upgrade to upload again.",
               ),
             };
           }
@@ -919,7 +679,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           }
 
           const fileId = newId();
-          const owner: FileOwner = { type: upload.ownerType, id: upload.ownerId };
+          const owner = fileOwnerOf(upload);
           const key = `${ownerPrefix(owner)}/${upload.kind}/${fileId}`;
           const kind = declaration.kinds[upload.kind];
           const stored = {
@@ -960,6 +720,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           }
           await instance.adapter.delete(stagingKey(upload.id));
 
+          const grew = stored.size > upload.size;
           const file: FileRecord = {
             id: fileId,
             uploadId: upload.id,
@@ -978,7 +739,29 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
             trashedBy: null,
             pendingSince: now(),
           };
-          return { decision: { status: "completed" as const, file }, result: file };
+          // The reservation held the declared size. A re-encoded image that
+          // grew must still fit, or uploads could start an overage (ADR 0010).
+          const quota = grew ? await storageQuota({ owner, actorUserId: actor.userId }) : null;
+          const quotaCheck =
+            quota === null
+              ? undefined
+              : {
+                  inFlightSince: new Date(now().getTime() - COMPLETION_GRACE_MS),
+                  refusal: async ({ storedBytes }: { storedBytes: number }) => {
+                    if (storedBytes + file.size <= quota) {
+                      return null;
+                    }
+                    await instance.adapter.delete(key);
+                    return new FilesError(
+                      "storage_quota_reached",
+                      `There are ${formatBytes(Math.max(0, quota - storedBytes))} of storage left; this file is ${formatBytes(file.size)} once stored. Free up space or upgrade to upload it.`,
+                    );
+                  },
+                };
+          return {
+            decision: { status: "completed" as const, file, quotaCheck },
+            result: file as FileRecord | FilesError,
+          };
         },
       );
 
@@ -1044,7 +827,8 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         if (!(file && attachment)) {
           throw new FilesError("attachment_not_found", "This record has no such attachment.");
         }
-        await requireWritable({ type: file.ownerType, id: file.ownerId });
+        // Allowed while read-only: removing the last Attachment trashes the
+        // File, and read-only Files can still be trashed (ADR 0010).
         const at = now();
         await removeAttachment(locked, attachment, at);
         return toSummary((await locked.lockFile(fileId)) ?? file);
@@ -1099,7 +883,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       if (!found) {
         throw new FilesError("file_not_found", "There is no such file in the trash.");
       }
-      const owner: FileOwner = { type: found.ownerType, id: found.ownerId };
+      const owner = fileOwnerOf(found);
       // Read only for Files Beztack trashed: they need room to come back.
       const quota =
         found.trashedBy === "beztack"
@@ -1145,12 +929,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async purge({ actor, fileId, confirm }) {
-      if (confirm !== true) {
-        throw new FilesError(
-          "purge_confirmation_required",
-          "Confirm that you want to delete this file for good: it cannot be undone.",
-        );
-      }
+      requirePurgeConfirmation(confirm, "this file");
       const purged = await registry.withLockedFiles(async (locked) => {
         const file = await locked.lockFile(fileId);
         if (!file || file.state !== "trashed") {
@@ -1159,14 +938,14 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         if (!(await actsForOwner(actor, file))) {
           throw new FilesError(
             "purge_not_allowed",
-            "Only an organization admin can delete its files for good.",
+            "Only an organization admin can purge its files.",
           );
         }
-        await removeFile(locked, file);
+        await purgeLocked(locked, file);
         return file;
       });
       // Purging is how an owner gets back under its quota: the overage ends at once.
-      const owner: FileOwner = { type: purged.ownerType, id: purged.ownerId };
+      const owner = fileOwnerOf(purged);
       if (await registry.findActiveOverage(ownerKey(owner))) {
         await recalculate(
           owner,
@@ -1240,12 +1019,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async purgeUploaderFiles({ actor, uploaderId, confirm }) {
-      if (confirm !== true) {
-        throw new FilesError(
-          "purge_confirmation_required",
-          "Confirm that you want to delete these files for good: it cannot be undone.",
-        );
-      }
+      requirePurgeConfirmation(confirm, "these files");
       const organizationId = await adminOrganization(actor);
       const outcome: UploaderPurge = { purgedFiles: 0, freedSize: 0 };
       const rows = await registry.findUploaderFiles({
@@ -1352,7 +1126,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async storageUsed(owner) {
-      return await registry.sumStoredBytes({ ownerType: owner.type, ownerId: owner.id });
+      return await registry.sumStoredBytes(ownerKey(owner));
     },
 
     async sweepStaging() {
@@ -1395,7 +1169,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           if (!(file?.state === "trashed" && file.trashedAt && file.trashedAt < before)) {
             return 0;
           }
-          await removeFile(locked, file);
+          await purgeLocked(locked, file);
           return 1;
         });
       }
@@ -1413,7 +1187,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
           if (!(file?.state === "pending" && file.pendingSince && file.pendingSince < before)) {
             return 0;
           }
-          await removeFile(locked, file);
+          await purgeLocked(locked, file);
           return 1;
         });
       }
@@ -1492,90 +1266,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
       return { totalBytes, thresholdBytes: storageAlarmBytes, notified: true };
     },
 
-    async recalculateOverage({ owner, cause = "entitlements" }) {
-      // Billing events reach every owner: one storing nothing needs no quota.
-      if (
-        !(await registry.findActiveOverage(ownerKey(owner))) &&
-        (await registry.sumStoredBytes(ownerKey(owner))) === 0
-      ) {
-        return null;
-      }
-      const { overage } = await recalculateAndNotify(owner, await ownerQuota(owner), cause);
-      return overage ? toOverage(overage) : null;
-    },
-
-    async recalculateAllOverages({ cause }) {
-      const result = { started: 0, ended: 0 };
-      for (const key of await registry.findOwners()) {
-        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
-        const before = await registry.findActiveOverage(key);
-        const after = await recalculateAndNotify(owner, await ownerQuota(owner), cause);
-        result.started += !before && after.overage ? 1 : 0;
-        result.ended += after.ended ? 1 : 0;
-      }
-      return result;
-    },
-
-    async storageOverage(owner) {
-      const overage = await registry.findActiveOverage(ownerKey(owner));
-      return overage ? toOverage(overage) : null;
-    },
-
-    async previewQuotaChange({ change }) {
-      const owners =
-        change.owners?.map(ownerKey) ??
-        (await registry.findOwners()).map(({ ownerType, ownerId }) => ({ ownerType, ownerId }));
-      const preview: QuotaChangePreview = { owners: [], excessBytes: 0 };
-      for (const key of owners) {
-        const usedBytes = await registry.sumStoredBytes(key);
-        if (usedBytes === 0) {
-          continue;
-        }
-        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
-        const { before, after } = await storageQuotaChange({ owner, change });
-        const excessBefore = before === null ? 0 : Math.max(0, usedBytes - before);
-        if (after === null || usedBytes - after <= excessBefore) {
-          continue;
-        }
-        const excessBytes = usedBytes - after;
-        preview.owners.push({ owner, usedBytes, quotaBytes: after, excessBytes });
-        preview.excessBytes += excessBytes;
-      }
-      return preview;
-    },
-
-    async stepOverages() {
-      const step: OverageStep = { ended: 0, notices: 0, trashedFiles: 0 };
-      const failures: unknown[] = [];
-      for (const key of await registry.findOwnersInOverage()) {
-        const owner: FileOwner = { type: key.ownerType, id: key.ownerId };
-        // One owner failing never holds up the others.
-        try {
-          const quota = await ownerQuota(owner);
-          const result = await recalculateAndNotify(owner, quota, "entitlements");
-          step.ended += result.ended ? 1 : 0;
-          step.notices += result.notices;
-          const overage = result.overage;
-          const lastNotice = overage?.notices.trash_in_1_day;
-          if (
-            !(overage && quota !== null && lastNotice) ||
-            now() < overage.trashAt ||
-            now().getTime() - lastNotice.getTime() < LAST_NOTICE_LEAD_MS
-          ) {
-            continue;
-          }
-          step.trashedFiles += await trashNewest(owner, quota);
-          const after = await recalculate(owner, quota, "entitlements");
-          step.ended += after.ended ? 1 : 0;
-        } catch (error) {
-          failures.push(error);
-        }
-      }
-      if (failures.length > 0) {
-        throw new AggregateError(failures, `Files: ${failures.length} overage step(s) failed`);
-      }
-      return step;
-    },
+    ...overages.methods,
   };
 
   return files;

@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery } from "h3";
 import { z } from "zod";
 import { files } from "@/server/domain/files";
+import { toFilesActor } from "@/server/utils/files-actor";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 import { requireAuth } from "@/server/utils/membership";
 
@@ -16,7 +17,7 @@ export default defineEventHandler(async (event) => {
   try {
     const query = listSchema.parse(getQuery(event));
     const attachments = await files.attachments({
-      actor: { userId: auth.user.id, activeOrganizationId: auth.session.activeOrganizationId },
+      actor: toFilesActor(auth),
       record: { type: query.recordType, id: query.recordId },
     });
     return { attachments };

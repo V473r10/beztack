@@ -81,6 +81,19 @@ export async function testImage(
   return new Uint8Array(await image.toBuffer());
 }
 
+/**
+ * A noisy JPEG at a low quality: promotion's re-encoding at REENCODE_QUALITY
+ * stores it bigger than it was uploaded.
+ */
+export async function roughTestPhoto(): Promise<Uint8Array> {
+  const noise = { type: "gaussian" as const, mean: 128, sigma: 40 };
+  return new Uint8Array(
+    await sharp({ create: { width: 48, height: 48, channels: 3, background: "#808080", noise } })
+      .jpeg({ quality: 5 })
+      .toBuffer(),
+  );
+}
+
 /** A record of the test record type: a product of one organization. */
 export type TestRecord = {
   organizationId: string;
@@ -188,7 +201,7 @@ export function createMemoryFileRegistry(): FileRegistry & {
         Object.assign(row, change);
       }
     },
-    async deleteFile(fileId) {
+    async purgeFile(fileId) {
       const keptFiles = files.filter((row) => row.id !== fileId);
       const keptAttachments = attachments.filter((row) => row.fileId !== fileId);
       files.splice(0, files.length, ...keptFiles);
@@ -266,12 +279,6 @@ export function createMemoryFileRegistry(): FileRegistry & {
       return [...keys.values()];
     },
 
-    async findOwnersInOverage() {
-      return overages
-        .filter((row) => row.endedAt === null)
-        .map((row) => ({ ownerType: row.ownerType, ownerId: row.ownerId }));
-    },
-
     async withLockedFiles(work) {
       const run = fileLock.catch(() => undefined).then(() => work(locked));
       fileLock = run;
@@ -336,13 +343,31 @@ export function createMemoryFileRegistry(): FileRegistry & {
         .then(async () => {
           const upload = uploads.find((row) => row.id === uploadId) ?? null;
           const { decision, result } = await decide(upload ? { ...upload } : null);
-          if (upload) {
-            upload.status = decision.status;
+          let refusal = null;
+          if (decision.status === "completed" && decision.quotaCheck) {
+            const { file } = decision;
+            const { inFlightSince } = decision.quotaCheck;
+            const mine = ownedBy({ ownerType: file.ownerType, ownerId: file.ownerId });
+            refusal = await decision.quotaCheck.refusal({
+              storedBytes: [
+                ...files.filter((row) => mine(row) && counted(row)),
+                ...uploads.filter(
+                  (row) =>
+                    mine(row) &&
+                    row.id !== uploadId &&
+                    row.status === "uploading" &&
+                    row.expiresAt > inFlightSince,
+                ),
+              ].reduce((total, row) => total + row.size, 0),
+            });
           }
-          if (decision.status === "completed") {
+          if (upload) {
+            upload.status = refusal === null ? decision.status : "refused";
+          }
+          if (decision.status === "completed" && refusal === null) {
             files.push({ ...decision.file });
           }
-          return result;
+          return refusal ?? result;
         });
       locks.set(uploadId, run);
       return await run;

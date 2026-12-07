@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { FilesError } from "./contract";
-import { createFilesTestModule, createMemoryFileRegistry, testImage } from "./testing";
+import {
+  createFilesTestModule,
+  createMemoryFileRegistry,
+  roughTestPhoto,
+  testImage,
+} from "./testing";
 
 const MB = 1024 * 1024;
 const MEMBER = { userId: "user_member", activeOrganizationId: "org_1" };
@@ -764,9 +769,58 @@ describe("inspecting bytes during promotion", () => {
       hash: createHash("sha256").update(pdf).digest("hex"),
     });
   });
+
+  it.each(["application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"])(
+    "accepts a legacy Office document declared as %s, keeping that type",
+    async (type) => {
+      // .doc, .xls and .ppt share one container format, detected as application/x-cfb.
+      const legacyOffice = new Uint8Array(1024);
+      legacyOffice.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+      const files = world({
+        kinds: {
+          "office-document": {
+            ...NOT_INSPECTED["price-list"],
+            label: "Office documents",
+            types: [type],
+          },
+        },
+      });
+
+      await expect(
+        files.upload(MEMBER, "office-document", legacyOffice, type),
+      ).resolves.toMatchObject({ type, size: legacyOffice.byteLength });
+      const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+      expect(await refusal(files.upload(MEMBER, "office-document", pdf, type))).toMatchObject({
+        code: "content_mismatch",
+      });
+    },
+  );
 });
 
 describe("the Storage quota", () => {
+  it("refuses a completion whose re-encoded image no longer fits, so uploads never start an overage", async () => {
+    const rough = await roughTestPhoto();
+    const files = world({ quotaBytes: () => PHOTO.byteLength + rough.byteLength });
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+
+    const error = await refusal(files.upload(MEMBER, "product-photo", rough, "image/jpeg"));
+
+    expect(error).toMatchObject({ code: "storage_quota_reached", statusCode: 409 });
+    expect(error.message).toMatch(/^There are .+ of storage left; this file is .+ once stored\./);
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(PHOTO.byteLength);
+    expect(await files.storage.list()).toHaveLength(1);
+    expect(await files.storageOverage({ type: "organization", id: "org_1" })).toBeNull();
+  });
+
+  it("keeps a re-encoded image that grew while it still fits", async () => {
+    const rough = await roughTestPhoto();
+    const files = world({ quotaBytes: () => 10 * rough.byteLength });
+
+    const file = await files.upload(MEMBER, "product-photo", rough, "image/jpeg");
+
+    expect(file.size).toBeGreaterThan(rough.byteLength);
+  });
+
   it("refuses an upload that would pass the quota before any bytes are sent, naming the room left", async () => {
     const files = world({ quotaBytes: () => PHOTO.byteLength + 20 });
     await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");

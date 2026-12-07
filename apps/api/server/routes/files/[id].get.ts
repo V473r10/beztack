@@ -7,6 +7,7 @@ import {
   setResponseHeader,
 } from "h3";
 import { FILE_CACHE_MAX_AGE_SECONDS, files, type SignedLinkQuery } from "@/server/domain/files";
+import { toFilesActor } from "@/server/utils/files-actor";
 import { rethrowFilesError } from "@/server/utils/files-errors";
 import { getOptionalSession } from "@/server/utils/require-auth";
 
@@ -43,12 +44,7 @@ export default defineEventHandler(async (event) => {
     const link = await files.resolveLink(getRouterParam(event, "id") ?? "", {
       async viewer() {
         const session = await getOptionalSession(event);
-        return session
-          ? {
-              userId: session.user.id,
-              activeOrganizationId: session.session.activeOrganizationId ?? null,
-            }
-          : null;
+        return session ? toFilesActor(session) : null;
       },
       signed: signedQuery(getQuery(event)),
     });
