@@ -27,6 +27,7 @@ import {
   type UploaderTrash,
   type UploadLink,
 } from "./contract";
+import { formatBytes } from "./internal/format-bytes";
 import { inspect, inspects } from "./internal/inspection";
 import type {
   AttachmentRecord,
@@ -125,16 +126,14 @@ function filePath(fileId: string): string {
   return `/files/${fileId}`;
 }
 
-const KB = 1024;
-const MB = KB * KB;
-
-/** "800 bytes", "12.5 KB", "5 MB". */
-function formatBytes(bytes: number): string {
-  if (bytes < KB) {
-    return `${bytes} bytes`;
+/** A purge cannot be undone: it needs `confirm: true`. */
+function requirePurgeConfirmation(confirm: boolean, what: "this file" | "these files"): void {
+  if (confirm !== true) {
+    throw new FilesError(
+      "purge_confirmation_required",
+      `Confirm that you want to purge ${what}: it is removed for good and cannot be undone.`,
+    );
   }
-  const [value, unit] = bytes < MB ? [bytes / KB, "KB"] : [bytes / MB, "MB"];
-  return `${Number(value.toFixed(1))} ${unit}`;
 }
 
 function describeTypes(types: readonly string[]): string {
@@ -1168,12 +1167,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async purge({ actor, fileId, confirm }) {
-      if (confirm !== true) {
-        throw new FilesError(
-          "purge_confirmation_required",
-          "Confirm that you want to delete this file for good: it cannot be undone.",
-        );
-      }
+      requirePurgeConfirmation(confirm, "this file");
       const purged = await registry.withLockedFiles(async (locked) => {
         const file = await locked.lockFile(fileId);
         if (!file || file.state !== "trashed") {
@@ -1263,12 +1257,7 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
     },
 
     async purgeUploaderFiles({ actor, uploaderId, confirm }) {
-      if (confirm !== true) {
-        throw new FilesError(
-          "purge_confirmation_required",
-          "Confirm that you want to delete these files for good: it cannot be undone.",
-        );
-      }
+      requirePurgeConfirmation(confirm, "these files");
       const organizationId = await adminOrganization(actor);
       const outcome: UploaderPurge = { purgedFiles: 0, freedSize: 0 };
       const rows = await registry.findUploaderFiles({

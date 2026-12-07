@@ -1,21 +1,5 @@
 import type { OverageNotice } from "../contract";
-
-const KB = 1024;
-
-/** "800 bytes", "12 GB", "1.5 MB". */
-function formatBytes(bytes: number): string {
-  const units = ["KB", "MB", "GB", "TB"];
-  if (bytes < KB) {
-    return `${bytes} bytes`;
-  }
-  let value = bytes / KB;
-  let unit = 0;
-  while (value >= KB && unit < units.length - 1) {
-    value /= KB;
-    unit += 1;
-  }
-  return `${Number(value.toFixed(1))} ${units[unit]}`;
-}
+import { formatBytes } from "./format-bytes";
 
 /** A day as File owners in Uruguay read it: "5 de enero de 2027". */
 function formatDay(date: Date): string {
