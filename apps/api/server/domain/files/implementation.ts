@@ -166,7 +166,23 @@ const refusingRegistry: FileRegistry = {
   sumStoredBytes: () => Promise.reject(new Error("Files: no File registry configured")),
   findUploaderFiles: () => Promise.reject(new Error("Files: no File registry configured")),
   sumStoredBytesByUploader: () => Promise.reject(new Error("Files: no File registry configured")),
+  trashOwnerFiles: () => Promise.reject(new Error("Files: no File registry configured")),
+  replaceUploader: () => Promise.reject(new Error("Files: no File registry configured")),
 };
+
+const PSEUDONYM_PATTERN = /^former-member-(\d+)$/;
+
+/**
+ * The next pseudonym of an organization's deleted Uploaders, after the
+ * highest one its Files already carry: `former-member-<n>`.
+ */
+export function nextPseudonym(taken: string[]): string {
+  const highest = Math.max(
+    0,
+    ...taken.map((uploaderId) => Number(PSEUDONYM_PATTERN.exec(uploaderId)?.[1] ?? 0)),
+  );
+  return `former-member-${highest + 1}`;
+}
 
 function toSummary(file: FileRecord): FileSummary {
   return {
@@ -913,6 +929,23 @@ export function createFiles(dependencies: FilesDependencies = {}): Files {
         }
       }
       return outcome;
+    },
+
+    async organizationDeleted(organizationId) {
+      const trashedFiles = await registry.trashOwnerFiles(
+        { ownerType: "organization", ownerId: organizationId },
+        now(),
+      );
+      return { trashedFiles };
+    },
+
+    async userDeleted(userId) {
+      const trashedFiles = await registry.trashOwnerFiles(
+        { ownerType: "user", ownerId: userId },
+        now(),
+      );
+      const pseudonyms = await registry.replaceUploader(userId, nextPseudonym);
+      return { trashedFiles, pseudonyms };
     },
 
     async resolveLink(fileId, { viewer, signed } = {}) {

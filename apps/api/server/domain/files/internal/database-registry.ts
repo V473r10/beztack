@@ -4,7 +4,7 @@ import {
   fileStorageAlarm as fileStorageAlarmTable,
   fileUpload as fileUploadTable,
 } from "@beztack/db";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { FileOwnerType, FileState } from "../contract";
 import type {
   AttachmentRecord,
@@ -305,6 +305,57 @@ export function createDatabaseFileRegistry(db: Database): FileRegistry {
         )
         .orderBy(desc(fileTable.createdAt), desc(fileTable.id));
       return rows.map(toFile);
+    },
+
+    async trashOwnerFiles({ ownerType, ownerId }, at) {
+      // One statement: each row it trashes is locked, so an Attachment being
+      // added at that moment finishes first, and its File is trashed after.
+      const trashed = await db
+        .update(fileTable)
+        .set({ state: "trashed", trashedAt: at, trashedBy: "beztack" })
+        .where(
+          and(
+            eq(fileTable.ownerType, ownerType),
+            eq(fileTable.ownerId, ownerId),
+            inArray(fileTable.state, ["pending", "attached"]),
+          ),
+        )
+        .returning({ id: fileTable.id });
+      return trashed.length;
+    },
+
+    async replaceUploader(uploaderId, pseudonym) {
+      const organizations = await db
+        .selectDistinct({ id: fileTable.ownerId })
+        .from(fileTable)
+        .where(and(eq(fileTable.ownerType, "organization"), eq(fileTable.uploaderId, uploaderId)));
+      const replaced: Array<{ organizationId: string; uploaderId: string }> = [];
+      for (const { id: organizationId } of organizations) {
+        replaced.push(
+          await db.transaction(async (tx) => {
+            // The lock upload reservations take, so two deleted Uploaders of
+            // one organization never get the same pseudonym.
+            const lockKey = `files:organization:${organizationId}`;
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+            const ofOrganization = and(
+              eq(fileTable.ownerType, "organization"),
+              eq(fileTable.ownerId, organizationId),
+            );
+            const taken = await tx
+              .selectDistinct({ uploaderId: fileTable.uploaderId })
+              .from(fileTable)
+              .where(ofOrganization);
+            const replacement = pseudonym(taken.map((row) => row.uploaderId));
+            await tx
+              .update(fileTable)
+              .set({ uploaderId: replacement })
+              .where(and(ofOrganization, eq(fileTable.uploaderId, uploaderId)));
+            return { organizationId, uploaderId: replacement };
+          }),
+        );
+      }
+      await db.delete(fileUploadTable).where(eq(fileUploadTable.uploaderId, uploaderId));
+      return replaced;
     },
 
     async sumStoredBytes({ ownerType, ownerId }) {
