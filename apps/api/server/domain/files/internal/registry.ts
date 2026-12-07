@@ -132,6 +132,9 @@ export interface FileRegistry {
     recordId: string;
   }): Promise<Array<{ attachment: AttachmentRecord; file: FileRecord }>>;
 
+  /** A File's live Attachments, without locking anything: for reading. */
+  findFileAttachments(fileId: string): Promise<AttachmentRecord[]>;
+
   /**
    * Delete the `uploading` rows whose link expired before `before`, and
    * answer how many went.
