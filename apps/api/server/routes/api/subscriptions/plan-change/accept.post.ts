@@ -27,7 +27,6 @@ import { organizationAccess, getAppAdminEmails } from "@/server/domain/organizat
 import { applyAdminTierOverride } from "@/server/utils/admin-tier-override";
 import { requireOrganizationBillingManagerAccess } from "@/server/utils/organization-access";
 import { organizationRequiredError } from "@/server/utils/organization-required";
-import { recalculateAfterOverrideChange } from "@/server/utils/storage-overage-triggers";
 
 function readAuthRole(auth: AuthenticatedUser): string | string[] | null {
   const role = (auth.user as { role?: unknown }).role;
@@ -277,11 +276,6 @@ export default defineEventHandler(async (event) => {
         subscriptionMode: membershipTarget.type,
         userId: auth.user.id,
       });
-      // Lowering an Admin tier override may start a Storage overage.
-      if (result.changed) {
-        await recalculateAfterOverrideChange(result.target);
-      }
-
       return {
         provider: "beztack",
         planChangeAcceptance: {

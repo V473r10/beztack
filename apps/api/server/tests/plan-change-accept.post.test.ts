@@ -14,10 +14,6 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/server/utils/storage-overage-triggers", () => ({
-  recalculateAfterCatalogEdit: vi.fn(),
-  recalculateAfterOverrideChange: vi.fn(),
-}));
 vi.mock("h3", () => ({
   createError(input: {
     data?: unknown;

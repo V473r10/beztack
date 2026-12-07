@@ -1,9 +1,12 @@
 /**
  * The billing changes that move a File owner's Storage quota, and the one
- * recalculation each runs (ADR 0010): webhooks that project a Subscription (a
- * Downgrade at renewal, a cancellation or unpaid period ending, a
- * revocation), an Admin tier override set, lowered or removed, and a Pricing
- * catalog edit.
+ * recalculation each runs (ADR 0010). Each is wired where the change itself
+ * is made, so no route calls these by hand: `projectSubscriptionProviderEvent`
+ * (webhooks that project a Subscription: a Downgrade at renewal, a
+ * cancellation or unpaid period ending, a revocation), `applyAdminTierOverride`
+ * and `clearAdminTierOverride`, and the plan PATCH route for a Pricing catalog
+ * edit. A Membership that lapses on its date with no event is caught by the
+ * daily overage step.
  *
  * A failed recalculation is logged, never thrown: the billing change already
  * happened, and failing its request would make a provider retry a webhook the
@@ -21,36 +24,30 @@ async function loadFiles() {
   return (await import("@/server/domain/files")).files;
 }
 
-/** Recalculate the File owners a Membership change touched. */
+/**
+ * Recalculate one File owner whose entitlements changed, such as the target
+ * of an Admin tier override set, changed or removed.
+ */
+export async function recalculateOwnerOverage(owner: FileOwner): Promise<void> {
+  try {
+    const files = await loadFiles();
+    await files.recalculateOverage({ owner, cause: "entitlements" });
+  } catch (error) {
+    console.error(`Files: could not recalculate the overage of ${owner.type} ${owner.id}`, error);
+  }
+}
+
+/** Recalculate the File owners a webhook's Membership change touched. */
 export async function recalculateAfterMembershipChange(touched: {
   userId?: string | null;
   organizationId?: string | null;
 }): Promise<void> {
-  const owners: FileOwner[] = [];
   if (touched.organizationId) {
-    owners.push({ type: "organization", id: touched.organizationId });
+    await recalculateOwnerOverage({ type: "organization", id: touched.organizationId });
   }
   if (touched.userId) {
-    owners.push({ type: "user", id: touched.userId });
+    await recalculateOwnerOverage({ type: "user", id: touched.userId });
   }
-  for (const owner of owners) {
-    try {
-      const files = await loadFiles();
-      await files.recalculateOverage({ owner, cause: "entitlements" });
-    } catch (error) {
-      console.error(`Files: could not recalculate the overage of ${owner.type} ${owner.id}`, error);
-    }
-  }
-}
-
-/** Recalculate the File owner an Admin tier override was set on, changed or removed from. */
-export async function recalculateAfterOverrideChange(target: {
-  type: "user" | "organization";
-  id: string;
-}): Promise<void> {
-  await recalculateAfterMembershipChange(
-    target.type === "organization" ? { organizationId: target.id } : { userId: target.id },
-  );
 }
 
 /** Recalculate every File owner after the Pricing catalog's limits changed. */

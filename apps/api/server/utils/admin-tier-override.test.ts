@@ -1,11 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AdminTierOverrideRecord,
   type AdminTierOverrideStore,
   applyAdminTierOverride,
+  clearAdminTierOverride,
   type OverrideAuditEntry,
   type OverrideCatalogPlan,
 } from "./admin-tier-override";
+
+const triggers = vi.hoisted(() => ({ recalculateOwnerOverage: vi.fn() }));
+vi.mock("./storage-overage-triggers", () => triggers);
+
+beforeEach(() => {
+  triggers.recalculateOwnerOverage.mockReset();
+});
 
 vi.mock("@beztack/db", () => ({
   adminTierOverride: {},
@@ -77,8 +85,11 @@ function createStore(options?: {
       overrides.set(`${record.targetType}:${record.targetId}`, record);
       return Promise.resolve(record);
     },
-    deleteOverride() {
-      return Promise.resolve(null);
+    deleteOverride(target) {
+      const key = `${target.type}:${target.id}`;
+      const existing = overrides.get(key) ?? null;
+      overrides.delete(key);
+      return Promise.resolve(existing);
     },
     createAuditEntry(entry) {
       audits.push({ id: audits.length + 1, ...entry });
@@ -241,5 +252,66 @@ describe("applyAdminTierOverride", () => {
 
     expect(result.changed).toBe(false);
     expect(audits).toHaveLength(0);
+  });
+
+  it("recalculates the Storage overage of the File owner it changed, and of no one on a no-op", async () => {
+    const { store } = createStore();
+    const apply = () =>
+      applyAdminTierOverride({
+        actor: { email: "admin@example.com", id: "admin_1", role: "sudo" },
+        appAdminEmails: ["admin@example.com"],
+        billingPeriod: "monthly",
+        productId: "prod_pro_month",
+        provider: "polar",
+        sourceAction: "checkout",
+        store,
+        subscriptionMode: "user",
+        userId: "user_1",
+        now: () => NOW,
+      });
+
+    await apply();
+    await apply();
+
+    expect(triggers.recalculateOwnerOverage.mock.calls).toEqual([[{ type: "user", id: "user_1" }]]);
+  });
+});
+
+describe("clearAdminTierOverride", () => {
+  it("recalculates the Storage overage of the File owner it cleared, and of no one when none was set", async () => {
+    const { store } = createStore({ organizationMemberships: ["user_1:org_1"] });
+    const actor = { email: "admin@example.com", id: "admin_1", role: "sudo" };
+    await applyAdminTierOverride({
+      actor,
+      appAdminEmails: ["admin@example.com"],
+      billingPeriod: "monthly",
+      productId: "prod_pro_month",
+      provider: "polar",
+      sourceAction: "checkout",
+      store,
+      subscriptionMode: "organization",
+      organizationId: "org_1",
+      userId: "user_1",
+      now: () => NOW,
+    });
+    triggers.recalculateOwnerOverage.mockReset();
+    const clear = () =>
+      clearAdminTierOverride({
+        actor,
+        appAdminEmails: ["admin@example.com"],
+        organizationId: "org_1",
+        sourceAction: "banner",
+        store,
+        subscriptionMode: "organization",
+        userId: "user_1",
+        now: () => NOW,
+      });
+
+    expect((await clear()).changed).toBe(true);
+    expect((await clear()).changed).toBe(false);
+
+    expect(triggers.recalculateOwnerOverage.mock.calls).toEqual([
+      [{ type: "organization", id: "org_1" }],
+    ]);
   });
 });
