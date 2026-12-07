@@ -421,6 +421,42 @@ export function createMemoryFileRegistry(): FileRegistry & {
         .map((file) => ({ ...file }));
     },
 
+    async trashOwnerFiles({ ownerType, ownerId }, at) {
+      const live = files.filter(
+        (file) =>
+          file.ownerType === ownerType &&
+          file.ownerId === ownerId &&
+          (file.state === "pending" || file.state === "attached"),
+      );
+      for (const file of live) {
+        Object.assign(file, { state: "trashed", trashedAt: at, trashedBy: "beztack" });
+      }
+      return live.length;
+    },
+
+    async replaceUploader(uploaderId, pseudonym) {
+      const organizations = new Set(
+        files
+          .filter((file) => file.ownerType === "organization" && file.uploaderId === uploaderId)
+          .map((file) => file.ownerId),
+      );
+      const replaced = [...organizations].map((organizationId) => {
+        const ofOrganization = files.filter(
+          (file) => file.ownerType === "organization" && file.ownerId === organizationId,
+        );
+        const replacement = pseudonym([...new Set(ofOrganization.map((file) => file.uploaderId))]);
+        for (const file of ofOrganization) {
+          if (file.uploaderId === uploaderId) {
+            file.uploaderId = replacement;
+          }
+        }
+        return { organizationId, uploaderId: replacement };
+      });
+      const kept = uploads.filter((row) => row.uploaderId !== uploaderId);
+      uploads.splice(0, uploads.length, ...kept);
+      return replaced;
+    },
+
     async sumStoredBytes({ ownerType, ownerId }) {
       return files
         .filter((file) => file.ownerType === ownerType && file.ownerId === ownerId && counted(file))
@@ -429,8 +465,11 @@ export function createMemoryFileRegistry(): FileRegistry & {
   };
 }
 
+type TestMembership = { userId: string; organizationId: string; role?: string };
+
 export type FilesTestWorld = {
-  memberships?: Array<{ userId: string; organizationId: string; role?: string }>;
+  /** A list, or a function read on every check, such as one over better-auth's own rows. */
+  memberships?: TestMembership[] | (() => TestMembership[]);
   /** Records of the `test-product` record type, by id. */
   records?: Record<string, TestRecord>;
   kinds?: Record<string, FileKindDeclaration>;
@@ -468,7 +507,8 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
     kinds: world.kinds ?? TEST_FILE_KINDS,
     records: testRecordTypes(world.records ?? {}),
   };
-  const memberships = world.memberships ?? [];
+  const listed = world.memberships ?? [];
+  const memberships = () => (typeof listed === "function" ? listed() : listed);
   let clock = world.now ?? new Date("2026-12-06T12:00:00.000Z");
   let ids = 0;
   const notices: OperatorNotice[] = [];
@@ -478,12 +518,12 @@ export function createFilesTestModule(world: FilesTestWorld = {}) {
     declaration,
     registry,
     isMember: async (userId, organizationId) =>
-      memberships.some(
+      memberships().some(
         (membership) =>
           membership.userId === userId && membership.organizationId === organizationId,
       ),
     isOrganizationAdmin: async (userId, organizationId) =>
-      memberships.some(
+      memberships().some(
         (membership) =>
           membership.userId === userId &&
           membership.organizationId === organizationId &&

@@ -223,6 +223,23 @@ export interface FileRegistry {
     uploaderId: string;
   }): Promise<FileRecord[]>;
 
+  /**
+   * Trash, by Beztack at `at`, every pending or attached File of the owner,
+   * leaving their Attachments live. Answers how many it trashed.
+   */
+  trashOwnerFiles(owner: { ownerType: FileOwnerType; ownerId: string }, at: Date): Promise<number>;
+
+  /**
+   * Replace `uploaderId` on every organization's Files with a pseudonym, one
+   * per organization: `pseudonym` gets the Uploader ids already on that
+   * organization's Files and names a new one. Serialized per organization
+   * with upload reservations. Then delete every upload row of `uploaderId`.
+   */
+  replaceUploader(
+    uploaderId: string,
+    pseudonym: (taken: string[]) => string,
+  ): Promise<Array<{ organizationId: string; uploaderId: string }>>;
+
   /** The total size of every File in any state but `purged`. */
   totalStoredBytes(): Promise<number>;
 

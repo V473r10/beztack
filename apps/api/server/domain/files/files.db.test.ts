@@ -531,6 +531,77 @@ describe.skipIf(!TEST_DATABASE_URL)("Files on Postgres", () => {
     );
   });
 
+  it("trashes a deleted organization's Files, keeps their rows and Attachments, and purges them after retention", async () => {
+    const files = world();
+    const attached = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.attach({ actor: MEMBER, fileId: attached.id, record: PRODUCT, slot: "photo" });
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const avatar = await files.upload(MEMBER, "avatar", PHOTO, "image/jpeg");
+
+    expect(await files.organizationDeleted("org_1")).toEqual({ trashedFiles: 2 });
+
+    const attachments = await files.attachments({ actor: MEMBER, record: PRODUCT });
+    expect(attachments.map(({ file }) => [file.id, file.state])).toEqual([
+      [attached.id, "trashed"],
+    ]);
+    expect((await files.resolveLink(avatar.id)).type).toBe("redirect");
+    files.advance(30 * DAY_MS + 1);
+    expect(await files.purgeExpiredTrash()).toEqual({ purgedFiles: 2 });
+    expect(await files.storageUsed({ type: "organization", id: "org_1" })).toBe(0);
+  });
+
+  it("leaves no registry row naming a deleted user as Uploader, and trashes their own Files", async () => {
+    const files = world();
+    const { db, file, fileUpload } = modules.dbModule;
+    const photo = await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    const avatar = await files.upload(MEMBER, "avatar", PHOTO, "image/jpeg");
+    await files.requestUpload({
+      actor: MEMBER,
+      kind: "product-photo",
+      size: PHOTO.byteLength,
+      type: "image/jpeg",
+    });
+
+    const outcome = await files.userDeleted(MEMBER.userId);
+
+    expect(outcome).toEqual({
+      trashedFiles: 1,
+      pseudonyms: [{ organizationId: "org_1", uploaderId: "former-member-1" }],
+    });
+    const organizationRows = await db
+      .select({ id: file.id, uploaderId: file.uploaderId })
+      .from(file)
+      .where(sql`${file.ownerType} = 'organization'`);
+    expect(organizationRows).toEqual([{ id: photo.id, uploaderId: "former-member-1" }]);
+    expect(
+      await db
+        .select()
+        .from(fileUpload)
+        .where(sql`${fileUpload.uploaderId} = ${MEMBER.userId}`),
+    ).toEqual([]);
+    await expect(files.resolveLink(avatar.id)).rejects.toMatchObject({ code: "file_not_found" });
+    expect((await files.resolveLink(photo.id)).type).toBe("redirect");
+  });
+
+  it("gives Uploaders of one organization deleted at the same moment different pseudonyms", async () => {
+    const files = world();
+    await files.upload(MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(OTHER_MEMBER, "product-photo", PHOTO, "image/jpeg");
+    await files.upload(ADMIN, "product-photo", PHOTO, "image/jpeg");
+
+    await Promise.all(
+      [MEMBER, OTHER_MEMBER, ADMIN].map((actor) => files.userDeleted(actor.userId)),
+    );
+
+    // This world's memberships are fixed, so the admin still lists them.
+    const uploaders = await files.uploaders({ actor: ADMIN });
+    expect(uploaders.map((uploader) => uploader.uploaderId).sort()).toEqual([
+      "former-member-1",
+      "former-member-2",
+      "former-member-3",
+    ]);
+  });
+
   describe("Storage overage", () => {
     const ORG = { type: "organization" as const, id: "org_1" };
 
