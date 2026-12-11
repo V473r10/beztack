@@ -470,10 +470,23 @@ export const file = pgTable(
     storageLocation: text("storage_location").notNull(),
     /** Under the File owner's prefix. Never given to a browser to write. */
     key: text("key").notNull(),
+    /** The stored size: for an inspected File, of the bytes Beztack wrote. */
     size: bigint("size", { mode: "number" }).notNull(),
+    /** Detected from the bytes for an inspected File; declared otherwise. */
     contentType: text("content_type").notNull(),
+    /** SHA-256 of the stored bytes, hex. Null when promotion did not inspect. */
+    hash: text("hash"),
     /** `pending | attached | trashed | purged`. */
     state: text("state").default("pending").notNull(),
+    /** When the File went to the trash; null unless it is trashed. */
+    trashedAt: timestamp("trashed_at", { withTimezone: true }),
+    /** `owner | beztack`: who trashed it; null unless it is trashed. */
+    trashedBy: text("trashed_by"),
+    /**
+     * When the File last became pending: at completion, or when restored
+     * without Attachments. Orphan cleanup counts its 24 hours from here.
+     */
+    pendingSince: timestamp("pending_since", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -484,6 +497,89 @@ export const file = pgTable(
     uniqueIndex("file_from_upload_uidx").on(table.uploadId),
     uniqueIndex("file_storage_key_uidx").on(table.storageLocation, table.key),
     index("file_owner_kind_state_idx").on(table.ownerType, table.ownerId, table.kind, table.state),
+    // The daily cleanup's two scans: Orphaned Files and expired trash.
+    index("file_pending_since_idx")
+      .on(table.pendingSince)
+      .where(sql`${table.state} = 'pending'`),
+    index("file_trashed_at_idx")
+      .on(table.trashedAt)
+      .where(sql`${table.state} = 'trashed'`),
+  ],
+);
+
+/**
+ * Attachments: named links from a record of the Derived project to a File
+ * (docs/adr/0008). The record is named by its declared type and id only.
+ * A removed Attachment keeps its row with `removed_at`, so restoring the File
+ * it trashed puts it back.
+ */
+export const fileAttachment = pgTable(
+  "file_attachment",
+  {
+    id: text("id").primaryKey(),
+    fileId: text("file_id")
+      .notNull()
+      .references(() => file.id, { onDelete: "cascade" }),
+    recordType: text("record_type").notNull(),
+    recordId: text("record_id").notNull(),
+    /** Where on the record the File goes, such as `photo`. */
+    slot: text("slot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("file_attachment_live_uidx")
+      .on(table.fileId, table.recordType, table.recordId, table.slot)
+      .where(sql`${table.removedAt} is null`),
+    index("file_attachment_record_idx")
+      .on(table.recordType, table.recordId)
+      .where(sql`${table.removedAt} is null`),
+  ],
+);
+
+/**
+ * The storage alarm's state: one row, raised while the total bytes stored are
+ * over the threshold, so the operator is notified once per crossing.
+ */
+export const fileStorageAlarm = pgTable("file_storage_alarm", {
+  /** Always `total`: there is one alarm. */
+  id: text("id").primaryKey(),
+  /** When the current crossing was notified; `null` while under the threshold. */
+  raisedAt: timestamp("raised_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+/**
+ * Storage overages (docs/adr/0010): one row per overage of a File owner, in
+ * force while `ended_at` is null. Ended rows stay: the grace a File owner used
+ * in the last 12 months is read from them.
+ */
+export const fileStorageOverage = pgTable(
+  "file_storage_overage",
+  {
+    id: text("id").primaryKey(),
+    ownerType: text("owner_type").notNull(),
+    ownerId: text("owner_id").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    /** The end of the grace period: Files are read-only from here. */
+    readOnlyAt: timestamp("read_only_at", { withTimezone: true }).notNull(),
+    /** Day 180: Beztack trashes the newest Files if still over. */
+    trashAt: timestamp("trash_at", { withTimezone: true }).notNull(),
+    /** False when a Pricing catalog edit caused it: its grace is not drawn from the allowance. */
+    consumesAllowance: boolean("consumes_allowance").notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** When each notice was claimed, by kind, as ISO timestamps. */
+    notices: jsonb("notices").$type<Record<string, string>>().default({}).notNull(),
+  },
+  (table) => [
+    // One overage in force per File owner.
+    uniqueIndex("file_storage_overage_active_uidx")
+      .on(table.ownerType, table.ownerId)
+      .where(sql`${table.endedAt} is null`),
+    index("file_storage_overage_owner_idx").on(table.ownerType, table.ownerId, table.readOnlyAt),
   ],
 );
 
@@ -508,4 +604,7 @@ export const schema = {
   webhookLog,
   fileUpload,
   file,
+  fileAttachment,
+  fileStorageAlarm,
+  fileStorageOverage,
 };

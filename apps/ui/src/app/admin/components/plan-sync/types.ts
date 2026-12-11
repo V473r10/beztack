@@ -77,3 +77,18 @@ export type CreatePlanState = {
   soon: boolean;
   visible: boolean;
 };
+
+/**
+ * What lowering a plan's storage contribution would do, as the API answers before it
+ * is confirmed: the File owners it would put over their Storage quota.
+ */
+export type QuotaChangePreview = {
+  owners: Array<{
+    owner: { type: "organization" | "user"; id: string };
+    usedBytes: number;
+    quotaBytes: number;
+    excessBytes: number;
+  }>;
+  /** Their excess in total, in bytes. */
+  excessBytes: number;
+};

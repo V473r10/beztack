@@ -276,7 +276,6 @@ export default defineEventHandler(async (event) => {
         subscriptionMode: membershipTarget.type,
         userId: auth.user.id,
       });
-
       return {
         provider: "beztack",
         planChangeAcceptance: {

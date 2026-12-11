@@ -1,5 +1,7 @@
 import { majorToMinor } from "@beztack/payments/money";
-import type { DbPlan, EditState, SyncedPlanView } from "./types";
+import { ApiError } from "@/lib/api-client";
+import { formatBytes } from "@/lib/format";
+import type { DbPlan, EditState, QuotaChangePreview, SyncedPlanView } from "./types";
 
 export function planToEditState(plan: DbPlan): EditState {
   return {
@@ -54,4 +56,27 @@ export function priceInputToMinorUnits(input: string, currency: string): number 
   } catch {
     return null;
   }
+}
+
+/**
+ * The preview a plan update answers when it lowers a tier's storage
+ * contribution (a smaller `storageBytes`, or a move to another tier) and was
+ * not confirmed, or `null` for any other failure.
+ */
+export function quotaChangePreview(error: unknown): QuotaChangePreview | null {
+  if (!(error instanceof ApiError) || error.statusCode !== 409) {
+    return null;
+  }
+  const data = error.data as { code?: unknown; preview?: QuotaChangePreview } | undefined;
+  return data?.code === "storage_quota_confirmation_required" && data.preview ? data.preview : null;
+}
+
+/** What a Storage quota change's preview means, for the App admin to confirm. */
+export function quotaChangeWarning(preview: QuotaChangePreview, locale?: string): string {
+  const count = preview.owners.length;
+  if (count === 0) {
+    return "No File owner would go over their storage quota.";
+  }
+  const owners = count === 1 ? "1 File owner" : `${count} File owners`;
+  return `${owners} would go over their storage quota, by ${formatBytes(preview.excessBytes, locale)} in total.`;
 }

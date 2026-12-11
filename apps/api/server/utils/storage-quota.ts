@@ -17,13 +17,22 @@
  *   unlimited. A missing or invalid value contributes 0 bytes: an unreadable
  *   catalog row never grants storage.
  * - Any unlimited contribution makes the quota unlimited (`bytes: null`).
+ * - A tier's `limits.storageGraceDays` sets the grace period of a Storage
+ *   overage (ADR 0010); 30 days when it sets none or an invalid value. With
+ *   several contributions setting one, the shortest applies.
  */
 // Type-only imports: erased at runtime, so tests never load the production adapters.
-import type { FileOwner } from "@/server/domain/files";
+import type { ContributionChange, FileOwner } from "@/server/domain/files";
 import type { MembershipBillingCadence, MembershipInfo } from "./membership";
 
 /** The Pricing catalog's `limits` key for a tier's storage, in bytes. */
 export const STORAGE_BYTES_LIMIT = "storageBytes";
+
+/** The Pricing catalog's `limits` key for a tier's Storage overage grace period, in days. */
+export const STORAGE_GRACE_DAYS_LIMIT = "storageGraceDays";
+
+/** The grace period when the Pricing catalog sets none. */
+export const DEFAULT_STORAGE_GRACE_DAYS = 30;
 
 const UNLIMITED = -1;
 const FREE_TIER = "free";
@@ -32,8 +41,12 @@ const FREE_TIER = "free";
 export type StorageContribution = {
   kind: string;
   id: string;
+  /** What sets it, such as the Pricing catalog row a tier's limits come from. */
+  source?: string;
   /** Bytes, or `"unlimited"`. */
   bytes: number | "unlimited";
+  /** The grace period this entitlement sets, in days, when it sets one. */
+  graceDays?: number;
 };
 
 export type StorageQuotaRequest = {
@@ -50,6 +63,8 @@ export type StorageQuota = {
   /** The most bytes the File owner may keep, or `null` when unlimited. */
   bytes: number | null;
   contributions: StorageContribution[];
+  /** The grace period of a Storage overage, in days. */
+  graceDays: number;
 };
 
 /** One kind of entitlement: what it contributes to a File owner's quota. */
@@ -67,11 +82,11 @@ export type TierContributorDependencies = {
   subscriptionMode: "user" | "organization";
   /** The Membership of a user, or of an organization when `organizationId` is set. */
   membershipOf(input: { userId: string; organizationId?: string }): Promise<TierMembership>;
-  /** The Pricing catalog's limits for a tier, or `null` when it has no such tier. */
-  tierLimitsOf(
+  /** The Pricing catalog row whose limits apply to a tier, or `null` when it has no such tier. */
+  tierPlanOf(
     tier: string,
     billingCadence: BillingCadence,
-  ): Promise<Record<string, number> | null>;
+  ): Promise<{ id: string; limits: Record<string, number> | null } | null>;
 };
 
 /** A valid `limits.storageBytes`: a whole number of bytes, or `-1` for unlimited. */
@@ -81,7 +96,13 @@ export function isStorageBytesLimit(value: unknown): value is number {
   );
 }
 
-function toContributionBytes(value: unknown): number | "unlimited" {
+/** A valid `limits.storageGraceDays`: a whole number of days, zero or more. */
+export function isStorageGraceDaysLimit(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** What a `limits.storageBytes` contributes: a missing or invalid value, 0 bytes. */
+export function toContributionBytes(value: unknown): number | "unlimited" {
   if (!isStorageBytesLimit(value)) {
     return 0;
   }
@@ -105,12 +126,16 @@ export function tierContributor(dependencies: TierContributorDependencies): Stor
       });
     }
 
-    const limits = await dependencies.tierLimitsOf(membership.tier, membership.billingCadence);
+    const plan = await dependencies.tierPlanOf(membership.tier, membership.billingCadence);
+    const limits = plan?.limits;
+    const graceDays = limits?.[STORAGE_GRACE_DAYS_LIMIT];
     return [
       {
         kind: "tier",
         id: membership.tier,
+        ...(plan ? { source: plan.id } : {}),
         bytes: toContributionBytes(limits?.[STORAGE_BYTES_LIMIT]),
+        ...(isStorageGraceDaysLimit(graceDays) ? { graceDays } : {}),
       },
     ];
   };
@@ -119,6 +144,7 @@ export function tierContributor(dependencies: TierContributorDependencies): Stor
 const INTERVAL_BY_CADENCE = { monthly: "month", yearly: "year" } as const;
 
 type CatalogRow = {
+  id: string;
   interval: string | null;
   status: string | null;
   limits: Record<string, number> | null;
@@ -157,9 +183,10 @@ async function productionContributors(): Promise<StorageContributor[]> {
         const { tier, billingCadence } = await getMembershipInfo(userId, organizationId);
         return { tier, billingCadence };
       },
-      async tierLimitsOf(tier, billingCadence) {
+      async tierPlanOf(tier, billingCadence) {
         const rows = await db
           .select({
+            id: planTable.id,
             interval: planTable.interval,
             status: planTable.status,
             limits: planTable.limits,
@@ -168,22 +195,14 @@ async function productionContributors(): Promise<StorageContributor[]> {
           .where(
             and(eq(planTable.provider, env.PAYMENT_PROVIDER), eq(planTable.canonicalTierId, tier)),
           );
-        return pickTierRow(rows, billingCadence)?.limits ?? null;
+        const row = pickTierRow(rows, billingCadence);
+        return row ? { id: row.id, limits: row.limits } : null;
       },
     }),
   ];
 }
 
-/** The File owner's Storage quota: the sum of what each of its entitlements contributes. */
-export async function getStorageQuota(
-  request: StorageQuotaRequest,
-  dependencies: StorageQuotaDependencies = {},
-): Promise<StorageQuota> {
-  const contributors = dependencies.contributors ?? (await productionContributors());
-  const contributions = (
-    await Promise.all(contributors.map((contributor) => contributor(request)))
-  ).flat();
-
+function sumContributions(owner: FileOwner, contributions: StorageContribution[]): StorageQuota {
   let bytes: number | null = 0;
   for (const contribution of contributions) {
     if (contribution.bytes === "unlimited") {
@@ -193,5 +212,62 @@ export async function getStorageQuota(
     bytes += contribution.bytes;
   }
 
-  return { owner: request.owner, bytes, contributions };
+  const graceDays = contributions.flatMap((contribution) =>
+    contribution.graceDays === undefined ? [] : [contribution.graceDays],
+  );
+  return {
+    owner,
+    bytes,
+    contributions,
+    graceDays: graceDays.length > 0 ? Math.min(...graceDays) : DEFAULT_STORAGE_GRACE_DAYS,
+  };
+}
+
+async function contributionsOf(
+  request: StorageQuotaRequest,
+  dependencies: StorageQuotaDependencies,
+): Promise<StorageContribution[]> {
+  const contributors = dependencies.contributors ?? (await productionContributors());
+  return (await Promise.all(contributors.map((contributor) => contributor(request)))).flat();
+}
+
+/** The File owner's Storage quota: the sum of what each of its entitlements contributes. */
+export async function getStorageQuota(
+  request: StorageQuotaRequest,
+  dependencies: StorageQuotaDependencies = {},
+): Promise<StorageQuota> {
+  return sumContributions(request.owner, await contributionsOf(request, dependencies));
+}
+
+function changes(change: ContributionChange, owner: FileOwner, contribution: StorageContribution) {
+  return (
+    (change.owners?.some((one) => one.type === owner.type && one.id === owner.id) ?? true) &&
+    contribution.kind === change.kind &&
+    contribution.id === change.id &&
+    (change.source === undefined || contribution.source === change.source)
+  );
+}
+
+/**
+ * The File owner's Storage quota before and after a change in what one
+ * entitlement contributes, such as a lower storage contribution on a tier's catalog
+ * row or a seat removed, read once.
+ */
+export async function getStorageQuotaChange(
+  request: StorageQuotaRequest,
+  change: ContributionChange,
+  dependencies: StorageQuotaDependencies = {},
+): Promise<{ before: StorageQuota; after: StorageQuota }> {
+  const contributions = await contributionsOf(request, dependencies);
+  return {
+    before: sumContributions(request.owner, contributions),
+    after: sumContributions(
+      request.owner,
+      contributions.map((contribution) =>
+        changes(change, request.owner, contribution)
+          ? { ...contribution, bytes: change.bytes }
+          : contribution,
+      ),
+    ),
+  };
 }

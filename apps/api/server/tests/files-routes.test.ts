@@ -3,6 +3,8 @@ import { FilesError } from "../domain/files/contract";
 
 const mocks = vi.hoisted(() => ({
   completeUpload: vi.fn(),
+  getOptionalSession: vi.fn(),
+  getQuery: vi.fn(),
   getRequestHeader: vi.fn(),
   getRouterParam: vi.fn(),
   readRawBody: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock("h3", () => ({
   defineEventHandler(handler: unknown) {
     return handler;
   },
+  getQuery: mocks.getQuery,
   getRequestHeader: mocks.getRequestHeader,
   getRouterParam: mocks.getRouterParam,
   readRawBody: mocks.readRawBody,
@@ -31,6 +34,7 @@ vi.mock("h3", () => ({
   setResponseStatus: mocks.setResponseStatus,
 }));
 vi.mock("@/server/utils/membership", () => ({ requireAuth: mocks.requireAuth }));
+vi.mock("@/server/utils/require-auth", () => ({ getOptionalSession: mocks.getOptionalSession }));
 vi.mock("@/server/domain/files", async () => ({
   ...(await import("../domain/files/contract")),
   files: {
@@ -54,6 +58,8 @@ async function refusal(promise: Promise<unknown>) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getRouterParam.mockReturnValue("id_1");
+  mocks.getQuery.mockReturnValue({});
+  mocks.getOptionalSession.mockResolvedValue(null);
   mocks.requireAuth.mockResolvedValue({
     user: { id: "user_1" },
     session: { activeOrganizationId: "org_2" },
@@ -157,6 +163,81 @@ describe("GET /files/:id", () => {
       "public, max-age=60, s-maxage=60",
     );
     expect(mocks.sendRedirect).toHaveBeenCalledWith({}, "https://blob.example/orgs/x", 302);
+  });
+
+  it("answers a placeholder picture for a Public File whose owner's Files are read-only", async () => {
+    mocks.resolveLink.mockResolvedValue({ type: "placeholder" });
+
+    const body = await (await handler())({});
+
+    expect(body).toMatch(/^<svg /);
+    expect(mocks.setResponseHeader).toHaveBeenCalledWith({}, "Content-Type", "image/svg+xml");
+    expect(mocks.sendRedirect).not.toHaveBeenCalled();
+  });
+
+  it("redirects a Private File's reader to its signed link, cached by nobody", async () => {
+    const expiresAt = new Date("2026-12-06T12:05:00.000Z");
+    mocks.resolveLink.mockResolvedValue({
+      type: "signed",
+      url: "https://blob.example/s",
+      expiresAt,
+    });
+
+    await (
+      await handler()
+    )({});
+
+    expect(mocks.setResponseHeader).toHaveBeenCalledWith({}, "Cache-Control", "private, no-store");
+    expect(mocks.sendRedirect).toHaveBeenCalledWith({}, "https://blob.example/s", 302);
+  });
+
+  it("reads the reader from the session, only when the Files module asks", async () => {
+    mocks.resolveLink.mockResolvedValue({ type: "redirect", url: "https://blob.example/x" });
+    mocks.getOptionalSession.mockResolvedValue({
+      user: { id: "user_1" },
+      session: { activeOrganizationId: "org_2" },
+    });
+
+    await (
+      await handler()
+    )({});
+
+    const [fileId, options] = mocks.resolveLink.mock.calls[0] ?? [];
+    expect(fileId).toBe("id_1");
+    expect(await options.viewer()).toEqual({ userId: "user_1", activeOrganizationId: "org_2" });
+    expect(options.signed).toBeUndefined();
+  });
+
+  it("reads an anonymous reader as nobody", async () => {
+    mocks.resolveLink.mockResolvedValue({ type: "redirect", url: "https://blob.example/x" });
+
+    await (
+      await handler()
+    )({});
+
+    const [, options] = mocks.resolveLink.mock.calls[0] ?? [];
+    expect(await options.viewer()).toBeNull();
+  });
+
+  it("passes a signed link's query on and streams a Private File's bytes uncached", async () => {
+    const body = new ReadableStream();
+    mocks.getQuery.mockReturnValue({ expires: "1765022700000", signature: "abc" });
+    mocks.resolveLink.mockResolvedValue({
+      type: "stream",
+      body,
+      contentType: "application/pdf",
+      size: 15,
+      visibility: "private",
+    });
+
+    await (
+      await handler()
+    )({});
+
+    const [, options] = mocks.resolveLink.mock.calls[0] ?? [];
+    expect(options.signed).toEqual({ expires: "1765022700000", signature: "abc" });
+    expect(mocks.setResponseHeader).toHaveBeenCalledWith({}, "Cache-Control", "private, no-store");
+    expect(mocks.sendStream).toHaveBeenCalledWith({}, body);
   });
 
   it("answers 404 for a File that is not available", async () => {

@@ -1,14 +1,24 @@
 /**
  * PATCH /api/auth/admin/plans/:id — Update a plan's catalog metadata
+ *
+ * Lowering the plan's storage contribution (`limits.storageBytes`), or moving the
+ * plan to another tier (`canonicalTierId`), may put File owners over their
+ * Storage quota (ADR 0010). Without `confirm: true` it is not saved: the
+ * answer is a 409 whose `data.preview` names those owners and their total
+ * excess.
  */
 import { db, plan } from "@beztack/db";
 import { eq } from "drizzle-orm";
 import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { ensurePaymentProvider } from "@/lib/payments";
-import { planLimitsSchema } from "@/server/utils/plan-limits";
+import { loweredStorageContributions, planLimitsSchema } from "@/server/utils/plan-limits";
 import { invalidateProductsCache } from "@/server/utils/products-cache";
 import { requireAdmin } from "@/server/utils/require-auth";
+import {
+  previewCatalogEdit,
+  recalculateAfterCatalogEdit,
+} from "@/server/utils/storage-overage-triggers";
 
 const updateSchema = z.object({
   // canonicalTierId is a NOT NULL column (packages/db schema): accept a value
@@ -23,6 +33,8 @@ const updateSchema = z.object({
   highlighted: z.boolean().optional(),
   soon: z.boolean().optional(),
   visible: z.boolean().optional(),
+  /** Save an edit that lowers Storage quotas after its preview. */
+  confirm: z.boolean().optional(),
 });
 
 export default defineEventHandler(async (event) => {
@@ -34,7 +46,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event);
-  const data = updateSchema.parse(body);
+  const { confirm, ...data } = updateSchema.parse(body);
 
   const [existing] = await db.select().from(plan).where(eq(plan.id, planId)).limit(1);
 
@@ -58,10 +70,30 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const lowered = loweredStorageContributions(existing, data);
+  if (lowered.length > 0 && !confirm) {
+    throw createError({
+      statusCode: 409,
+      message:
+        "This edit lowers what the plan contributes to Storage quotas and may put File owners over theirs. Confirm to save it.",
+      data: {
+        code: "storage_quota_confirmation_required",
+        preview: await previewCatalogEdit(lowered),
+      },
+    });
+  }
+
   const [updated] = await db.update(plan).set(data).where(eq(plan.id, planId)).returning();
 
   // The public Products response is built from these plans: drop its cache.
   invalidateProductsCache();
+  // A changed storage contribution or grace period, or a move to another tier,
+  // moves every File owner on those tiers.
+  const tierMoved =
+    data.canonicalTierId !== undefined && data.canonicalTierId !== existing.canonicalTierId;
+  if (data.limits || tierMoved) {
+    await recalculateAfterCatalogEdit();
+  }
 
   return { plan: updated };
 });
