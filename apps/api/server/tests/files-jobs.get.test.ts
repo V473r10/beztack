@@ -92,7 +92,7 @@ describe.each(JOBS)("the Files $route job", ({ route, secret, job }) => {
   });
 });
 
-describe("the hourly sweep", () => {
+describe("the daily sweep", () => {
   it("also checks the storage alarm, and answers what both did", async () => {
     vi.stubEnv("FILES_SWEEP_CRON_SECRET", SECRET);
     const run = await handler("sweep");

@@ -415,7 +415,7 @@ export interface Files {
   storageUsed(owner: FileOwner): Promise<number>;
 
   /**
-   * The hourly staging sweep: delete every Staged upload whose upload can no
+   * The daily staging sweep: delete every Staged upload whose upload can no
    * longer complete (its link and completion grace have passed, or it already
    * settled), then remove the `uploading` rows past that point, releasing
    * their reservations. A Staged upload that can still complete is kept.

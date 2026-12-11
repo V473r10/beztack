@@ -18,9 +18,10 @@ export default defineNitroConfig({
   vercel: {
     config: {
       // Files jobs (BZ-159, BZ-161, BZ-162), each guarded by its own *_CRON_SECRET. Vercel
-      // Cron calls them with GET and `Authorization: Bearer $CRON_SECRET`.
+      // Cron calls them with GET and `Authorization: Bearer $CRON_SECRET`. All daily or
+      // slower: Vercel Hobby rejects any cron that runs more than once a day.
       crons: [
-        { path: "/api/files/jobs/sweep", schedule: "0 * * * *" },
+        { path: "/api/files/jobs/sweep", schedule: "0 3 * * *" },
         { path: "/api/files/jobs/reconcile", schedule: "30 3 * * 0" },
         { path: "/api/files/jobs/cleanup", schedule: "0 4 * * *" },
         { path: "/api/files/jobs/overages", schedule: "30 4 * * *" },

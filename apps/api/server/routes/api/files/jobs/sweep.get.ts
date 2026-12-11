@@ -3,7 +3,7 @@ import { files } from "@/server/domain/files";
 import { requireCronSecret } from "@/server/utils/cron-secret";
 
 /**
- * Hourly, on Vercel Cron (`nitro.config.ts`): the staging sweep removes
+ * Daily, on Vercel Cron (`nitro.config.ts`): the staging sweep removes
  * abandoned uploads and releases their reservations, then the storage alarm
  * checks the total bytes stored against `FILES_STORAGE_ALARM_BYTES`.
  */
