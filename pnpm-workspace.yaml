@@ -22,6 +22,9 @@ overrides:
   undici@6: ^6.29.1
   "@fastify/busboy": ^3.2.1
   postcss: ^8.5.12
+  # drizzle-orm declares Bun's types as an optional peer; nothing here runs on
+  # Bun, and pinning a copy splits drizzle into two type-incompatible installs.
+  "drizzle-orm>bun-types": "-"
 
 autoInstallPeers: true
 strictPeerDependencies: false

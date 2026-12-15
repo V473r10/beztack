@@ -7,6 +7,7 @@ import {
   organization,
   products,
   session,
+  storageUsage,
   subscriptions,
   syncStatus,
   users,
@@ -43,6 +44,10 @@ function buildRoutes(signedIn: boolean): Record<string, Handler> {
     "GET /api/subscriptions": () => subscriptions,
     "GET /api/subscriptions/plan-change/pending": () => ({ pendingPlanChange: null }),
     "GET /api/invitations/me": () => [],
+
+    // Files
+    "GET /api/files/storage": (url) =>
+      storageUsage(url.searchParams.get("owner") === "user" ? "user" : "organization"),
 
     // App admin
     "GET /api/auth/admin/metrics": () => metrics,

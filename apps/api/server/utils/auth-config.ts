@@ -5,6 +5,7 @@ import {
   admin,
   haveIBeenPwned,
   magicLink,
+  multiSession,
   openAPI,
   organization,
   twoFactor,
@@ -14,6 +15,7 @@ import {
   isAllowlistedAppAdminEmail,
   isAppAdminActor,
 } from "../domain/organization-access/implementation";
+import type { Files } from "../domain/files";
 import { resolveAllowedOrigins } from "./cors-origins";
 
 /**
@@ -39,6 +41,18 @@ export type AuthConfigDeps = {
    * turns it on only when `SUBSCRIPTION_MODE=organization`.
    */
   personalOrganizationOnSignup?: boolean;
+  /**
+   * Files' work before an organization or a user is deleted (ADR 0008): the
+   * registry has no cascading foreign key, so these hooks trash the owner's
+   * Files. Default: none, and every deletion is refused, so no File is ever
+   * left behind by a deleted owner.
+   */
+  files?: Pick<Files, "organizationDeleted" | "userDeleted">;
+};
+
+const noFiles: Pick<Files, "organizationDeleted" | "userDeleted"> = {
+  organizationDeleted: () => Promise.reject(new Error("Files: no Files module configured")),
+  userDeleted: () => Promise.reject(new Error("Files: no Files module configured")),
 };
 
 /** The slice of the finished instance that the database hooks call. */
@@ -136,6 +150,7 @@ export function shouldExposeAuthReference(nodeEnv: string | undefined): boolean 
 
 export function createAuth(deps: AuthConfigDeps) {
   const appBaseUrl = getAppBaseUrl(deps.appUrl);
+  const files = deps.files ?? noFiles;
 
   // The database hooks below run inside `betterAuth()`, so they reach the
   // finished instance through this reference, which is set before any request.
@@ -233,6 +248,7 @@ export function createAuth(deps: AuthConfigDeps) {
         },
       }),
       twoFactor({ issuer: deps.appName }),
+      multiSession({ maximumSessions: 5 }),
       // `sudo` is the App admin role. better-auth only accepts admin roles it
       // knows, so `sudo` is registered with the admin access controls. The
       // allowlist half of App admin is enforced in `hooks.before` below.
@@ -258,6 +274,13 @@ export function createAuth(deps: AuthConfigDeps) {
         organizationDeletion: {
           disabled: false,
         },
+        organizationHooks: {
+          // A failure here refuses the deletion: an organization row is never
+          // gone while its Files are still served.
+          beforeDeleteOrganization: async ({ organization }) => {
+            await files.organizationDeleted(organization.id);
+          },
+        },
         teams: {
           enabled: true,
           maximumTeams: 50,
@@ -281,6 +304,13 @@ export function createAuth(deps: AuthConfigDeps) {
             } catch (error) {
               await logPersonalOrganizationFailure(error);
             }
+          },
+        },
+        delete: {
+          // Trash the user's own Files and replace them as Uploader with a
+          // pseudonym per organization. A failure refuses the deletion.
+          before: async (user) => {
+            await files.userDeleted(user.id);
           },
         },
       },

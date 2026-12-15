@@ -2,6 +2,7 @@ import { createPolarClientPlugin } from "@beztack/payments-polar/auth-client";
 import {
   adminClient,
   magicLinkClient,
+  multiSessionClient,
   organizationClient,
   twoFactorClient,
 } from "better-auth/client/plugins";
@@ -17,6 +18,7 @@ export const authClient = createAuthClient({
   plugins: [
     twoFactorClient(),
     magicLinkClient(),
+    multiSessionClient(),
     adminClient(),
     organizationClient({
       teams: {

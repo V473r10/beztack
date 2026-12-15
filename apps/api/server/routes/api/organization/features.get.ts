@@ -61,29 +61,27 @@ export default defineEventHandler(async (event) => {
     const availableFeatures: string[] = features[membership.tier] || features.free;
 
     // Feature limits based on tier (same partial-map typing as `features`).
+    // Storage is not one of them: the Storage quota comes from the Pricing
+    // catalog alone, through GET /api/files/storage (ADR 0010).
     type TierLimits = {
       users: number;
       projects: number;
-      storage_gb: number;
       api_calls_per_month: number;
     };
     const limits: Record<"free", TierLimits> & Partial<Record<MembershipTier, TierLimits>> = {
       free: {
         users: 5,
         projects: 3,
-        storage_gb: 1,
         api_calls_per_month: 1000,
       },
       pro: {
         users: 50,
         projects: 25,
-        storage_gb: 50,
         api_calls_per_month: 50_000,
       },
       enterprise: {
         users: -1, // unlimited
         projects: -1,
-        storage_gb: 500,
         api_calls_per_month: 1_000_000,
       },
     };

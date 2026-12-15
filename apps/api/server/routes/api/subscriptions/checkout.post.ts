@@ -171,7 +171,6 @@ export default defineEventHandler(async (event) => {
         subscriptionMode: env.SUBSCRIPTION_MODE === "organization" ? "organization" : "user",
         userId: auth.user.id,
       });
-
       return {
         provider: "beztack",
         resultKind: result.kind,

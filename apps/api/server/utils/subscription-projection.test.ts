@@ -342,6 +342,32 @@ describe("projectSubscriptionProviderEvent", () => {
     });
   });
 
+  it("tells a processed event's Membership change to whoever follows it, once", async () => {
+    const store = createStore({ users: ["user_1"] });
+    const provider = createProvider({
+      subscriptions: {
+        sub_1: {
+          id: "sub_1",
+          rawStatus: "authorized",
+          productId: "plan_pro",
+          productName: "Pro",
+          customerEmail: "user@example.com",
+          currentPeriodEnd: new Date("2026-06-01T00:00:00.000Z"),
+          metadata: { userId: "user_1", tier: "pro", billingInterval: "month" },
+        },
+      },
+    });
+    const onMembershipChange = vi.fn(async () => undefined);
+    const dependencies = { store, provider, subscriptionMode: "user" as const, onMembershipChange };
+
+    await projectSubscriptionProviderEvent(subscriptionEnvelope(), dependencies);
+    const duplicate = await projectSubscriptionProviderEvent(subscriptionEnvelope(), dependencies);
+
+    expect(duplicate.status).toBe("duplicate");
+    expect(onMembershipChange).toHaveBeenCalledOnce();
+    expect(onMembershipChange).toHaveBeenCalledWith(expect.objectContaining({ userId: "user_1" }));
+  });
+
   it("handles approved prorated upgrade payments once", async () => {
     const store = createStore({ users: ["user_1"] });
     const provider = createProvider({
