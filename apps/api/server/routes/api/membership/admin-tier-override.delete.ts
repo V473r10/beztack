@@ -41,7 +41,6 @@ export default defineEventHandler(async (event) => {
       subscriptionMode: env.SUBSCRIPTION_MODE === "organization" ? "organization" : "user",
       userId: auth.user.id,
     });
-
     return {
       success: true,
       resultKind: "admin-tier-override-cleared",

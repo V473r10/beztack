@@ -4,6 +4,7 @@ import { createPolarAuthPlugin } from "@beztack/payments-polar/auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { env } from "@/env";
 import { getPolarProductMappings } from "@/lib/payments/config";
+import { files } from "../domain/files";
 import { getAppAdminEmails } from "../domain/organization-access";
 import { createAuth, shouldCreatePersonalOrganization } from "./auth-config";
 import { guardEmailSender } from "./demo-guards";
@@ -46,4 +47,5 @@ export const auth = createAuth({
     subscriptionMode: env.SUBSCRIPTION_MODE,
     onSignup: env.PERSONAL_ORGANIZATION_ON_SIGNUP,
   }),
+  files,
 });

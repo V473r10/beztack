@@ -11,27 +11,33 @@ export default defineConfig({
       // User-visible text must go through i18n. Warn-only until the hardcoded
       // strings outside the demo path are translated.
       "react/jsx-no-literals": "warn",
-      // Opt-in module shape (AGENTS.md): nothing outside a domain module
-      // imports its internal/ folder. Inside the module, `./internal/...`
-      // does not match these patterns.
+      // Opt-in module shape (AGENTS.md): callers import a domain module's
+      // directory, not its `contract`, `production`, `testing` or `internal/`
+      // files. `implementation` stays reachable for its pure rules. Relative
+      // imports inside the module do not match these patterns, and tests are
+      // exempt below.
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
               group: [
-                "@/server/domain/*/internal",
-                "@/server/domain/*/internal/**",
-                "**/domain/*/internal",
+                "**/domain/*/{contract,production,testing,internal}",
                 "**/domain/*/internal/**",
               ],
-              message: "Import the domain module's directory, not its internal/ files.",
+              message: "Import the domain module's directory, not a file inside it.",
             },
           ],
         },
       ],
     },
     overrides: [
+      {
+        // Tests reach `./testing` and `./implementation` directly, because the
+        // module's index loads its production adapter (AGENTS.md).
+        files: ["**/*.test.ts", "**/*.test.tsx"],
+        rules: { "no-restricted-imports": "off" },
+      },
       {
         // The demo path (BZ-124) is fully translated: a literal here is a bug, not a warning.
         files: [

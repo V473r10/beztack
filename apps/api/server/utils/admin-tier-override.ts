@@ -8,6 +8,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { isAppAdminActor } from "../domain/organization-access/implementation";
 import { classifyBillingCadence } from "./plan-change";
+import { recalculateOwnerOverage } from "./storage-overage-triggers";
 
 export type AdminTierOverrideTargetType = "user" | "organization";
 export type AdminTierOverrideBillingCadence = "monthly" | "yearly";
@@ -443,6 +444,9 @@ export async function applyAdminTierOverride(
     tier,
   });
 
+  // The override moves the target's Storage quota (ADR 0010).
+  await recalculateOwnerOverage(target);
+
   return {
     kind: "admin-tier-override",
     changed: true,
@@ -490,6 +494,9 @@ export async function clearAdminTierOverride(input: {
     targetType: target.type,
     tier: removed.tier,
   });
+
+  // The override moved the target's Storage quota (ADR 0010).
+  await recalculateOwnerOverage(target);
 
   return { changed: true, clearedOverride: removed };
 }

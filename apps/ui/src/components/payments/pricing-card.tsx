@@ -28,7 +28,7 @@ import { Separator } from "@/components/ui/separator";
 import type { PlanChangeType } from "@/contexts/membership-context";
 import { cn } from "@/lib/utils";
 import type { PricingTier } from "@/types/pricing";
-import { formatNumber, formatPrice } from "@/lib/format";
+import { formatLimit, formatPrice, STORAGE_BYTES_LIMIT } from "@/lib/format";
 import { resolvePricingAction } from "./pricing-actions";
 
 export type PricingCardProps = {
@@ -56,7 +56,7 @@ const tierIcons = {
 };
 
 const limitIcons = {
-  storage: Database,
+  [STORAGE_BYTES_LIMIT]: Database,
   apiCalls: Zap,
   users: Users,
   projects: FileText,
@@ -320,10 +320,7 @@ export function PricingCard({
                             <InfinityIcon className="h-3 w-3" />
                           </span>
                         ) : (
-                          <span>
-                            {formatNumber(value)}
-                            {key === "storage" && "GB"}
-                          </span>
+                          <span>{formatLimit(key, value)}</span>
                         )}
                       </div>
                     </div>

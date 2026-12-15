@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "i18next";
 import {
+  formatBytes,
   formatDate,
   formatMercadoPagoAmount,
   formatNumber,
@@ -183,5 +184,22 @@ describe("formatNumber", () => {
     await i18n.changeLanguage("en");
 
     expect(formatNumber(12_500)).toBe("12,500");
+  });
+});
+
+describe("formatBytes", () => {
+  const GIB = 1024 ** 3;
+
+  it("uses the largest binary unit that fits, in an explicit locale", () => {
+    expect(formatBytes(GIB, "en-US")).toBe("1 GB");
+    expect(formatBytes(1000 * GIB, "en-US")).toBe("1,000 GB");
+    expect(formatBytes(1024 * GIB, "en-US")).toBe("1 TB");
+    expect(formatBytes(1.5 * 1024 ** 2, "en-US")).toBe("1.5 MB");
+    expect(formatBytes(1.5 * 1024 ** 2, "es")).toBe("1,5 MB");
+  });
+
+  it("shows small and zero sizes in bytes", () => {
+    expect(formatBytes(0, "en-US")).toBe("0 byte");
+    expect(formatBytes(512, "en-US")).toBe("512 byte");
   });
 });

@@ -7,10 +7,28 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMembership } from "@/contexts/membership-context";
+import { useActiveOrganization } from "@/hooks/use-organizations";
+import { type StorageUsageOwner, useStorageUsage } from "@/hooks/use-storage-usage";
+import { env } from "@/env";
 import { isProviderRateLimitedError } from "@/lib/billing-errors";
 
 const SKELETON_ITEMS = 3;
 const SKELETON_ITEMS_COUNT = Array.from({ length: SKELETON_ITEMS }, (_, i) => i + 1);
+
+/**
+ * The File owner whose storage this page shows: the Membership target. In
+ * organization mode that is the Active organization (the route already
+ * requires a Billing manager); in user mode, the user's personal Files.
+ */
+function useStorageUsageOwner(): StorageUsageOwner | null {
+  const { data: activeOrganization } = useActiveOrganization();
+  if (env.VITE_SUBSCRIPTION_MODE !== "organization") {
+    return { type: "user" };
+  }
+  return activeOrganization?.id
+    ? { type: "organization", organizationId: activeOrganization.id }
+    : null;
+}
 
 export default function Billing() {
   const { t } = useTranslation();
@@ -26,6 +44,7 @@ export default function Billing() {
     openBillingPortal,
     refreshMembership,
   } = useMembership();
+  const { data: storageUsage } = useStorageUsage(useStorageUsageOwner());
 
   // Loading is over and there is still nothing to show: an error state with a
   // way out, never a skeleton that waits for data that is not coming.
@@ -141,6 +160,7 @@ export default function Billing() {
         onManageBilling={handleManageBilling}
         onUpgrade={handleUpgrade}
         orders={orders}
+        storageUsage={storageUsage}
         subscriptions={subscriptions}
         tierConfig={tierConfig}
       />

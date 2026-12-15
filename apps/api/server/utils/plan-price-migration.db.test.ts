@@ -91,12 +91,18 @@ function assertThrowawayDatabase(url: string): void {
   }
 }
 
-/** The migrations folder without the price migration: the schema users have today. */
-function copyMigrationsWithout(tag: string, destination: string): void {
+/**
+ * The migrations folder up to, but not including, the price migration: the
+ * schema users had before it. Later migrations go too: the migrator applies
+ * only migrations newer than the last one applied, so leaving one in would
+ * make it skip the price migration.
+ */
+function copyMigrationsBefore(tag: string, destination: string): void {
   cpSync(MIGRATIONS_FOLDER, destination, { recursive: true });
   const journalPath = join(destination, "meta/_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as Journal;
-  journal.entries = journal.entries.filter((entry) => entry.tag !== tag);
+  const index = journal.entries.findIndex((entry) => entry.tag === tag);
+  journal.entries = journal.entries.slice(0, index);
   writeFileSync(journalPath, JSON.stringify(journal));
 }
 
@@ -106,7 +112,7 @@ type Migrate = typeof import("drizzle-orm/postgres-js/migrator").migrate;
 /** Empties the database and builds the schema as it was before the price migration. Returns the scratch folder to remove. */
 async function buildOldSchema(db: Db, migrate: Migrate): Promise<string> {
   const scratch = mkdtempSync(join(tmpdir(), "beztack-price-migration-"));
-  copyMigrationsWithout(PRICE_MIGRATION_TAG, scratch);
+  copyMigrationsBefore(PRICE_MIGRATION_TAG, scratch);
   await db.execute(sql`DROP SCHEMA IF EXISTS drizzle CASCADE`);
   await db.execute(sql`DROP SCHEMA public CASCADE`);
   await db.execute(sql`CREATE SCHEMA public`);
