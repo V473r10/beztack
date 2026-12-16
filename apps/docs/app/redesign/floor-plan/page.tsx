@@ -26,16 +26,16 @@ const MATERIALS = [
   ["Frente", "Vite, React 19, Tailwind 4, shadcn/ui", "apps/ui"],
   ["Estructura", "Nitro (h3), rutas por archivo, Zod", "apps/api"],
   ["Cimientos", "PostgreSQL con Drizzle ORM y migraciones SQL", "packages/db"],
-  ["Cerradura", "Better Auth: 2FA, organizaciones, admin", "apps/api"],
+  ["Cerradura", "Better Auth: 2FA, magic link, organizaciones, admin", "apps/api"],
   ["Caja", "Mercado Pago y Polar detrás de una interfaz", "packages/payments"],
-  ["Buzón", "Cinco plantillas de React Email, enviadas con Resend", "packages/email"],
+  ["Buzón", "Seis plantillas de React Email, enviadas con Resend", "packages/email"],
   ["Medidor", "T3 Env y Zod validan las variables al arrancar", "packages/env"],
   ["Cartel", "Next.js y Fumadocs, esta misma página", "apps/docs"],
 ] as const;
 
 const PENDING = [
   "Stripe y otros proveedores de pago",
-  "OAuth, magic link, passkeys y API keys",
+  "OAuth, passkeys, API keys y la pantalla de magic link",
   "Recibir actualizaciones del template como pull requests",
   "Dockerfile y configuración para Cloudflare",
 ] as const;

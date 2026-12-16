@@ -69,7 +69,7 @@ const RECEIPT: Department[] = [
 
 const BACKORDER = [
   ["Stripe and other providers", "Not yet"],
-  ["OAuth, magic link, passkeys", "Not yet"],
+  ["OAuth, passkeys, magic link screen", "Not yet"],
   ["Template updates as pull requests", "Designed, not built"],
   ["Dockerfile, Cloudflare config", "Not yet"],
 ] as const;
@@ -304,7 +304,7 @@ export default function ReceiptLanding() {
               <h3 className={styles.itemTitle}>One monorepo</h3>
               <p className={styles.itemText}>
                 A Vite and React app, a Nitro API and this Next.js docs site, with Drizzle on
-                PostgreSQL and five React Email templates sent through Resend.
+                PostgreSQL and six React Email templates sent through Resend.
               </p>
               <Link className={styles.itemLink} href={links.architecture}>
                 See the architecture

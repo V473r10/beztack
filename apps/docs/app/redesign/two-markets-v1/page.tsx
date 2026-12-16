@@ -51,7 +51,7 @@ const CONSTANTS = [
   },
   {
     word: "Email",
-    text: "Five React Email templates sent with Resend: welcome, password reset, invitation, subscription and a sample.",
+    text: "Six React Email templates sent with Resend: welcome, password reset, invitation, subscription, magic link and a sample.",
   },
 ] as const;
 
@@ -167,7 +167,7 @@ export default function TwoMarketsLanding() {
 
       <footer className={styles.footer}>
         <span>Beztack is MIT licensed.</span>
-        <span>Not built yet: Stripe, OAuth, magic links, passkeys, template sync.</span>
+        <span>Not built yet: Stripe, OAuth, passkeys, a magic link screen, template sync.</span>
       </footer>
     </div>
   );
