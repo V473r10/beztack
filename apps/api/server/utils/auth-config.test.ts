@@ -349,6 +349,136 @@ describe("auth OpenAPI routes", () => {
   });
 });
 
+describe("magic link sign-in", () => {
+  it("emails a verification URL through the configured sender", async () => {
+    const { auth, sendEmail } = setup();
+    const response = await auth.handler(
+      new Request("https://app.example.test/api/auth/sign-in/magic-link", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://app.example.test" },
+        body: JSON.stringify({ email: "magic@example.test" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(sendEmail).toHaveBeenCalledWith({
+      type: "magic-link",
+      to: "magic@example.test",
+      data: { loginUrl: expect.stringMatching(/\/api\/auth\/magic-link\/verify\?token=.+/) },
+    });
+  });
+});
+
+describe("magic link verification", () => {
+  afterEach(() => vi.useRealTimers());
+
+  async function requestLink(
+    auth: TestAuth,
+    sendEmail: ReturnType<typeof setup>["sendEmail"],
+    address = "magic@example.test",
+  ) {
+    await auth.handler(
+      new Request("https://app.example.test/api/auth/sign-in/magic-link", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://app.example.test" },
+        body: JSON.stringify({ email: address }),
+      }),
+    );
+    const sent = sendEmail.mock.calls.map(
+      (call) => (call as unknown[])[0] as { type: string; to: string; data: { loginUrl: string } },
+    );
+    const email = sent.findLast((entry) => entry.type === "magic-link" && entry.to === address);
+    if (!email) {
+      throw new Error(`no magic link sent to ${address}`);
+    }
+    return email.data.loginUrl;
+  }
+
+  function welcomeEmailsTo(sendEmail: ReturnType<typeof setup>["sendEmail"], address: string) {
+    return sendEmail.mock.calls.filter((call) => {
+      const email = (call as unknown[])[0] as { type: string; to: string };
+      return email.type === "welcome" && email.to === address;
+    }).length;
+  }
+
+  it("sends the welcome email when the link creates the user", async () => {
+    const { auth, sendEmail } = setup();
+    const url = await requestLink(auth, sendEmail);
+    expect(welcomeEmailsTo(sendEmail, "magic@example.test")).toBe(0);
+    await auth.handler(new Request(url));
+    expect(welcomeEmailsTo(sendEmail, "magic@example.test")).toBe(1);
+  });
+
+  it("does not send the welcome email again to an existing user", async () => {
+    const { auth, sendEmail } = setup();
+    await signUp(auth, "magic@example.test");
+    const url = await requestLink(auth, sendEmail);
+    await auth.handler(new Request(url));
+    expect(welcomeEmailsTo(sendEmail, "magic@example.test")).toBe(1);
+  });
+
+  // Account pre-hijack: someone signs up with a password for an address they
+  // do not own (sign-up needs no verification). When the owner later proves
+  // the address by magic link, better-auth must drop that password and every
+  // older session. Guards against a better-auth upgrade losing this.
+  it("revokes the password and sessions of an unverified account it signs in to", async () => {
+    const { auth, sendEmail } = setup();
+    await signUp(auth, "magic@example.test");
+    const squatterHeaders = await signIn(auth, "magic@example.test");
+    expect((await auth.api.getSession({ headers: squatterHeaders }))?.user.emailVerified).toBe(
+      false,
+    );
+
+    const url = await requestLink(auth, sendEmail);
+    const verified = await auth.handler(new Request(url));
+    expect(verified.headers.get("location")).not.toContain("error=");
+    const cookie = verified.headers
+      .getSetCookie()
+      .map((entry) => entry.split(";")[0])
+      .join("; ");
+    const owner = await auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(owner?.user.emailVerified).toBe(true);
+
+    expect(await auth.api.getSession({ headers: squatterHeaders })).toBeNull();
+    expect(await statusOf(signIn(auth, "magic@example.test"))).toBe(401);
+  });
+
+  it("creates a usable session and rejects reuse", async () => {
+    const { auth, sendEmail } = setup();
+    const url = await requestLink(auth, sendEmail);
+    const verified = await auth.handler(new Request(url));
+    expect(verified.status).toBe(302);
+    expect(verified.headers.get("location")).not.toContain("error=");
+    const cookie = verified.headers
+      .getSetCookie()
+      .map((entry) => entry.split(";")[0])
+      .join("; ");
+    const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(session?.user.email).toBe("magic@example.test");
+
+    const reused = await auth.handler(new Request(url));
+    expect(reused.headers.get("location")).toContain("error=INVALID_TOKEN");
+    expect(reused.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each([
+    [899, false],
+    [901, true],
+  ])("expires after 15 minutes (%s seconds)", async (seconds, expired) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { auth, sendEmail } = setup();
+    const url = await requestLink(auth, sendEmail);
+    vi.setSystemTime(Date.now() + seconds * 1000);
+    const response = await auth.handler(new Request(url));
+    if (expired) {
+      expect(response.headers.get("location")).toContain("error=INVALID_TOKEN");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    } else {
+      expect(response.headers.get("location")).not.toContain("error=");
+      expect(response.headers.get("set-cookie")).toContain("session_token");
+    }
+  });
+});
+
 /** One browser: retain untouched cookies and apply replacements/deletions. */
 function browser(auth: TestAuth) {
   const cookies = new Map<string, string>();
