@@ -1,6 +1,7 @@
 import { createPolarClientPlugin } from "@beztack/payments-polar/auth-client";
 import {
   adminClient,
+  magicLinkClient,
   multiSessionClient,
   organizationClient,
   twoFactorClient,
@@ -16,6 +17,7 @@ export const authClient = createAuthClient({
   },
   plugins: [
     twoFactorClient(),
+    magicLinkClient(),
     multiSessionClient(),
     adminClient(),
     organizationClient({

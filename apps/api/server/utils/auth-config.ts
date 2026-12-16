@@ -4,6 +4,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import {
   admin,
   haveIBeenPwned,
+  magicLink,
   multiSession,
   openAPI,
   organization,
@@ -236,6 +237,16 @@ export function createAuth(deps: AuthConfigDeps) {
     }),
     plugins: [
       haveIBeenPwned(),
+      magicLink({
+        expiresIn: 900,
+        async sendMagicLink({ email, url }) {
+          await deps.sendEmail({
+            type: "magic-link",
+            to: email,
+            data: { loginUrl: url },
+          });
+        },
+      }),
       twoFactor({ issuer: deps.appName }),
       multiSession({ maximumSessions: 5 }),
       // `sudo` is the App admin role. better-auth only accepts admin roles it
@@ -284,7 +295,21 @@ export function createAuth(deps: AuthConfigDeps) {
         create: {
           // Best effort: a failure here must not undo the sign-up. A user
           // without an Organization is told to create one when they pay.
-          after: async (user) => {
+          after: async (user, context) => {
+            // A magic link to an unknown email creates the user, which
+            // `/sign-up*` in `hooks.after` never sees. Best effort as well:
+            // a failure here must not leave the new user without a session.
+            if (context?.path === "/magic-link/verify") {
+              try {
+                await deps.sendEmail({
+                  type: "welcome",
+                  to: user.email,
+                  data: { username: user.name },
+                });
+              } catch (error) {
+                context.context.logger.error("Could not send the welcome email", error);
+              }
+            }
             if (!deps.personalOrganizationOnSignup) {
               return;
             }
