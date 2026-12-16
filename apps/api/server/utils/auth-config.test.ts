@@ -375,12 +375,13 @@ describe("magic link verification", () => {
     auth: TestAuth,
     sendEmail: ReturnType<typeof setup>["sendEmail"],
     address = "magic@example.test",
+    extra: Record<string, string> = {},
   ) {
     await auth.handler(
       new Request("https://app.example.test/api/auth/sign-in/magic-link", {
         method: "POST",
         headers: { "content-type": "application/json", origin: "https://app.example.test" },
-        body: JSON.stringify({ email: address }),
+        body: JSON.stringify({ email: address, ...extra }),
       }),
     );
     const sent = sendEmail.mock.calls.map(
@@ -460,6 +461,53 @@ describe("magic link verification", () => {
     expect(reused.headers.get("set-cookie")).toBeNull();
   });
 
+  it("stores only a hash of the token, and the link still signs in", async () => {
+    const { auth, db, sendEmail } = setup();
+    const url = await requestLink(auth, sendEmail);
+    const token = new URL(url).searchParams.get("token") ?? "";
+    expect(token).not.toBe("");
+
+    const rows = db.verification.filter((row) => String(row.identifier).startsWith("magic-link:"));
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain(token);
+
+    const verified = await auth.handler(new Request(url));
+    expect(verified.headers.get("location")).not.toContain("error=");
+    expect(verified.headers.get("set-cookie")).toContain("session_token");
+  });
+
+  // better-auth's twoFactor plugin only asks for the second factor after the
+  // password sign-ins, so a magic link must not hand out a session on its own.
+  it.each([
+    ["the error callback", { errorCallbackURL: "/sign-in/failed" }, "/sign-in/failed?"],
+    ["the callback when no error callback is given", {}, "https://app.example.test/?"],
+  ])(
+    "refuses a user with two-factor enabled and redirects to %s",
+    async (_label, extra, target) => {
+      const { auth, db, sendEmail } = setup();
+      await signUp(auth, "magic@example.test");
+      const context = await auth.$context;
+      const found = await context.internalAdapter.findUserByEmail("magic@example.test");
+      await context.internalAdapter.updateUser(found?.user.id ?? "", {
+        emailVerified: true,
+        twoFactorEnabled: true,
+      });
+      const sessionsBefore = db.session.length;
+
+      const url = await requestLink(auth, sendEmail, "magic@example.test", extra);
+      const verified = await auth.handler(new Request(url));
+
+      expect(verified.status).toBe(302);
+      const location = verified.headers.get("location") ?? "";
+      expect(location).toContain(target);
+      expect(new URL(location, "https://app.example.test").searchParams.get("error")).toBe(
+        "TWO_FACTOR_REQUIRED",
+      );
+      expect(verified.headers.get("set-cookie")).toBeNull();
+      expect(db.session).toHaveLength(sessionsBefore);
+    },
+  );
+
   it.each([
     [899, false],
     [901, true],
@@ -476,6 +524,76 @@ describe("magic link verification", () => {
       expect(response.headers.get("location")).not.toContain("error=");
       expect(response.headers.get("set-cookie")).toContain("session_token");
     }
+  });
+});
+
+describe("magic link requests per email", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function requestStatus(auth: TestAuth, email: string): Promise<number> {
+    return auth
+      .handler(
+        new Request("https://app.example.test/api/auth/sign-in/magic-link", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://app.example.test" },
+          body: JSON.stringify({ email }),
+        }),
+      )
+      .then((response) => response.status);
+  }
+
+  function linksSentTo(sendEmail: ReturnType<typeof setup>["sendEmail"], address: string) {
+    return sendEmail.mock.calls.filter((call) => {
+      const email = (call as unknown[])[0] as { type: string; to: string };
+      return email.type === "magic-link" && email.to === address;
+    }).length;
+  }
+
+  it.each([
+    ["an unknown email", false],
+    ["a registered email", true],
+  ])("answers 429 to the fourth request in 15 minutes for %s", async (_label, registered) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { auth, sendEmail } = setup();
+    if (registered) {
+      await signUp(auth, "magic@example.test");
+    }
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(await requestStatus(auth, "magic@example.test")).toBe(200);
+      vi.setSystemTime(Date.now() + 60_000);
+    }
+    expect(await requestStatus(auth, "magic@example.test")).toBe(429);
+    expect(await requestStatus(auth, "MAGIC@example.test")).toBe(429);
+    expect(linksSentTo(sendEmail, "magic@example.test")).toBe(3);
+
+    // The first request leaves the window 15 minutes after it was made.
+    vi.setSystemTime(Date.now() + 13 * 60_000);
+    expect(await requestStatus(auth, "magic@example.test")).toBe(200);
+    expect(linksSentTo(sendEmail, "magic@example.test")).toBe(4);
+  });
+
+  it("does not let one email's limit affect another", async () => {
+    const { auth, sendEmail } = setup();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await requestStatus(auth, "first@example.test");
+    }
+    expect(await requestStatus(auth, "first@example.test")).toBe(429);
+
+    expect(await requestStatus(auth, "second@example.test")).toBe(200);
+    expect(linksSentTo(sendEmail, "second@example.test")).toBe(1);
+  });
+
+  it("keeps the count in the database, shared by every instance", async () => {
+    const db = createMemoryDb();
+    const first = setup({ db });
+    const second = setup({ db });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await requestStatus(first.auth, "magic@example.test");
+    }
+
+    expect(await requestStatus(second.auth, "magic@example.test")).toBe(429);
+    expect(second.sendEmail).not.toHaveBeenCalled();
   });
 });
 

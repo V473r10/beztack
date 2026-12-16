@@ -143,6 +143,47 @@ function getAppBaseUrl(appUrl: string): string {
   return appUrl.replace(/\/+$/, "");
 }
 
+/** Magic link lifetime, in seconds. */
+const MAGIC_LINK_EXPIRES_IN = 15 * 60;
+
+/**
+ * At most this many magic links per email within one link lifetime. The rest
+ * answer 429 whether or not the account exists, so the limit reveals nothing.
+ */
+export const MAGIC_LINK_REQUESTS_PER_EMAIL = 3;
+
+/**
+ * Prefix of the `verification` rows that count magic link requests: one row
+ * per request, expiring when it leaves the window. Kept in the database, not
+ * in memory, so every serverless instance sees the same count.
+ */
+const MAGIC_LINK_REQUEST_IDENTIFIER = "magic-link-request:";
+
+/**
+ * Error a refused magic link redirects with when the user has two-factor
+ * enabled: better-auth 1.7.19 asks for the second factor only after the
+ * password sign-ins, so the user signs in with their password instead.
+ */
+export const MAGIC_LINK_TWO_FACTOR_ERROR = "TWO_FACTOR_REQUIRED";
+
+type MiddlewareContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+/** Where `/magic-link/verify` sends errors, as better-auth itself builds it. */
+function magicLinkErrorUrl(
+  query: Record<string, unknown> | undefined,
+  baseURL: string,
+  error: string,
+): string {
+  const callbackURL = new URL(stringOr(query?.callbackURL, "/"), baseURL).toString();
+  const errorURL = new URL(stringOr(query?.errorCallbackURL, callbackURL), baseURL);
+  errorURL.searchParams.set("error", error);
+  return errorURL.toString();
+}
+
+function stringOr(value: unknown, fallback: string): string {
+  return typeof value === "string" && value ? value : fallback;
+}
+
 /** Only production omits Better Auth's OpenAPI schema and reference routes. */
 export function shouldExposeAuthReference(nodeEnv: string | undefined): boolean {
   return nodeEnv !== "production";
@@ -224,6 +265,46 @@ export function createAuth(deps: AuthConfigDeps) {
     return oldest?.organizationId ?? null;
   }
 
+  /**
+   * Counts this request against its email, or answers 429 without counting
+   * when the email already used its `MAGIC_LINK_REQUESTS_PER_EMAIL`.
+   */
+  async function limitMagicLinkRequests(ctx: MiddlewareContext): Promise<void> {
+    const email = (ctx.body as { email?: unknown } | undefined)?.email;
+    if (typeof email !== "string") {
+      // The endpoint rejects the body itself.
+      return;
+    }
+    const identifier = `${MAGIC_LINK_REQUEST_IDENTIFIER}${email.trim().toLowerCase()}`;
+    const now = new Date();
+    const { adapter, internalAdapter } = ctx.context;
+    await adapter.deleteMany({
+      model: "verification",
+      where: [
+        { field: "identifier", value: identifier },
+        { field: "expiresAt", value: now, operator: "lte" },
+      ],
+    });
+    const recent = await adapter.findMany<{ id: string }>({
+      model: "verification",
+      where: [
+        { field: "identifier", value: identifier },
+        { field: "expiresAt", value: now, operator: "gt" },
+      ],
+    });
+    if (recent.length >= MAGIC_LINK_REQUESTS_PER_EMAIL) {
+      throw new APIError("TOO_MANY_REQUESTS", {
+        code: "TOO_MANY_MAGIC_LINK_REQUESTS",
+        message: "Too many magic links requested for this email. Try again later.",
+      });
+    }
+    await internalAdapter.createVerificationValue({
+      identifier,
+      value: "1",
+      expiresAt: new Date(now.getTime() + MAGIC_LINK_EXPIRES_IN * 1000),
+    });
+  }
+
   const auth = betterAuth({
     database: deps.database,
     emailAndPassword: {
@@ -238,7 +319,10 @@ export function createAuth(deps: AuthConfigDeps) {
     plugins: [
       haveIBeenPwned(),
       magicLink({
-        expiresIn: 900,
+        expiresIn: MAGIC_LINK_EXPIRES_IN,
+        // The `verification` row keeps a SHA-256 of the token, so a database
+        // leak does not hand out working links.
+        storeToken: "hashed",
         async sendMagicLink({ email, url }) {
           await deps.sendEmail({
             type: "magic-link",
@@ -331,7 +415,22 @@ export function createAuth(deps: AuthConfigDeps) {
       session: {
         create: {
           // Every new session starts in the user's oldest Organization.
-          before: async (session) => {
+          before: async (session, context) => {
+            // A magic link would skip the second factor (see
+            // `MAGIC_LINK_TWO_FACTOR_ERROR`): refuse it before the session
+            // row or its cookie exist.
+            if (context?.path === "/magic-link/verify") {
+              const user = await context.context.internalAdapter.findUserById(session.userId);
+              if ((user as { twoFactorEnabled?: unknown } | null)?.twoFactorEnabled === true) {
+                throw context.redirect(
+                  magicLinkErrorUrl(
+                    context.query,
+                    context.context.baseURL,
+                    MAGIC_LINK_TWO_FACTOR_ERROR,
+                  ),
+                );
+              }
+            }
             if (session.activeOrganizationId) {
               return;
             }
@@ -348,6 +447,10 @@ export function createAuth(deps: AuthConfigDeps) {
       // Every better-auth `/admin/*` endpoint requires an App admin: `sudo`
       // alone (without an allowlisted email) is refused here.
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-in/magic-link") {
+          await limitMagicLinkRequests(ctx);
+          return;
+        }
         if (!ctx.path.startsWith("/admin/")) {
           return;
         }
