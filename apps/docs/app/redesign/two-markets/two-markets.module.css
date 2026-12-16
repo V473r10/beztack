@@ -1,0 +1,2323 @@
+.page {
+  --celeste: #74c3e8;
+  --celeste-soft: #bfe3f4;
+  --navy: #0b2545;
+  --navy-2: #13355f;
+  --sun: #f6b826;
+  --paper: #f4f7fa;
+  --line: #cfd9e3;
+
+  /* Type scale: hero title > section title > tile and sub-section title. */
+  --fs-h1: clamp(3.4rem, 6.6vw, 6.3rem);
+  --fs-h2: clamp(2.6rem, 4.8vw, 4.2rem);
+  --fs-h2-sm: clamp(2.1rem, 3.5vw, 3.1rem);
+  --fs-sub: clamp(1.7rem, 2.2vw, 2rem);
+  --fs-tile: clamp(1.45rem, 1.9vw, 1.75rem);
+
+  background: var(--paper);
+  color: var(--navy);
+  font-family: var(--font-markets-body), ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+/* Two-tone ring: the sun on the outside, navy against the element. One of the two shows on any background. */
+.page :focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--navy);
+}
+
+/* ---------- Hero: the palette flips with the market ---------- */
+
+.hero {
+  --bg: var(--celeste);
+  --fg: var(--navy);
+  --muted: rgba(11, 37, 69, 0.78);
+  --card: var(--navy);
+  --card-fg: #fff;
+  --chip-bg: var(--sun);
+  --chip-fg: var(--navy);
+  background: var(--bg);
+  color: var(--fg);
+  transition:
+    background-color 500ms ease,
+    color 500ms ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.hero[data-market="world"] {
+  --bg: var(--navy);
+  --fg: #fff;
+  --muted: rgba(255, 255, 255, 0.74);
+  --card: var(--celeste);
+  --card-fg: var(--navy);
+  --chip-bg: var(--navy);
+  --chip-fg: #fff;
+}
+
+.hero::before {
+  /* A sun in Latin America, a horizon line worldwide. Same shape, two readings. */
+  content: "";
+  position: absolute;
+  width: 46rem;
+  height: 46rem;
+  right: -14rem;
+  top: -18rem;
+  border-radius: 50%;
+  background: var(--sun);
+  opacity: 0.9;
+  transition:
+    transform 700ms cubic-bezier(0.3, 0.8, 0.3, 1),
+    opacity 500ms ease;
+}
+
+.hero[data-market="world"]::before {
+  transform: translateY(78rem) scale(2.6);
+  opacity: 0.14;
+  background: var(--celeste);
+}
+
+.nav,
+.heroBody {
+  position: relative;
+  z-index: 1;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 1.4rem;
+  padding-bottom: 1.4rem;
+}
+
+.wordmark {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 1.9rem;
+  letter-spacing: 0.01em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.navLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem 1.5rem;
+  font-weight: 500;
+}
+
+.navLinks a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.navLinks a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.heroBody {
+  padding-top: 1.5rem;
+  padding-bottom: 3.75rem;
+}
+
+.switch {
+  display: inline-flex;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  margin-bottom: 2rem;
+}
+
+.switchOption {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1rem;
+  padding: 0.7rem 1.3rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 250ms ease,
+    color 250ms ease;
+}
+
+.switchOption[aria-checked="true"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 3.5rem;
+  align-items: end;
+}
+
+/* Only the words swap in. The price rolls on its own (AnimateNumber), so it must stay mounted. */
+.heroSwap {
+  animation: swap 520ms cubic-bezier(0.3, 0.8, 0.3, 1) both;
+}
+
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.title {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-h1);
+  line-height: 0.88;
+  letter-spacing: -0.01em;
+  margin: 0 0 2rem;
+  text-wrap: balance;
+}
+
+.lede {
+  font-size: 1.3rem;
+  line-height: 1.5;
+  max-width: 36rem;
+  text-wrap: pretty;
+  color: var(--muted);
+  margin: 0 0 2.25rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.btnPrimary,
+.btnCopy,
+.btnLine {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.2rem;
+  padding: 0 1.5rem;
+  font-weight: 700;
+  border-radius: 0.8rem;
+  text-decoration: none;
+}
+
+.btnPrimary,
+.btnCopy {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.btnCopy {
+  border: 0;
+  gap: 1rem;
+  padding-right: 0.55rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.btnCopyPrompt {
+  opacity: 0.55;
+}
+
+.btnCopyLabel {
+  font-family: var(--font-markets-body), sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+}
+
+.btnCopy[data-copied] .btnCopyLabel {
+  background: var(--sun);
+  color: var(--navy);
+}
+
+.license {
+  margin: 1.1rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.btnLine {
+  color: inherit;
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+.btnPrimary:hover,
+.btnCopy:hover,
+.btnLine:hover {
+  filter: brightness(1.12);
+}
+
+.priceSide {
+  display: grid;
+  gap: 1rem;
+}
+
+.priceCard {
+  background: var(--card);
+  color: var(--card-fg);
+  border-radius: 1.4rem;
+  padding: 1.6rem 1.8rem 1.4rem;
+}
+
+.priceTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+}
+
+.providerChip {
+  font-size: 0.8rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+}
+
+.price {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: clamp(4.5rem, 8vw, 7rem);
+  line-height: 0.9;
+  margin: 1.2rem 0 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cadence {
+  margin: 0;
+  font-weight: 500;
+  font-size: 1.1rem;
+}
+
+.priceNote {
+  margin: 1.2rem 0 0;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.priceNote code {
+  font-size: 0.95em;
+}
+
+.env {
+  margin: 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.88rem;
+  line-height: 1.75;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  border-radius: 0.8rem;
+  padding: 1rem 1.2rem;
+  display: grid;
+  overflow-x: auto;
+}
+
+.envFile {
+  opacity: 0.6;
+  margin-bottom: 0.2rem;
+}
+
+.envKey {
+  opacity: 0.75;
+}
+
+.envValue {
+  font-weight: 700;
+}
+
+/* ---------- Constants ---------- */
+
+.section {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem;
+}
+
+/* Two plain sections in a row share one gap instead of adding both paddings. */
+.section + .section {
+  padding-top: 1rem;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.75fr);
+  gap: 2.5rem;
+  align-items: end;
+  margin-bottom: 2.5rem;
+}
+
+.h2 {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-h2);
+  line-height: 0.92;
+  margin: 0;
+  text-wrap: balance;
+}
+
+/* One step below the section titles, for titles that are a full sentence. */
+.h2Sm {
+  font-size: var(--fs-h2-sm);
+  line-height: 0.98;
+}
+
+.sectionLede {
+  font-size: 1.15rem;
+  line-height: 1.6;
+  color: #3d5370;
+  margin: 0;
+  max-width: 30rem;
+}
+
+/* ---------- Bento: what stays the same ---------- */
+
+.bento {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.span2 {
+  grid-column: span 2;
+}
+
+.span3 {
+  grid-column: span 3;
+}
+
+.span4 {
+  grid-column: span 4;
+}
+
+.span6 {
+  grid-column: span 6;
+}
+
+.tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.4rem;
+  padding: 1.5rem 1.6rem 1.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tileNavy {
+  background: var(--navy);
+  color: #fff;
+}
+
+.tileAuth {
+  background: var(--navy);
+  color: #fff;
+  border-radius: 2.4rem 1.4rem 1.4rem 1.4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 2rem;
+  align-items: center;
+  padding: 1.9rem 2.1rem 2rem;
+}
+
+.authCopy {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.tileWhite {
+  background: #fff;
+  color: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tileCeleste {
+  background: var(--celeste);
+  color: var(--navy);
+}
+
+.tileSun {
+  justify-content: center;
+  background: var(--sun);
+  color: var(--navy);
+  border-radius: 1.4rem 2.4rem 1.4rem 1.4rem;
+}
+
+.tileHead {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.logo {
+  display: block;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.tileHead .logo {
+  box-sizing: content-box;
+  background: #fff;
+  border-radius: 0.8rem;
+  padding: 0.35rem;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.tileTitle {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-tile);
+  line-height: 1.02;
+  margin: 0.25rem 0 0;
+  text-wrap: balance;
+}
+
+.tileAuth .tileTitle {
+  font-size: var(--fs-sub);
+}
+
+.tileText {
+  margin: 0;
+  line-height: 1.55;
+  max-width: 34rem;
+  opacity: 0.88;
+}
+
+.tileText code {
+  font-size: 0.9em;
+}
+
+.tileLinks {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+}
+
+.tileLink,
+.tileLinkInline {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--sun);
+  text-decoration-thickness: 2px;
+}
+
+.tileLinkInline {
+  text-decoration-color: var(--navy);
+}
+
+.sample {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Sign-in: a password field that refuses a leaked password, and a six-digit code. */
+.authDemo {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  background: #fff;
+  color: var(--navy);
+  border-radius: 0.8rem;
+  padding: 1.1rem 1.2rem 1.2rem;
+}
+
+.fieldLabel {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.fieldInput {
+  font-size: 1.4rem;
+  letter-spacing: 0.15em;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.8rem;
+  box-shadow: inset 0 0 0 2px var(--sun);
+}
+
+.fieldWarn {
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--sun);
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.4rem;
+}
+
+.otp {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.otp span {
+  flex: 1 1 0;
+  max-width: 3.2rem;
+  height: 3.6rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: var(--navy-2);
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 2rem;
+  box-shadow: inset 0 -3px 0 var(--celeste);
+}
+
+.otp span:nth-child(3) {
+  margin-right: 0.75rem;
+}
+
+/* Teams: the variable and a row of people. */
+.envChip {
+  align-self: flex-start;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--navy);
+  color: #fff;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.4rem;
+}
+
+.members {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.members li {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+}
+
+.avatar {
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--celeste-soft);
+  color: var(--navy);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px var(--navy);
+}
+
+.members li:first-child .avatar {
+  background: var(--sun);
+}
+
+.members li:nth-child(2) .avatar {
+  background: var(--navy);
+  color: #fff;
+}
+
+.avatarInvite {
+  background: transparent !important;
+  box-shadow: 0 0 0 2px var(--navy);
+  border-style: dashed;
+  border-color: var(--navy);
+  font-size: 1.4rem;
+}
+
+.role {
+  font-size: 0.8rem;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+/* Language: a sentence in vos and the same amount and date through Intl. */
+.speech {
+  margin: 0.25rem 0 0;
+  background: #fff;
+  border-radius: 0.8rem 0.8rem 0.8rem 0.2rem;
+  padding: 0.8rem 1rem;
+  line-height: 1.4;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.speech p {
+  margin: 0;
+  font-weight: 500;
+}
+
+/* One comparison: the same amount and date in two locales. */
+.intl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.intl > div {
+  display: grid;
+  gap: 0.15rem;
+  align-content: start;
+  background: rgba(11, 37, 69, 0.1);
+  border-radius: 0.8rem;
+  padding: 0.6rem 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.intl code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.intl strong {
+  font-family: var(--font-markets-display), sans-serif;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.intl span {
+  font-size: 0.85rem;
+}
+
+/* Admin: a small table with the retry action. */
+.adminLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 2rem;
+  align-items: center;
+}
+
+.adminLayout > div:first-child {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.adminLayout > * {
+  min-width: 0;
+}
+
+.adminTable {
+  position: relative;
+  overflow-x: auto;
+}
+
+.adminTable table {
+  width: 100%;
+  border-collapse: collapse;
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 0.8rem;
+  overflow: hidden;
+  font-size: 0.88rem;
+  text-align: left;
+}
+
+.adminTable th,
+.adminTable td {
+  padding: 0.6rem 0.75rem;
+}
+
+.adminTable thead th {
+  font-size: 0.75rem;
+  background: rgba(11, 37, 69, 0.12);
+}
+
+.adminTable tbody tr + tr > * {
+  border-top: 1px solid rgba(11, 37, 69, 0.12);
+}
+
+.noCharge {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 2px var(--navy);
+  white-space: nowrap;
+}
+
+.retry {
+  display: inline-block;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+}
+
+/* Data: the real columns of the plan table. */
+.tileCode {
+  margin: auto 0 0;
+  background: #07182f;
+  border-radius: 0.8rem;
+  overflow: hidden;
+}
+
+.tileCode figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 1rem 0.7rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tileCode .codeBlock {
+  padding: 0.9rem 1rem 0.8rem;
+  font-size: 0.75rem;
+}
+
+/* Email: one rendered message. */
+.templates {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.templates li {
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: var(--celeste-soft);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* Agents: the files an agent reads, and some of the decisions it can read. */
+.tree {
+  margin: 0.25rem 0 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.85rem;
+  line-height: 1.75;
+  color: var(--celeste-soft);
+  background: var(--navy-2);
+  border-radius: 0.8rem;
+  padding: 0.7rem 1rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.adrList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.adrList li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: baseline;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.adrList code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--sun);
+}
+
+/* Tests: the number sits next to the sentence that explains it. */
+.bigNumber {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 5rem;
+  line-height: 0.8;
+  margin: 0;
+  color: var(--sun);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkedTests {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.checkedAgents {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.checkedAgents .tree {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+/* Data and email: the schema on the left, the five templates on the right. */
+.dataEmail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  gap: 1.25rem;
+  margin-top: auto;
+  align-items: start;
+}
+
+.dataSide,
+.mailSide {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.mailSide .templates {
+  margin: 0;
+}
+
+.tileNote {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* ---------- Plan change, on navy ---------- */
+
+.timelineSection {
+  background: var(--navy);
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+
+.timelineSection .h2 {
+  color: #fff;
+}
+
+.timelineSection .sectionLede {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* A small diagram: two providers converge on one adapter, and your app calls the adapter. */
+.planIntro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 2.5rem;
+  align-items: end;
+}
+
+.diagram {
+  display: grid;
+  grid-template-columns: auto minmax(2.5rem, 5rem) auto minmax(2rem, 1fr) auto;
+  align-items: center;
+  margin: 2.25rem 0 2rem;
+  padding: 1.4rem 2rem;
+  border-radius: 1.4rem;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.diagramProviders {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: 999px;
+  padding: 0.4rem 1.3rem 0.4rem 0.45rem;
+  font-weight: 700;
+  font-size: 1.1rem;
+  white-space: nowrap;
+}
+
+.providerMp {
+  background: var(--celeste);
+  color: var(--navy);
+}
+
+.providerPolar {
+  background: #fff;
+  color: var(--navy);
+}
+
+.provider .logo {
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: #fff;
+  padding: 0.25rem;
+}
+
+.diagramJoin {
+  align-self: center;
+  width: 100%;
+  height: 4.6rem;
+  fill: none;
+  stroke: var(--sun);
+  stroke-width: 3;
+  stroke-dasharray: 5 5;
+}
+
+.diagramJoin path {
+  vector-effect: non-scaling-stroke;
+}
+
+.adapter {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 1.1rem;
+  font-weight: 700;
+  background: var(--sun);
+  color: var(--navy);
+  padding: 1rem 1.4rem;
+  border-radius: 0.8rem;
+}
+
+.diagramLine {
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--sun) 0 5px, transparent 5px 10px);
+}
+
+.diagramApp {
+  font-weight: 700;
+  font-size: 1.1rem;
+  padding: 0.9rem 1.3rem;
+  white-space: nowrap;
+  border-radius: 0.8rem;
+  box-shadow: inset 0 0 0 2px var(--celeste);
+  color: var(--celeste);
+}
+
+/* The proration preview: controls on the left, a receipt on the right. */
+.play {
+  --panel: var(--celeste);
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 2.5rem;
+  padding: 2.4rem;
+  border-radius: 2.4rem 1.4rem 1.4rem 1.4rem;
+  background: var(--panel);
+  color: var(--navy);
+  transition: background-color 500ms ease;
+}
+
+.play[data-market="world"] {
+  --panel: var(--celeste-soft);
+}
+
+.play :focus-visible {
+  outline-color: var(--navy);
+  box-shadow: none;
+}
+
+.playControls {
+  display: grid;
+  gap: 1.4rem;
+  align-content: space-between;
+}
+
+.playHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.playTitle {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-sub);
+  line-height: 1;
+  margin: 0;
+}
+
+.playSample {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+}
+
+.playField {
+  display: grid;
+  gap: 0.5rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.playField legend,
+.playLabel {
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 0;
+  margin-bottom: 0.5rem;
+}
+
+.playLabel {
+  margin-bottom: 0;
+}
+
+.playChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.playChoice {
+  position: relative;
+  display: block;
+}
+
+.playChoice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.playChoice span {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.8rem;
+  background: rgba(255, 255, 255, 0.6);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.playChoice small {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.playChoice input:checked + span {
+  background: var(--navy);
+  color: #fff;
+}
+
+.playChoice input:focus-visible + span {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.playChoice input:focus-visible {
+  outline: none;
+}
+
+/* The day bar is the slider's track: 30 marks, with the native range on top of them. */
+.playSlider {
+  --thumb: 1.5rem;
+  position: relative;
+  height: 2.2rem;
+}
+
+.playDays {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-inline: calc(var(--thumb) / 2 - 3px);
+  pointer-events: none;
+}
+
+.playDays span {
+  width: 6px;
+  height: 1.3rem;
+  border-radius: 2px;
+  background: rgba(11, 37, 69, 0.2);
+  transition: background-color 150ms ease;
+}
+
+.playDays span[data-left="true"] {
+  background: var(--navy);
+}
+
+.playRange {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.playRange::-webkit-slider-runnable-track {
+  height: 2.2rem;
+  background: transparent;
+}
+
+.playRange::-moz-range-track {
+  height: 2.2rem;
+  background: transparent;
+}
+
+.playRange::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  background: var(--sun);
+  border: 3px solid var(--navy);
+}
+
+.playRange::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--sun);
+  border: 3px solid var(--navy);
+}
+
+.playRange:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: 0.4rem;
+}
+
+.playDaysText {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.playFormula {
+  margin: 0.7rem 0 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  opacity: 0.7;
+}
+
+.playReceiptWrap {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  justify-items: start;
+}
+
+.playReceipt {
+  --tooth: 12px;
+  width: 100%;
+  padding: 1.5rem 1.6rem calc(1.6rem + var(--tooth));
+  background: #fff;
+  color: var(--navy);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  transform: rotate(1deg);
+  filter: drop-shadow(0 14px 22px rgba(11, 37, 69, 0.22));
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) + 1px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom /
+      calc(var(--tooth) * 2) var(--tooth) repeat-x;
+}
+
+/* Hidden until the ticket first scrolls into view, then it prints once. */
+.playReceiptWaiting {
+  clip-path: inset(0 0 100% 0);
+}
+
+.playReceiptPrint {
+  animation: print 700ms cubic-bezier(0.3, 0.8, 0.3, 1) both;
+}
+
+@keyframes print {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.playReceiptHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.8rem;
+}
+
+.playProvider {
+  font-family: var(--font-markets-body), sans-serif;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--sun);
+  white-space: nowrap;
+}
+
+.playChange {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 2.2rem;
+  line-height: 1;
+  margin: 0.8rem 0 1rem;
+}
+
+.playRows {
+  margin: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.playRows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 0.88rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px dotted rgba(11, 37, 69, 0.4);
+}
+
+.playRows dt {
+  margin: 0;
+}
+
+.playRows dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.playRows > .playTotal {
+  border-bottom: 0;
+  padding: 0.7rem 0 0;
+  margin-top: 0.3rem;
+  border-top: 2px dashed var(--navy);
+  align-items: end;
+}
+
+.playTotal dt {
+  font-weight: 700;
+}
+
+.playTotal dd {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: clamp(2.6rem, 4vw, 3.4rem);
+  line-height: 0.9;
+}
+
+.playLedger {
+  display: grid;
+  gap: 0.6rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.playLedger p {
+  margin: 0;
+}
+
+.playLedgerTitle {
+  font-weight: 700;
+}
+
+.playLedger pre {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  background: var(--paper);
+  border-radius: 0.8rem;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
+
+.playNote {
+  margin: 1.1rem 0 0;
+  padding-top: 0.8rem;
+  border-top: 1px dotted rgba(11, 37, 69, 0.4);
+  font-family: var(--font-markets-body), sans-serif;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.playHeadTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.playSwitch {
+  border: 0;
+  padding: 0.25rem 0.8rem;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--navy);
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.playSwitch:hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* Three plan-change rules, set as a plain row instead of cards. */
+.rules {
+  list-style: none;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+}
+
+.rule {
+  border-top: 2px solid var(--sun);
+  padding-top: 1rem;
+}
+
+.ruleWhen {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--celeste);
+}
+
+.ruleTitle {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-sub);
+  line-height: 1;
+  margin: 0.4rem 0 0.5rem;
+}
+
+.ruleText {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.55;
+}
+
+.capSection {
+  padding-top: 3.5rem;
+  padding-bottom: 2.5rem;
+}
+
+.capGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.capTitle {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-sub);
+  line-height: 1;
+  margin: 0 0 1.2rem;
+  text-wrap: balance;
+}
+
+.capTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #fff;
+  border-radius: 1.4rem;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid var(--line);
+}
+
+.capTable th,
+.capTable td {
+  padding: 0.9rem 1rem;
+  vertical-align: top;
+  line-height: 1.45;
+  font-size: 0.9rem;
+}
+
+.capTable thead th {
+  font-size: 0.85rem;
+  background: var(--paper);
+}
+
+.capTable tbody tr > * {
+  border-top: 1px solid var(--line);
+}
+
+.capTable tbody th {
+  font-weight: 400;
+  width: 1%;
+  white-space: nowrap;
+}
+
+.capTable code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.capTable td strong {
+  display: inline-block;
+  margin-bottom: 0.35rem;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.capTable td[data-supported="true"] strong {
+  background: var(--celeste-soft);
+}
+
+.capTable td[data-supported="false"] strong {
+  background: var(--sun);
+}
+
+.capTable td span {
+  display: block;
+}
+
+.capCode {
+  display: grid;
+  gap: 0;
+}
+
+.capNote {
+  margin: 1rem 0 0;
+  line-height: 1.6;
+  color: #3d5370;
+  max-width: 40rem;
+}
+
+.code {
+  margin: 0;
+  background: #07182f;
+  border-radius: 1.4rem;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.codeHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 1.2rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.codeHead a {
+  color: var(--celeste);
+  white-space: nowrap;
+}
+
+.codeLinks {
+  display: flex;
+  gap: 1rem;
+}
+
+.codeBlock {
+  margin: 0;
+  padding: 1rem 1.2rem 1.2rem;
+  overflow-x: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  color: #dbe7f3;
+}
+
+.codeLine {
+  display: inline;
+}
+
+.tokComment {
+  color: #7f98b6;
+  font-style: italic;
+}
+
+.tokKeyword {
+  color: var(--sun);
+}
+
+.tokBool {
+  color: var(--sun);
+  font-weight: 700;
+}
+
+.tokBuiltin {
+  color: var(--celeste-soft);
+}
+
+.tokType {
+  color: var(--celeste);
+}
+
+.tokProp {
+  color: #fff;
+}
+
+.textLink {
+  color: var(--navy);
+  font-weight: 700;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--sun);
+  text-decoration-thickness: 2px;
+}
+
+.codeDetails {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.codeDetails summary {
+  cursor: pointer;
+  padding: 0.7rem 1.2rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--celeste);
+}
+
+.codeFile {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0 1.2rem 1rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.codeFile a {
+  color: var(--celeste);
+}
+
+/* ---------- Stack band, under the hero ---------- */
+
+.band {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.bandInner {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 1.6rem;
+  display: grid;
+  grid-template-columns: repeat(7, auto);
+  justify-content: space-between;
+  column-gap: 1.4rem;
+}
+
+.bandGroup + .bandGroup {
+  border-left: 1px solid var(--line);
+  padding-left: 1.4rem;
+}
+
+.bandLabel {
+  margin: 0 0 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #5d7189;
+}
+
+.bandTools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.bandWide .bandTools {
+  grid-template-columns: repeat(2, auto);
+  gap: 0.55rem 1.4rem;
+}
+
+.bandTools li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+/* From 1240 px up the 13 tools fit in one row. Every tool is a cell of the same width (logo on
+   top, short name under it) and every group is separated by the same space, so the gaps match.
+   Below that the groups wrap into a grid with the name beside each logo, and on a phone they
+   scroll sideways. */
+@media (min-width: 1240px) {
+  .bandInner {
+    display: flex;
+    justify-content: center;
+    column-gap: 1.1rem;
+  }
+
+  .bandGroup + .bandGroup {
+    padding-left: 1.1rem;
+  }
+
+  .bandTools,
+  .bandWide .bandTools {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .bandTools li {
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 4.4rem;
+    gap: 0.4rem;
+    text-align: center;
+    white-space: normal;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+}
+
+/* ---------- Not here yet, and questions ---------- */
+
+.faqGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 4rem;
+  align-items: start;
+}
+
+.notYetLede {
+  margin: 1.5rem 0 1.5rem;
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: #3d5370;
+  max-width: 26rem;
+}
+
+.notYet {
+  display: grid;
+  gap: 0;
+}
+
+.notYetGroup {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: baseline;
+  border-top: 2px dashed var(--navy);
+  padding: 0.8rem 0 0.9rem;
+}
+
+.notYetGroup:last-child {
+  border-bottom: 2px dashed var(--navy);
+}
+
+.notYetGroup h3 {
+  margin: 0;
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.notYetGroup ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notYetGroup li {
+  display: inline;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.notYetGroup li:not(:last-child)::after {
+  content: ", ";
+}
+
+.faqTitle {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: var(--fs-sub);
+  line-height: 1;
+  margin: 0 0 1rem;
+}
+
+.faqItem {
+  border-top: 2px solid var(--navy);
+}
+
+.faqItem:last-child {
+  border-bottom: 2px solid var(--navy);
+}
+
+.faqItem summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 0;
+  font-weight: 700;
+  font-size: 1.1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faqItem summary::-webkit-details-marker {
+  display: none;
+}
+
+.faqItem summary::after {
+  content: "+";
+  font-family: var(--font-markets-display), sans-serif;
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.faqItem[open] summary::after {
+  content: "\2212";
+}
+
+.faqItem p {
+  margin: 0 0 1.2rem;
+  line-height: 1.6;
+  max-width: 38rem;
+  color: #2b4565;
+}
+
+.faqItem code {
+  font-size: 0.9em;
+  font-weight: 700;
+}
+
+.faqLink {
+  color: var(--navy);
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Start ---------- */
+
+.start {
+  background: var(--navy);
+  color: #fff;
+}
+
+.startInner {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 3.25rem 1.5rem 3rem;
+  text-align: center;
+}
+
+.startTitle {
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: clamp(2.6rem, 4.6vw, 4rem);
+  line-height: 0.92;
+  margin: 0 auto 1.75rem;
+  text-wrap: balance;
+}
+
+.startCommand {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4rem;
+  border: 0;
+  background: var(--celeste);
+  color: var(--navy);
+  padding: 1.05rem 1.1rem 1.05rem 1.5rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 1.15rem;
+  border-radius: 0.8rem;
+  cursor: pointer;
+}
+
+.startLine {
+  display: block;
+}
+
+.startPrompt {
+  opacity: 0.55;
+}
+
+.startCopy {
+  font-family: var(--font-markets-body), sans-serif;
+  font-weight: 700;
+  font-size: 0.85rem;
+  background: var(--navy);
+  color: #fff;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+}
+
+.startCommand[data-copied] .startCopy {
+  background: var(--sun);
+  color: var(--navy);
+}
+
+.stepNumber {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: var(--sun);
+  color: var(--navy);
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.steps {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 62rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  text-align: left;
+}
+
+.stepFirst {
+  grid-column: 1 / -1;
+}
+
+.stepFirstBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.75rem;
+}
+
+.stepFirstBody p {
+  flex: 1 1 18rem;
+  max-width: 30rem;
+}
+
+.steps li {
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  padding-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.steps h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0;
+  font-family: var(--font-markets-display), sans-serif;
+  font-weight: 900;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.steps code {
+  justify-self: start;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.9rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--navy-2);
+  color: var(--celeste);
+}
+
+.steps p {
+  margin: 0;
+  line-height: 1.5;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.startLinks {
+  display: flex;
+  justify-content: center;
+  gap: 2rem;
+  margin-top: 2rem;
+  font-weight: 700;
+}
+
+.startLinks a {
+  color: #fff;
+  text-underline-offset: 4px;
+}
+
+.footer {
+  background: var(--navy);
+  color: rgba(255, 255, 255, 0.62);
+  border-top: 1px solid var(--navy-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem max(1.5rem, calc((100% - 73rem) / 2));
+  font-size: 0.9rem;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.footerLinks a {
+  color: #fff;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1239px) {
+  .bandInner {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem 1.4rem;
+  }
+
+  .bandGroup + .bandGroup {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .bandWide {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .bandWide .bandTools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 1.4rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .section {
+    padding-top: 3.25rem;
+    padding-bottom: 3.25rem;
+  }
+
+  .capSection {
+    padding-top: 2.5rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .startInner {
+    padding-top: 3rem;
+    padding-bottom: 2.75rem;
+  }
+
+  .heroGrid,
+  .split,
+  .faqGrid,
+  .capGrid,
+  .planIntro,
+  .play,
+  .steps,
+  .rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planIntro {
+    gap: 1.25rem;
+  }
+
+  .rules {
+    gap: 1.75rem;
+  }
+
+  .bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .span2,
+  .span3,
+  .span4,
+  .span6 {
+    grid-column: auto;
+  }
+
+  .tileAuth,
+  .adminLayout,
+  .dataEmail,
+  .checkedAgents {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero::before {
+    width: 26rem;
+    height: 26rem;
+    right: -12rem;
+    top: -10rem;
+  }
+}
+
+/* The adapter diagram turns vertical: providers side by side, then the adapter, then the app. */
+@media (max-width: 820px) {
+  .diagram {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0;
+    padding: 1.4rem 1rem;
+  }
+
+  .diagramProviders {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+
+  .diagramJoin,
+  .diagramLine {
+    display: block;
+    width: 0;
+    height: 1.6rem;
+    min-height: 0;
+    margin: 0;
+    border-left: 3px dashed var(--sun);
+    background: none;
+    stroke: none;
+  }
+
+  .diagramJoin path {
+    display: none;
+  }
+
+  .provider {
+    font-size: 0.9rem;
+    padding: 0.3rem 0.9rem 0.3rem 0.35rem;
+  }
+
+  .adapter {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
+
+@media (max-width: 560px) {
+  .checkedTests {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  .tileCode .codeBlock {
+    overflow-x: auto;
+  }
+
+  /* The stack becomes one row you swipe through. */
+  .bandInner {
+    display: flex;
+    gap: 0;
+    padding: 1rem 0 1.1rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1.5rem;
+    scrollbar-width: thin;
+  }
+
+  .bandGroup,
+  .bandGroup + .bandGroup {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    padding: 0 1.1rem;
+    border-left: 1px solid var(--line);
+  }
+
+  .bandGroup:first-child {
+    border-left: 0;
+    padding-left: 1.5rem;
+  }
+
+  .bandGroup:last-child {
+    padding-right: 1.5rem;
+  }
+
+  .bandWide {
+    order: 0;
+  }
+
+  .bandWide .bandTools {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 0.55rem 1.1rem;
+  }
+
+  .notYetGroup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+
+  .capTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .capTable,
+  .capTable tbody,
+  .capTable tr,
+  .capTable th,
+  .capTable td {
+    display: block;
+  }
+
+  .capTable tbody th {
+    padding-bottom: 0;
+  }
+
+  .capTable tbody tr > * {
+    border-top: 0;
+  }
+
+  .capTable tbody tr + tr > :first-child {
+    border-top: 1px solid var(--line);
+  }
+
+  .capTable tbody th {
+    width: auto;
+  }
+
+  .capTable td::before {
+    content: attr(data-provider);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #5d7189;
+  }
+
+  .capTable td strong {
+    display: inline-block;
+    margin-left: 0.4rem;
+  }
+
+  .capTable td strong + * {
+    display: block;
+  }
+
+  .nav {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .navLinks {
+    justify-content: flex-start;
+  }
+
+  .switch {
+    display: flex;
+    flex-direction: column;
+    border-radius: 1.4rem;
+  }
+
+  .switchOption {
+    border-radius: 0.8rem;
+  }
+
+  .startCommand {
+    font-size: 1rem;
+  }
+
+  .play {
+    padding: 1.4rem 1.1rem;
+    gap: 2rem;
+  }
+
+  .playChoice span {
+    padding: 0.55rem 0.6rem;
+  }
+
+  .otp span {
+    height: 3rem;
+    font-size: 1.6rem;
+  }
+
+  .tileAuth {
+    padding: 1.75rem 1.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .hero::before,
+  .switchOption {
+    transition: none;
+  }
+
+  .heroSwap,
+  .playReceiptPrint {
+    animation: none;
+  }
+
+  .playChoice span,
+  .play {
+    transition: none;
+  }
+}
