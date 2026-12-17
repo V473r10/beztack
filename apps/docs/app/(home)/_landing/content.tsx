@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { links } from "../_shared/links";
+import { links } from "./links";
 import styles from "./two-markets.module.css";
 
 /**
@@ -12,9 +12,9 @@ export type Market = "latam" | "world";
 
 // Test files tracked in git. Count them with:
 //   git ls-files | grep -cE '\.(test|spec)\.tsx?$'
-// Counted on 2026-11-21: 131 on this branch and on origin/main (4bd7969). Recount before
+// Counted on 2026-12-16: 159 on origin/main (7a73d78). Recount before
 // publishing; the numbers in the metadata follow this constant.
-export const TEST_FILES = 131;
+export const TEST_FILES = 159;
 
 const latam = {
   lang: "es",
@@ -208,7 +208,7 @@ const latam = {
       text: "archivos de test. Vitest cubre la API, la app y los paquetes. Playwright corre de punta a punta, un smoke test revisa el sitio publicado y /api/health revisa la base de datos.",
       treeLabel: "Archivos para agentes",
       tree: `AGENTS.md
-CONTEXT.md        glosario
+GLOSSARY.md       glosario
 llms-full.txt     toda la doc`,
       adrLabel: "Algunos de los registros de decisión",
       // Spanish titles of the English documents in docs/adr.
@@ -534,7 +534,7 @@ const world: Content = {
       text: "test files. Vitest covers the API, the app and the packages. Playwright runs end to end, a smoke test checks the published site, and /api/health checks the database.",
       treeLabel: "Files for agents",
       tree: `AGENTS.md
-CONTEXT.md        glossary
+GLOSSARY.md       glossary
 llms-full.txt     all docs`,
       adrLabel: "Some of the decision records",
       adrs: [

@@ -30,10 +30,12 @@ test("marketing home renders its content", async ({ page }) => {
   const response = await page.goto(webUrl);
   expect(response?.status(), `GET ${webUrl} did not answer 2xx`).toBeLessThan(400);
 
+  // The headline follows the market switch (Spanish by default, English after a click), and
+  // "SaaS" is the word both versions share.
   await expect(
     page.getByRole("heading", { level: 1 }),
-    `${webUrl} did not render the marketing home headline (an <h1> mentioning "B2B SaaS")`,
-  ).toContainText("B2B SaaS", { timeout: RENDER_TIMEOUT_MS });
+    `${webUrl} did not render the marketing home headline (an <h1> mentioning "SaaS")`,
+  ).toContainText("SaaS", { timeout: RENDER_TIMEOUT_MS });
 });
 
 test("app login page renders its form", async ({ page }) => {
