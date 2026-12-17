@@ -19,7 +19,7 @@ type CopyCommandProps = {
   copiedLabel?: string;
 };
 
-/** A button that copies `pnpm create beztack`. Each redesign styles it its own way. */
+/** A button that copies `pnpm create beztack`. The hero and the closing section style it their own way. */
 export function CopyCommand({
   className,
   commandClassName,

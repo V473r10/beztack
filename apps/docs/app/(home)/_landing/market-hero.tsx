@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { CopyCommand } from "../_shared/copy-command";
-import { links } from "../_shared/links";
+import { CopyCommand } from "./copy-command";
+import { links } from "./links";
 import { Amount } from "./amount";
 import { CONTENT } from "./content";
 import { type Market, useMarket } from "./market-context";
@@ -18,7 +18,7 @@ export function MarketHero() {
   return (
     <header className={styles.hero} data-market={market}>
       <nav aria-label={content.nav.label} className={styles.nav}>
-        <Link className={styles.wordmark} href="/redesign/two-markets">
+        <Link className={styles.wordmark} href="/">
           Beztack
         </Link>
         <div className={styles.navLinks}>

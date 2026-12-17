@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { CopyCommand } from "../_shared/copy-command";
-import { links } from "../_shared/links";
+import { CopyCommand } from "./copy-command";
+import { links } from "./links";
 import { TEST_FILES } from "./content";
 import { useMarket } from "./market-context";
 import { MarketHero } from "./market-hero";

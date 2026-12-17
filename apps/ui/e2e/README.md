@@ -32,7 +32,7 @@ A separate check that loads the deployed sites in a real browser (BZ-134, spec B
 
 A 200 is not enough evidence: the UI is a single-page app that answers 200 on every path. So each check waits for content that only appears when the site works:
 
-- **Marketing home** (`LIVE_WEB_URL`): the page's `<h1>` mentions "B2B SaaS". If the headline copy changes, update the check in `live-smoke.live.ts`.
+- **Marketing home** (`LIVE_WEB_URL`): the page's `<h1>` mentions "SaaS" (the headline is in Spanish or English, depending on the market switch). If the headline copy changes, update the check in `live-smoke.live.ts`.
 - **App login page** (`LIVE_APP_URL`, path `/auth/sign-in`): a form with an email field, a password field and a submit button is visible. The check finds the fields by type, so it does not depend on the language.
 
 The run exits non-zero when either check fails, or when a variable is unset or not a URL. The failure message names the URL and what did not render. Both URLs are required, with no defaults, so the run never targets production by accident.

@@ -1,4 +1,4 @@
-/** Public links every redesign points at. They fall back to the real Beztack hosts. */
+/** Public links the landing points at. They fall back to the real Beztack hosts. */
 export const links = {
   docs: "/docs",
   quickStart: "/docs/getting-started",
