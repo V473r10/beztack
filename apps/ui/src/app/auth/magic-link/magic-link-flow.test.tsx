@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import i18next from "i18next";
+import type { i18n as I18n } from "i18next";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import es from "@/lib/i18n/locales/es.json";
+import { testI18n } from "@/test/translator";
 import { MagicLinkEntry } from "./components/entry";
 import MagicLink from "./magic-link";
 
@@ -32,16 +32,12 @@ const TOO_MANY = {
 
 let container: HTMLDivElement;
 let root: Root;
-const i18n = i18next.createInstance();
+let i18n: I18n;
 
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  await i18n.init({
-    lng: "es",
-    resources: { es: { translation: es } },
-    interpolation: { escapeValue: false },
-  });
+  i18n = await testI18n("es");
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

@@ -1,23 +1,16 @@
-import i18next from "i18next";
+import type { TFunction } from "i18next";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import en from "@/lib/i18n/locales/en.json";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { translator } from "@/test/translator";
 
 const mocks = vi.hoisted(() => ({
   env: { VITE_APP_NAME: "Acme Billing" },
   location: { pathname: "/auth/magic-link", search: "", hash: "" },
+  i18n: { t: null as TFunction | null },
 }));
 
-const i18n = i18next.createInstance();
-i18n.init({
-  lng: "en",
-  initAsync: false,
-  resources: { en: { translation: en } },
-  interpolation: { escapeValue: false },
-});
-
 vi.mock("@/env", () => ({ env: mocks.env }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: i18n.t }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.i18n.t }) }));
 vi.mock("react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -41,6 +34,10 @@ const textOf = (html: string) =>
 
 /** `href`s of the page's links. */
 const hrefsOf = (html: string) => [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
+
+beforeAll(async () => {
+  mocks.i18n.t = await translator("en");
+});
 
 beforeEach(() => {
   mocks.location.search = "";
