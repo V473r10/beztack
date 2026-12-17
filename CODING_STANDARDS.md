@@ -31,4 +31,17 @@ docs in the same PR:
 
 - the "Not built yet" list and the feature summary in `apps/docs/content/docs/index.mdx`;
 - the docs page for that area (for auth, `apps/docs/content/docs/authentication/better-auth.mdx`);
-- landing copy that names or counts the thing (for example the number of email templates).
+- landing copy that names or counts the thing (for example the number of email templates),
+  and the `notYet` groups in `apps/docs/app/(home)/_landing/content.tsx`, in both its
+  `es` and `en` copies.
+
+## UI changes
+
+A new screen gets an entry in `ROUTES` in `apps/ui/e2e/mobile-layout.e2e.ts`. A
+screen reached by an action rather than a URL (a confirmation after a form is
+sent) gets one too, with a `reach` step that performs the action.
+
+Copy that names a value the API decides (a link lifetime, a request limit) takes
+it from a constant kept equal to the API's, through `@beztack/auth` or a test
+that fails when they differ. When the API's window slides, the copy names no
+number ("wait a few minutes").
