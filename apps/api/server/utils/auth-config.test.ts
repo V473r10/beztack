@@ -706,6 +706,7 @@ describe("device session limits and sign-out", () => {
  */
 const SESSION_ENDPOINTS: Record<string, string> = {
   "/admin/impersonate-user": "an App admin, already signed in, acts as the user",
+  "/admin/stop-impersonating": "puts back the admin session this browser already holds",
   "/callback/:id":
     "OAuth, off while `socialProviders` is empty: decide two-factor before adding a provider",
   "/change-password": "reissues the session of a user who is already signed in",
@@ -715,6 +716,7 @@ const SESSION_ENDPOINTS: Record<string, string> = {
   "/sign-in/social":
     "OAuth, off while `socialProviders` is empty: decide two-factor before adding a provider",
   "/sign-up/email": "creates a new user, who has no second factor yet",
+  "/two-factor/disable": "reissues the session of a user who is already signed in",
   "/two-factor/verify-backup-code": "is the second factor",
   "/two-factor/verify-otp": "is the second factor",
   "/two-factor/verify-totp": "is the second factor",
@@ -734,7 +736,6 @@ const NO_SESSION_ENDPOINTS = [
   "/admin/revoke-user-sessions",
   "/admin/set-role",
   "/admin/set-user-password",
-  "/admin/stop-impersonating",
   "/admin/unban-user",
   "/admin/update-user",
   "/change-email",
@@ -792,7 +793,8 @@ const NO_SESSION_ENDPOINTS = [
   "/send-verification-email",
   "/sign-in/magic-link",
   "/sign-out",
-  "/two-factor/disable",
+  // Reissues the session only for the `otp` method or with
+  // `skipVerificationOnEnable`; Beztack configures neither.
   "/two-factor/enable",
   "/two-factor/generate-backup-codes",
   "/two-factor/get-totp-uri",

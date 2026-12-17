@@ -20,7 +20,7 @@ Single-context layout: use root `GLOSSARY.md` and root `docs/adr/` when present.
 
 Run `pnpm install && pnpm build:packages` before any test or typecheck: apps and packages resolve workspace packages through their gitignored `dist`, so without it tests fail to load and `tsc` reports TS6305 noise instead of real errors.
 
-Run a package's tests with `pnpm test` from its folder: Vite+ runs vitest there (`vp test`), while `npx vitest` fetches a different vitest version.
+Run a package's tests with `pnpm test` from its folder: the script runs `vp test run`, the vitest that Vite+ bundles, while `npx vitest` fetches a different vitest version.
 
 `pnpm install` also installs the pre-commit hook (`vp staged`, which formats and lints staged files); `pnpm exec vp check --fix` does the same by hand.
 

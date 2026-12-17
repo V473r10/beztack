@@ -15,10 +15,11 @@ A suggested fix carries the same evidence that it closes the gap it names.
 ## Auth changes
 
 A change to sign-in, sign-up or sessions (`apps/api/server/utils/auth-config.ts`)
-is reviewed along both account paths:
+is reviewed along each of these paths:
 
 - an account that already exists, verified and unverified, with and without two-factor;
-- an email with no account yet.
+- an email with no account yet;
+- a signed-in user changing their own credentials (password, two-factor), which reissues the session.
 
 A new way to sign in also gets an entry in `SESSION_ENDPOINTS` in
 `auth-config.test.ts` that says how it treats two-factor users.
