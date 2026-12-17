@@ -22,11 +22,19 @@ function isWellFormedLocale(locale: string): boolean {
   }
 }
 
-/** An ISO 4217 currency code known to `Intl`, e.g. `USD`, `UYU`, `JPY`. */
-export const CURRENCY_CODE_SCHEMA = z
+/**
+ * The shape of an ISO 4217 code only. For the browser, whose `Intl` currency
+ * list varies: some Android browsers ship a short one without `UYU`.
+ */
+export const CURRENCY_CODE_FORMAT_SCHEMA = z
   .string()
-  .regex(CURRENCY_CODE_PATTERN, "Must be an uppercase ISO 4217 currency code, e.g. USD")
-  .refine(isSupportedCurrency, "Unknown ISO 4217 currency code");
+  .regex(CURRENCY_CODE_PATTERN, "Must be an uppercase ISO 4217 currency code, e.g. USD");
+
+/** An ISO 4217 currency code known to `Intl`, e.g. `USD`, `UYU`, `JPY`. */
+export const CURRENCY_CODE_SCHEMA = CURRENCY_CODE_FORMAT_SCHEMA.refine(
+  isSupportedCurrency,
+  "Unknown ISO 4217 currency code",
+);
 
 /** A BCP 47 locale tag, e.g. `en-US`, `es-UY`. */
 export const LOCALE_SCHEMA = z
