@@ -680,7 +680,7 @@
         "passwordTooLong": "La contraseña es demasiado larga.",
         "emailNotVerified": "Verificá tu email antes de iniciar sesión.",
         "serverError": "Algo salió mal de nuestro lado. Probá de nuevo en un momento.",
-        "tooManyMagicLinks": "Pediste demasiados links para este email. Esperá {{minutes}} minutos y probá de nuevo.",
+        "tooManyMagicLinks": "Pediste demasiados links para este email. Esperá unos minutos y probá de nuevo.",
         "tooManyRequests": "Hiciste demasiados intentos. Esperá un momento y probá de nuevo.",
         "untrustedOrigin": "Este sitio no está habilitado para iniciar sesión. Avisale a quien administra la app."
       }

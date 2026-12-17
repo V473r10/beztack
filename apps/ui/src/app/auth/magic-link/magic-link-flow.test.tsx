@@ -126,7 +126,7 @@ describe("requesting a magic link", () => {
       expect.objectContaining({ email: "ada@example.com" }),
     );
     expect(container.textContent).toContain(
-      "Pediste demasiados links para este email. Esperá 15 minutos y probá de nuevo.",
+      "Pediste demasiados links para este email. Esperá unos minutos y probá de nuevo.",
     );
     expect(mocks.toast.success).not.toHaveBeenCalled();
   });

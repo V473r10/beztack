@@ -305,8 +305,8 @@ describe("submitMagicLink", () => {
   });
 
   it.each([
-    ["en", "You've requested too many links for this email. Wait 15 minutes and try again."],
-    ["es", "Pediste demasiados links para este email. Esperá 15 minutos y probá de nuevo."],
+    ["en", "You've requested too many links for this email. Wait a few minutes and try again."],
+    ["es", "Pediste demasiados links para este email. Esperá unos minutos y probá de nuevo."],
   ] as const)("in %s, explains the per-email limit", async (language, message) => {
     mocks.magicLink.mockResolvedValue(
       failure({

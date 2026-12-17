@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { auditLayout, describeViolations } from "./layout-audit";
 import { mockApi } from "./mock-api";
 
@@ -20,15 +20,36 @@ type AuditedRoute = {
   path: string;
   /** Auth pages are for visitors; every other page is audited as a signed-in App admin. */
   signedIn: boolean;
+  /** Gets the page to the state under audit once it has loaded, for screens with no URL of their own. */
+  reach?: (page: Page) => Promise<void>;
 };
+
+/** "Check your email" replaces the magic link form once a link is sent. */
+async function requestMagicLink(page: Page): Promise<void> {
+  const email = page.locator('input[type="email"]');
+  await email.fill("ada@example.com");
+  await email.press("Enter");
+  await expect(email).toHaveCount(0);
+}
 
 const ROUTES: AuditedRoute[] = [
   { name: "sign-in", path: "/auth/sign-in", signedIn: false },
   { name: "sign-up", path: "/auth/sign-up", signedIn: false },
   { name: "magic-link", path: "/auth/magic-link", signedIn: false },
   {
+    name: "magic-link sent",
+    path: "/auth/magic-link",
+    signedIn: false,
+    reach: requestMagicLink,
+  },
+  {
     name: "magic-link error",
     path: "/auth/magic-link?error=TWO_FACTOR_REQUIRED",
+    signedIn: false,
+  },
+  {
+    name: "magic-link error, new link",
+    path: "/auth/magic-link?error=INVALID_TOKEN",
     signedIn: false,
   },
   { name: "home", path: "/", signedIn: true },
@@ -66,6 +87,7 @@ for (const language of LANGUAGES) {
         await expect(page.locator(".animate-spin, [aria-label='Loading']")).toHaveCount(0, {
           timeout: SETTLE_TIMEOUT_MS,
         });
+        await route.reach?.(page);
 
         // A redirect means the page under audit is not the one asked for (for example a guard bounced us).
         const { pathname, search } = new URL(page.url());

@@ -75,9 +75,10 @@ describe("getAuthErrorMessage", () => {
     );
   });
 
-  it("names the link lifetime in the per-email limit", async () => {
+  // The per-email window slides, so the wait is shorter than a full link lifetime.
+  it("asks to wait a few minutes after the per-email limit, naming no number", async () => {
     expect(getAuthErrorMessage(await inSpanish(), { code: "TOO_MANY_MAGIC_LINK_REQUESTS" })).toBe(
-      "Pediste demasiados links para este email. Esperá 15 minutos y probá de nuevo.",
+      "Pediste demasiados links para este email. Esperá unos minutos y probá de nuevo.",
     );
   });
 

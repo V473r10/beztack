@@ -25,8 +25,9 @@ session is created) and sent to the password sign-in, which asks for the code.
 `/auth/magic-link` is a public route, so someone already signed in who opens a failed link is sent
 home without seeing why it failed. They are signed in already, so nothing is lost.
 
-The UI names the 15 minutes from its own `MAGIC_LINK_EXPIRY_MINUTES`; a test fails if that stops
-matching the API's `MAGIC_LINK_EXPIRES_IN`.
+The confirmation names the 15 minutes from the UI's own `MAGIC_LINK_EXPIRY_MINUTES`; a test fails
+if that stops matching the API's `MAGIC_LINK_EXPIRES_IN`. The per-email window slides, so the 429
+asks to wait "a few minutes" instead of naming a number.
 
 <Callout type="info" title="Origins">
   The UI sends absolute callback URLs on its own origin, and Better Auth checks them against

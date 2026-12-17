@@ -680,7 +680,7 @@
         "passwordTooLong": "The password is too long.",
         "emailNotVerified": "Verify your email address before signing in.",
         "serverError": "Something went wrong on our side. Please try again in a moment.",
-        "tooManyMagicLinks": "You've requested too many links for this email. Wait {{minutes}} minutes and try again.",
+        "tooManyMagicLinks": "You've requested too many links for this email. Wait a few minutes and try again.",
         "tooManyRequests": "Too many attempts. Wait a moment and try again.",
         "untrustedOrigin": "This site isn't allowed to sign in. Let the app's administrator know."
       }

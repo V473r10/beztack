@@ -1,5 +1,4 @@
 import type { TFunction } from "i18next";
-import { MAGIC_LINK_EXPIRY_MINUTES } from "./magic-link-expiry";
 
 /**
  * Known Better Auth error codes (sign-in, sign-up and 2FA operations)
@@ -18,9 +17,6 @@ const SERVER_ERROR_KEY = "notifications.auth.errors.serverError";
 const TOO_MANY_REQUESTS_STATUS = 429;
 const TOO_MANY_REQUESTS_KEY = "notifications.auth.errors.tooManyRequests";
 const UNTRUSTED_ORIGIN_KEY = "notifications.auth.errors.untrustedOrigin";
-
-/** Values the translated messages may name, such as how long a magic link lasts. */
-const MESSAGE_VALUES = { minutes: MAGIC_LINK_EXPIRY_MINUTES };
 
 /**
  * Maps Better Auth error codes to i18n translation keys
@@ -88,7 +84,7 @@ export function getAuthErrorMessage(t: TFunction, error: AuthError, fallbackKey?
 
   if (errorCode && errorCode in ERROR_CODE_TO_I18N_KEY) {
     const i18nKey = ERROR_CODE_TO_I18N_KEY[errorCode];
-    const translated = t(i18nKey, MESSAGE_VALUES);
+    const translated = t(i18nKey);
     if (translated !== i18nKey) {
       return translated;
     }
