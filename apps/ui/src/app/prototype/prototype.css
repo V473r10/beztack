@@ -1,0 +1,186 @@
+/*
+ * PROTOTYPE (BZ-180), throwaway: never merged to main.
+ * Scoped "Two markets" palette for /prototype. Every rule hangs off `.proto`, so the
+ * rest of the app keeps its theme. Source: apps/docs/app/(home)/_landing/two-markets.module.css.
+ */
+
+.proto {
+  --celeste: #74c3e8;
+  --celeste-soft: #bfe3f4;
+  --navy: #0b2545;
+  --navy-2: #13355f;
+  --sun: #f6b826;
+  --paper: #f4f7fa;
+  --line: #cfd9e3;
+
+  /* Shadcn tokens, light: navy text and primary, neutral paper background. */
+  --background: var(--paper);
+  --foreground: var(--navy);
+  --card: #fff;
+  --card-foreground: var(--navy);
+  --popover: #fff;
+  --popover-foreground: var(--navy);
+  --primary: var(--navy);
+  --primary-foreground: #fff;
+  --secondary: #e3ebf2;
+  --secondary-foreground: var(--navy);
+  --muted: #e9eff5;
+  --muted-foreground: #3d5370;
+  --accent: #e3ebf2;
+  --accent-foreground: var(--navy);
+  --destructive: #b42318;
+  --border: var(--line);
+  --input: #b7c5d3;
+  --ring: var(--navy);
+
+  background: var(--background);
+  color: var(--foreground);
+  font-family: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+/* Dark: navy background, celeste accent. */
+.dark .proto {
+  --background: var(--navy);
+  --foreground: #eef4f9;
+  --card: var(--navy-2);
+  --card-foreground: #eef4f9;
+  --popover: var(--navy-2);
+  --popover-foreground: #eef4f9;
+  --primary: var(--celeste);
+  --primary-foreground: var(--navy);
+  --secondary: #1d4573;
+  --secondary-foreground: #eef4f9;
+  --muted: #13355f;
+  --muted-foreground: #b4c3d3;
+  --accent: #1d4573;
+  --accent-foreground: #eef4f9;
+  --destructive: #f97066;
+  --border: #2a5180;
+  --input: #3a6290;
+  --ring: var(--celeste);
+}
+
+/* Two-tone focus ring from the landing: sun outside, navy against the element. */
+.proto :focus-visible {
+  outline: 3px solid var(--sun) !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--navy) !important;
+}
+
+/* Big Shoulders, for A2 titles and key numbers and every A3 heading. */
+.proto-display {
+  font-family: "Big Shoulders", sans-serif;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+/* ---------- Landing tiles ---------- */
+
+.proto-tile {
+  border-radius: 1.4rem;
+  padding: 1.5rem 1.6rem 1.6rem;
+}
+
+.proto-tile-navy {
+  background: var(--navy);
+  color: #fff;
+  --foreground: #fff;
+  --card-foreground: #fff;
+  --primary: var(--celeste);
+  --primary-foreground: var(--navy);
+  --muted: rgba(255, 255, 255, 0.12);
+  --muted-foreground: rgba(255, 255, 255, 0.78);
+  --border: rgba(255, 255, 255, 0.22);
+  --input: rgba(255, 255, 255, 0.4);
+  --accent: rgba(255, 255, 255, 0.12);
+  --accent-foreground: #fff;
+  --background: transparent;
+}
+
+.dark .proto .proto-tile-navy {
+  background: var(--navy-2);
+  box-shadow: inset 0 0 0 1px #2a5180;
+}
+
+.proto-tile-white {
+  background: #fff;
+  color: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--line);
+  /* Reset what a surrounding navy tile set. */
+  --background: transparent;
+  --foreground: var(--navy);
+  --card-foreground: var(--navy);
+  --primary: var(--navy);
+  --primary-foreground: #fff;
+  --muted: #e9eff5;
+  --muted-foreground: #3d5370;
+  --border: var(--line);
+  --input: #b7c5d3;
+  --accent: #e3ebf2;
+  --accent-foreground: var(--navy);
+}
+
+.dark .proto .proto-tile-white {
+  background: var(--navy-2);
+  color: #eef4f9;
+  box-shadow: inset 0 0 0 1px #2a5180;
+  --foreground: #eef4f9;
+  --card-foreground: #eef4f9;
+  --primary: var(--celeste);
+  --primary-foreground: var(--navy);
+  --muted: #1d4573;
+  --muted-foreground: #b4c3d3;
+  --border: #2a5180;
+  --input: #3a6290;
+  --accent: #1d4573;
+  --accent-foreground: #eef4f9;
+}
+
+/* Celeste and sun keep navy text and a navy primary in both modes. */
+.proto-tile-celeste,
+.proto-tile-sun,
+.dark .proto .proto-tile-celeste,
+.dark .proto .proto-tile-sun {
+  color: var(--navy);
+  --foreground: var(--navy);
+  --card-foreground: var(--navy);
+  --primary: var(--navy);
+  --primary-foreground: #fff;
+  --muted: rgba(11, 37, 69, 0.12);
+  --muted-foreground: rgba(11, 37, 69, 0.82);
+  --border: rgba(11, 37, 69, 0.25);
+  --input: rgba(11, 37, 69, 0.45);
+  --accent: rgba(11, 37, 69, 0.1);
+  --accent-foreground: var(--navy);
+  --background: transparent;
+}
+
+.proto-tile-celeste {
+  background: var(--celeste);
+}
+
+.proto-tile-sun {
+  background: var(--sun);
+  border-radius: 1.4rem 2.4rem 1.4rem 1.4rem;
+}
+
+/* The landing's link style: bold, sun underline. */
+.proto-link {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--sun);
+  text-decoration-thickness: 2px;
+}
+
+/* A3 page header. */
+.proto-header-celeste {
+  background: var(--celeste);
+  color: var(--navy);
+  --primary: var(--navy);
+  --primary-foreground: #fff;
+  --muted-foreground: rgba(11, 37, 69, 0.82);
+}

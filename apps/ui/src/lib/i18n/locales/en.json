@@ -1098,5 +1098,95 @@
       "monthly": "monthly",
       "yearly": "yearly"
     }
+  },
+  "prototype": {
+    "switcher": {
+      "label": "Prototype",
+      "previous": "Previous option",
+      "next": "Next option",
+      "signIn": "Sign-in",
+      "billing": "Billing",
+      "toggleTheme": "Switch light or dark",
+      "toggleLanguage": "Switch language"
+    },
+    "variants": {
+      "A1": "Subtle",
+      "A2": "Balanced",
+      "A3": "Full"
+    },
+    "brand": {
+      "tagline": "One SaaS template for two markets: Latin America and the world.",
+      "footer": "© {{year}} {{appName}}"
+    },
+    "signIn": {
+      "title": "Welcome back",
+      "description": "Enter your email and password to sign in.",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Sign in",
+      "or": "or",
+      "magicLink": "Email me a sign-in link",
+      "noAccount": "Don't have an account?",
+      "signUp": "Sign up",
+      "forgot": "Forgot your password?"
+    },
+    "demo": {
+      "title": "How to try the demo",
+      "intro": "Create an account with a real email, pick a plan and pay with a sandbox test card. Nothing is really charged.",
+      "cardsTitle": "Test cards ({{provider}} sandbox)",
+      "approved": "Payment approved",
+      "declined": "Payment declined",
+      "details": "Expires {{expiry}} · CVC {{cvc}} · name {{holder}}",
+      "reset": "Demo data is wiped every day."
+    },
+    "billing": {
+      "title": "Billing",
+      "description": "Your plan, what you used this month and your invoices.",
+      "currentPlan": "Current plan",
+      "active": "Active",
+      "perMonth": "/month",
+      "perYear": "/year",
+      "renews": "Renews on {{date}}",
+      "manage": "Manage payment method",
+      "cancel": "Cancel plan",
+      "nextInvoice": "Next invoice",
+      "nextInvoiceOn": "On {{date}}",
+      "usage": "Usage this month",
+      "usageOf": "{{used}} of {{limit}}",
+      "plans": "Plans",
+      "plansDescription": "Change plan whenever you want; we prorate the difference.",
+      "monthly": "Monthly",
+      "yearly": "Yearly",
+      "yearlySave": "2 months free",
+      "recommended": "Recommended",
+      "yourPlan": "Your plan",
+      "choose": "Switch to {{plan}}",
+      "invoices": "Invoices",
+      "date": "Date",
+      "number": "Number",
+      "amount": "Amount",
+      "status": "Status",
+      "paid": "Paid",
+      "download": "Download"
+    },
+    "usage": {
+      "members": "Members",
+      "storage": "Storage (GB)",
+      "aiCalls": "AI calls"
+    },
+    "plans": {
+      "free": "Free",
+      "pro": "Pro",
+      "business": "Business",
+      "freeBlurb": "To try it out alone or with a partner.",
+      "proBlurb": "For small teams that bill every month.",
+      "businessBlurb": "For companies that need room and support."
+    },
+    "features": {
+      "members": "Up to {{count}} members",
+      "storage": "{{count}} GB of storage",
+      "aiCalls": "{{count}} AI calls a month",
+      "support": "Priority support"
+    }
   }
 }

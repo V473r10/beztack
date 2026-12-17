@@ -22,6 +22,7 @@ import FilesDemo from "./app/examples/files-demo.tsx";
 import NuqsDemo from "./app/examples/nuqs-demo.tsx";
 import Home from "./app/home/home.tsx";
 import OCR from "./app/ocr/ocr.tsx";
+import RevampPrototype from "./app/prototype/prototype.tsx";
 import AcceptInvitation from "./app/invitations/accept-invitation.tsx";
 import OrganizationsPage from "./app/organizations/organizations.tsx";
 import { Settings } from "./app/settings/settings.tsx";
@@ -93,6 +94,9 @@ function App() {
               <Route element={<MagicLink />} path="magic-link" />
               <Route element={<Navigate replace to="sign-in" />} index />
             </Route>
+
+            {/* PROTOTYPE (BZ-180), throwaway: fake data, no auth, never merged. */}
+            <Route element={<RevampPrototype />} path="prototype" />
 
             {/* Todas las demás rutas con providers */}
             <Route

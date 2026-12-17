@@ -1098,5 +1098,95 @@
       "monthly": "mensual",
       "yearly": "anual"
     }
+  },
+  "prototype": {
+    "switcher": {
+      "label": "Prototipo",
+      "previous": "Opción anterior",
+      "next": "Opción siguiente",
+      "signIn": "Ingreso",
+      "billing": "Facturación",
+      "toggleTheme": "Cambiar a claro u oscuro",
+      "toggleLanguage": "Cambiar idioma"
+    },
+    "variants": {
+      "A1": "Sutil",
+      "A2": "Equilibrada",
+      "A3": "Completa"
+    },
+    "brand": {
+      "tagline": "Una plantilla SaaS para dos mercados: Latinoamérica y el mundo.",
+      "footer": "© {{year}} {{appName}}"
+    },
+    "signIn": {
+      "title": "Hola de nuevo",
+      "description": "Ingresá tu email y tu contraseña para entrar.",
+      "email": "Email",
+      "password": "Contraseña",
+      "submit": "Entrar",
+      "or": "o",
+      "magicLink": "Mandame un link por email",
+      "noAccount": "¿No tenés cuenta?",
+      "signUp": "Registrate",
+      "forgot": "¿Olvidaste tu contraseña?"
+    },
+    "demo": {
+      "title": "Cómo probar la demo",
+      "intro": "Creá una cuenta con un email real, elegí un plan y pagá con una tarjeta de prueba del sandbox. No se cobra nada de verdad.",
+      "cardsTitle": "Tarjetas de prueba (sandbox de {{provider}})",
+      "approved": "Pago aprobado",
+      "declined": "Pago rechazado",
+      "details": "Vence {{expiry}} · CVC {{cvc}} · nombre {{holder}}",
+      "reset": "Los datos de la demo se borran todos los días."
+    },
+    "billing": {
+      "title": "Facturación",
+      "description": "Tu plan, lo que usaste este mes y tus facturas.",
+      "currentPlan": "Plan actual",
+      "active": "Activo",
+      "perMonth": "/mes",
+      "perYear": "/año",
+      "renews": "Se renueva el {{date}}",
+      "manage": "Cambiar medio de pago",
+      "cancel": "Cancelar plan",
+      "nextInvoice": "Próxima factura",
+      "nextInvoiceOn": "El {{date}}",
+      "usage": "Uso de este mes",
+      "usageOf": "{{used}} de {{limit}}",
+      "plans": "Planes",
+      "plansDescription": "Cambiá de plan cuando quieras; prorrateamos la diferencia.",
+      "monthly": "Mensual",
+      "yearly": "Anual",
+      "yearlySave": "2 meses gratis",
+      "recommended": "Recomendado",
+      "yourPlan": "Tu plan",
+      "choose": "Pasar a {{plan}}",
+      "invoices": "Facturas",
+      "date": "Fecha",
+      "number": "Número",
+      "amount": "Importe",
+      "status": "Estado",
+      "paid": "Pagada",
+      "download": "Descargar"
+    },
+    "usage": {
+      "members": "Miembros",
+      "storage": "Almacenamiento (GB)",
+      "aiCalls": "Llamadas de IA"
+    },
+    "plans": {
+      "free": "Gratis",
+      "pro": "Pro",
+      "business": "Empresa",
+      "freeBlurb": "Para probar solo o con un socio.",
+      "proBlurb": "Para equipos chicos que facturan todos los meses.",
+      "businessBlurb": "Para empresas que necesitan espacio y soporte."
+    },
+    "features": {
+      "members": "Hasta {{count}} miembros",
+      "storage": "{{count}} GB de almacenamiento",
+      "aiCalls": "{{count}} llamadas de IA por mes",
+      "support": "Soporte prioritario"
+    }
   }
 }
