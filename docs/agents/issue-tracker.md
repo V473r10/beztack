@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live in Linear, workspace `beztack`, team **BZ** (`Beztack`). Agents reach it through the Linear MCP server (`linear-beztack`).
 
-Linear syncs its issues to GitHub Issues in `V473r10/beztack`. The GitHub issues are a mirror, not the source: read and write in Linear, and never edit or close the GitHub copy (the sync overwrites it).
+The sync runs one way: an issue opened on GitHub Issues in `V473r10/beztack` is copied into Linear, and Linear issues are never published to GitHub. The repository is public, so this keeps Linear the place for anything not meant for public view, such as a security gap that is still open on `main`. Read and write in Linear, including for issues that came from GitHub.
 
 ## Conventions
 

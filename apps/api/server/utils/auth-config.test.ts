@@ -696,3 +696,140 @@ describe("device session limits and sign-out", () => {
     expect(await request("/multi-session/list-device-sessions")).toEqual([]);
   });
 });
+
+/**
+ * Every better-auth endpoint, sorted into those that can hand out a session
+ * and those that cannot. better-auth's twoFactor plugin only guards the
+ * password sign-ins, so a plugin that adds another way in (magic link,
+ * passkeys, OAuth) silently skips the second factor. A new endpoint fails
+ * this test until someone records how it treats two-factor users.
+ */
+const SESSION_ENDPOINTS: Record<string, string> = {
+  "/admin/impersonate-user": "an App admin, already signed in, acts as the user",
+  "/callback/:id":
+    "OAuth, off while `socialProviders` is empty: decide two-factor before adding a provider",
+  "/change-password": "reissues the session of a user who is already signed in",
+  "/magic-link/verify": "refused for two-factor users with TWO_FACTOR_REQUIRED (BZ-169)",
+  "/multi-session/set-active": "switches between sessions this browser already holds",
+  "/sign-in/email": "the twoFactor plugin asks for the second factor (test below)",
+  "/sign-in/social":
+    "OAuth, off while `socialProviders` is empty: decide two-factor before adding a provider",
+  "/sign-up/email": "creates a new user, who has no second factor yet",
+  "/two-factor/verify-backup-code": "is the second factor",
+  "/two-factor/verify-otp": "is the second factor",
+  "/two-factor/verify-totp": "is the second factor",
+  "/verify-email": "signs in only with `autoSignInAfterVerification`, which is off",
+};
+
+const NO_SESSION_ENDPOINTS = [
+  "/account-info",
+  "/admin/ban-user",
+  "/admin/create-user",
+  "/admin/get-user",
+  "/admin/has-permission",
+  "/admin/list-user-sessions",
+  "/admin/list-users",
+  "/admin/remove-user",
+  "/admin/revoke-user-session",
+  "/admin/revoke-user-sessions",
+  "/admin/set-role",
+  "/admin/set-user-password",
+  "/admin/stop-impersonating",
+  "/admin/unban-user",
+  "/admin/update-user",
+  "/change-email",
+  "/delete-user",
+  "/delete-user/callback",
+  "/error",
+  "/get-access-token",
+  "/get-session",
+  "/link-social",
+  "/list-accounts",
+  "/list-sessions",
+  "/multi-session/list-device-sessions",
+  "/multi-session/revoke",
+  "/ok",
+  "/open-api/generate-schema",
+  "/organization/accept-invitation",
+  "/organization/add-team-member",
+  "/organization/cancel-invitation",
+  "/organization/check-slug",
+  "/organization/create",
+  "/organization/create-team",
+  "/organization/delete",
+  "/organization/get-active-member",
+  "/organization/get-active-member-role",
+  "/organization/get-full-organization",
+  "/organization/get-invitation",
+  "/organization/get-organization",
+  "/organization/has-permission",
+  "/organization/invite-member",
+  "/organization/leave",
+  "/organization/list",
+  "/organization/list-invitations",
+  "/organization/list-members",
+  "/organization/list-team-members",
+  "/organization/list-teams",
+  "/organization/list-user-invitations",
+  "/organization/list-user-teams",
+  "/organization/reject-invitation",
+  "/organization/remove-member",
+  "/organization/remove-team",
+  "/organization/remove-team-member",
+  "/organization/set-active",
+  "/organization/set-active-team",
+  "/organization/update",
+  "/organization/update-member-role",
+  "/organization/update-team",
+  "/reference",
+  "/refresh-token",
+  "/request-password-reset",
+  "/reset-password",
+  "/reset-password/:token",
+  "/revoke-other-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/send-verification-email",
+  "/sign-in/magic-link",
+  "/sign-out",
+  "/two-factor/disable",
+  "/two-factor/enable",
+  "/two-factor/generate-backup-codes",
+  "/two-factor/get-totp-uri",
+  "/two-factor/send-otp",
+  "/unlink-account",
+  "/update-session",
+  "/update-user",
+  "/verify-password",
+];
+
+describe("sign-in endpoints and two-factor", () => {
+  it("classifies every endpoint as session-creating or not", () => {
+    const { auth } = setup();
+    const paths = Object.values(auth.api as unknown as Record<string, { path?: string }>)
+      .map((endpoint) => endpoint.path)
+      .filter((path): path is string => typeof path === "string");
+    const classified = [...Object.keys(SESSION_ENDPOINTS), ...NO_SESSION_ENDPOINTS];
+
+    expect(new Set(classified).size).toBe(classified.length);
+    expect([...new Set(paths)].sort()).toEqual([...classified].sort());
+  });
+
+  it("asks a two-factor user for the second factor after the password", async () => {
+    const { auth, db } = setup();
+    await signUp(auth, "guarded@example.test");
+    const context = await auth.$context;
+    const found = await context.internalAdapter.findUserByEmail("guarded@example.test");
+    await context.internalAdapter.updateUser(found?.user.id ?? "", { twoFactorEnabled: true });
+    const sessionsBefore = db.session.length;
+
+    const response = await auth.api.signInEmail({
+      body: { email: "guarded@example.test", password: PASSWORD },
+      returnHeaders: true,
+    });
+
+    expect(response.response).toMatchObject({ twoFactorRedirect: true });
+    expect(response.headers.get("set-cookie") ?? "").not.toMatch(/session_token=[^;]+/);
+    expect(db.session).toHaveLength(sessionsBefore);
+  });
+});
