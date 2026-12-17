@@ -1,14 +1,13 @@
 import { Loader2 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAppForm } from "@/components/ui/tanstack-form";
 import { focusFirstInvalidField } from "@/lib/form-errors";
 import { AuthFormError } from "../../auth-form-error";
-import { submitMagicLink } from "../../auth-submissions";
+import { useRequestMagicLink } from "../use-request-magic-link";
 
 const getFormSchema = (t: (key: string) => string) =>
   z.object({
@@ -22,9 +21,7 @@ type MagicLinkRequestFormProps = {
 
 export function MagicLinkRequestForm({ onSent }: MagicLinkRequestFormProps) {
   const { t } = useTranslation();
-  const [isLoading, setIsLoading] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const location = useLocation();
+  const { request, isLoading, error: formError } = useRequestMagicLink();
   const formRef = useRef<HTMLFormElement>(null);
   const FormSchema = getFormSchema(t);
 
@@ -36,17 +33,8 @@ export function MagicLinkRequestForm({ onSent }: MagicLinkRequestFormProps) {
     },
     defaultValues: { email: "" },
     onSubmit: async ({ value }) => {
-      setIsLoading(true);
-      setFormError(null);
       const email = value.email.trim();
-      const error = await submitMagicLink(
-        email,
-        { search: location.search, origin: window.location.origin },
-        { t },
-      );
-      setFormError(error);
-      setIsLoading(false);
-      if (!error) {
+      if (await request(email)) {
         onSent(email);
       }
     },

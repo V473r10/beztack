@@ -7,9 +7,24 @@ Beztack uses [Better Auth](https://www.better-auth.com/) as its authentication s
 
 <Callout type="warn" title="Not configured yet">
   `socialProviders` is empty, so OAuth sign-in is not set up. Passkeys and API keys are not
-  configured either. Better Auth has plugins for them, and they are on the roadmap. Magic link works
-  on the server (links expire after 15 minutes and work once), but the UI has no sign-in screen for
-  it yet. Email verification is off by default (`requireEmailVerification: false`).
+  configured either. Better Auth has plugins for them, and they are on the roadmap. Email
+  verification is off by default (`requireEmailVerification: false`).
+</Callout>
+
+## Magic link
+
+`/auth/magic-link` in the UI asks for an email and sends a link, which also creates the account if
+the email has none. Sign-in and sign-up both link to it. Links expire after 15 minutes and work
+once; an email can request at most 3 of them in 15 minutes, and past that the API answers 429.
+Existing and new users land on the same page: the `?next=` the sign-in started from, or home.
+
+A link that fails comes back to `/auth/magic-link?error=…`: an expired or used link, or an account
+that could not be created, offers another link. An account with two-factor enabled is refused (no
+session is created) and sent to the password sign-in, which asks for the code.
+
+<Callout type="info" title="Origins">
+  The UI sends absolute callback URLs on its own origin, and Better Auth checks them against
+  `trustedOrigins`. The UI's origin must be in `APP_URL` or `CORS_ORIGINS` on the API.
 </Callout>
 
 ## Why Better Auth?

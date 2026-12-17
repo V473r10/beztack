@@ -122,7 +122,7 @@
       "signIn": "Iniciar sesión",
       "title": "Creá tu cuenta",
       "pageTitle": "Creá tu cuenta - {{appName}}",
-      "magicLink": "Registrarte con un link por email"
+      "magicLink": "Registrate con un link por email"
     },
     "magicLink": {
       "errors": {
@@ -133,7 +133,7 @@
       },
       "pageTitle": "Entrar con un link - {{appName}}",
       "title": "Entrar con un link",
-      "description": "Te mandamos un link por email para iniciar sesión. Si todavía no tenés cuenta, el link la crea.",
+      "description": "Te vamos a mandar un link por email para iniciar sesión. Si todavía no tenés cuenta, el link la crea.",
       "form": {
         "email": "Correo Electrónico",
         "button": "Mandame el link"

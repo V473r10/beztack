@@ -1,12 +1,10 @@
 import { Loader2, MailCheck } from "lucide-react";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { AuthFormError } from "../../auth-form-error";
-import { submitMagicLink } from "../../auth-submissions";
+import { useRequestMagicLink } from "../use-request-magic-link";
 
 type MagicLinkSentProps = {
   email: string;
@@ -17,22 +15,12 @@ type MagicLinkSentProps = {
 /** "Check your email": where the link went, and another link if it doesn't arrive. */
 export function MagicLinkSent({ email, onChangeEmail }: MagicLinkSentProps) {
   const { t } = useTranslation();
-  const location = useLocation();
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { request, isLoading, error } = useRequestMagicLink();
 
+  // Past the per-email limit the API answers 429; `error` shows that message.
   const resend = async () => {
-    setIsLoading(true);
-    setError(null);
-    // The API answers 429 past its per-email limit; that message shows here.
-    const failure = await submitMagicLink(
-      email,
-      { search: location.search, origin: window.location.origin },
-      { t },
-    );
-    setError(failure);
-    setIsLoading(false);
-    if (!failure) {
+    // The first link needs no toast (this screen says it); a resend has no other sign.
+    if (await request(email)) {
       toast.success(t("auth.magicLink.sent.resent"));
     }
   };
