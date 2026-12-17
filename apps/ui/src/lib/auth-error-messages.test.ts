@@ -75,6 +75,38 @@ describe("getAuthErrorMessage", () => {
     );
   });
 
+  it("names the link lifetime in the per-email limit", async () => {
+    expect(getAuthErrorMessage(await inSpanish(), { code: "TOO_MANY_MAGIC_LINK_REQUESTS" })).toBe(
+      "Pediste demasiados links para este email. Esperá 15 minutos y probá de nuevo.",
+    );
+  });
+
+  // better-auth's own rate limiter answers 429 with English text and no code.
+  it("translates a 429 without a code instead of showing the server text", async () => {
+    const error = {
+      status: 429,
+      statusText: "Too Many Requests",
+      message: "Too many requests. Please try again later.",
+    };
+
+    expect(getAuthErrorMessage(t, error)).toBe("Too many attempts. Wait a moment and try again.");
+    expect(getAuthErrorMessage(await inSpanish(), error)).toBe(
+      "Hiciste demasiados intentos. Esperá un momento y probá de nuevo.",
+    );
+  });
+
+  it.each([
+    "INVALID_ORIGIN",
+    "MISSING_OR_NULL_ORIGIN",
+    "INVALID_CALLBACK_URL",
+    "INVALID_NEW_USER_CALLBACK_URL",
+    "INVALID_ERROR_CALLBACK_URL",
+  ])("explains %s, a UI origin the API doesn't trust", async (code) => {
+    expect(getAuthErrorMessage(await inSpanish(), { status: 403, code, message: "Invalid" })).toBe(
+      "Este sitio no está habilitado para iniciar sesión. Avisale a quien administra la app.",
+    );
+  });
+
   it("falls back to a generic message when there is nothing else", () => {
     expect(getAuthErrorMessage(t, {})).toBe("An unexpected error occurred. Please try again.");
   });

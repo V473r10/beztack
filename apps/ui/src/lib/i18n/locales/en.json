@@ -129,7 +129,8 @@
         "invalidToken": "This link expired or was already used. Request a new one.",
         "failedToCreateUser": "We couldn't create your account. Request a new link and try again.",
         "twoFactorRequired": "Your account has two-factor authentication. Sign in with your password to enter your code.",
-        "unknown": "We couldn't sign you in with this link. Request a new one."
+        "unknown": "We couldn't sign you in with this link. Request a new one.",
+        "newUserSignupDisabled": "New accounts can't be created right now. If you already have one, sign in with your password."
       },
       "pageTitle": "Sign in with a link - {{appName}}",
       "title": "Sign in with a link",
@@ -138,20 +139,21 @@
         "email": "Email",
         "button": "Email me a link"
       },
-      "usePassword": "Sign in with password",
+      "signInWithPassword": "Sign in with password",
       "sent": {
+        "pageTitle": "Check your email - {{appName}}",
         "title": "Check your email",
-        "description": "We sent a link to {{email}}. It expires in 15 minutes.",
+        "description": "We sent a link to {{email}}. It expires in {{minutes}} minutes.",
         "spam": "Can't find it? Check your spam folder.",
         "resend": "Send another link",
         "resent": "We sent you another link.",
         "changeEmail": "Use another email"
       },
       "error": {
-        "pageTitle": "This link didn't work - {{appName}}",
+        "pageTitle": "{{title}} - {{appName}}",
         "title": "This link didn't work",
-        "requestAgain": "Request a new link",
-        "signInWithPassword": "Sign in with password"
+        "twoFactorTitle": "Your account needs your password",
+        "requestAgain": "Request a new link"
       },
       "or": "or"
     }
@@ -678,7 +680,9 @@
         "passwordTooLong": "The password is too long.",
         "emailNotVerified": "Verify your email address before signing in.",
         "serverError": "Something went wrong on our side. Please try again in a moment.",
-        "tooManyMagicLinks": "You've requested too many links for this email. Wait 15 minutes and try again."
+        "tooManyMagicLinks": "You've requested too many links for this email. Wait {{minutes}} minutes and try again.",
+        "tooManyRequests": "Too many attempts. Wait a moment and try again.",
+        "untrustedOrigin": "This site isn't allowed to sign in. Let the app's administrator know."
       }
     },
     "twoFactor": {

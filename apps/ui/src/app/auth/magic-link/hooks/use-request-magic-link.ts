@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
-import { submitMagicLink } from "../auth-submissions";
+import { submitMagicLink } from "../../auth-submissions";
 
 /**
  * Requests a magic link from the UI's own origin, keeping the page's `?next=`.

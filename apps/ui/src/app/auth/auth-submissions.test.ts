@@ -1,7 +1,6 @@
-import i18next, { type TFunction } from "i18next";
+import type { TFunction } from "i18next";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "@/lib/i18n/locales/en.json";
-import es from "@/lib/i18n/locales/es.json";
+import { translator } from "@/test/translator";
 
 const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
@@ -28,16 +27,6 @@ import {
   submitSignUp,
   submitTotp,
 } from "./auth-submissions";
-
-async function translator(lng: "en" | "es"): Promise<TFunction> {
-  const instance = i18next.createInstance();
-  await instance.init({
-    lng,
-    resources: { en: { translation: en }, es: { translation: es } },
-    interpolation: { escapeValue: false },
-  });
-  return instance.t;
-}
 
 let t: TFunction;
 const navigate = vi.fn();

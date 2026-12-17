@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { MAGIC_LINK_EXPIRY_MINUTES } from "./magic-link-expiry";
 
 /**
  * Known Better Auth error codes (sign-in, sign-up and 2FA operations)
@@ -14,6 +15,12 @@ const AUTH_ERROR_CODES = {
 
 const SERVER_ERROR_STATUS = 500;
 const SERVER_ERROR_KEY = "notifications.auth.errors.serverError";
+const TOO_MANY_REQUESTS_STATUS = 429;
+const TOO_MANY_REQUESTS_KEY = "notifications.auth.errors.tooManyRequests";
+const UNTRUSTED_ORIGIN_KEY = "notifications.auth.errors.untrustedOrigin";
+
+/** Values the translated messages may name, such as how long a magic link lasts. */
+const MESSAGE_VALUES = { minutes: MAGIC_LINK_EXPIRY_MINUTES };
 
 /**
  * Maps Better Auth error codes to i18n translation keys
@@ -36,6 +43,12 @@ const ERROR_CODE_TO_I18N_KEY: Record<string, string> = {
   TOO_MANY_MAGIC_LINK_REQUESTS: "notifications.auth.errors.tooManyMagicLinks",
   FAILED_TO_CREATE_USER: SERVER_ERROR_KEY,
   FAILED_TO_CREATE_SESSION: SERVER_ERROR_KEY,
+  // better-auth's origin check: the UI's origin is missing from `trustedOrigins`.
+  INVALID_ORIGIN: UNTRUSTED_ORIGIN_KEY,
+  MISSING_OR_NULL_ORIGIN: UNTRUSTED_ORIGIN_KEY,
+  INVALID_CALLBACK_URL: UNTRUSTED_ORIGIN_KEY,
+  INVALID_NEW_USER_CALLBACK_URL: UNTRUSTED_ORIGIN_KEY,
+  INVALID_ERROR_CALLBACK_URL: UNTRUSTED_ORIGIN_KEY,
 };
 
 /**
@@ -64,19 +77,25 @@ export function readAuthError(result: unknown): AuthError | null {
 /**
  * Gets a user-friendly translated error message for auth errors.
  *
- * Order: translation of the error code, then the fallback key interpolated
- * with the server message, then the server message itself, then a generic
- * message for 5xx responses, then the generic unknown error.
+ * Order: translation of the error code, then a generic message for a 429
+ * (better-auth's rate limiter sends English text and no code), then the
+ * fallback key interpolated with the server message, then the server message
+ * itself, then a generic message for 5xx responses, then the generic unknown
+ * error.
  */
 export function getAuthErrorMessage(t: TFunction, error: AuthError, fallbackKey?: string): string {
   const errorCode = error.code;
 
   if (errorCode && errorCode in ERROR_CODE_TO_I18N_KEY) {
     const i18nKey = ERROR_CODE_TO_I18N_KEY[errorCode];
-    const translated = t(i18nKey);
+    const translated = t(i18nKey, MESSAGE_VALUES);
     if (translated !== i18nKey) {
       return translated;
     }
+  }
+
+  if (error.status === TOO_MANY_REQUESTS_STATUS) {
+    return t(TOO_MANY_REQUESTS_KEY);
   }
 
   if (fallbackKey && error.message) {

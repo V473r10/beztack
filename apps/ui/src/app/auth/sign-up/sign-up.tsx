@@ -20,7 +20,7 @@ export default function SignUp() {
       <Card className="w-full">
         <CardContent>
           <SignUpForm />
-          <MagicLinkEntry labelKey="auth.signUp.magicLink" />
+          <MagicLinkEntry page="sign-up" />
           <div className="mt-4">
             <DemoEmailHint />
           </div>

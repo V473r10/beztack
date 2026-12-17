@@ -67,12 +67,13 @@ describe("magic link page", () => {
   it.each([
     ["INVALID_TOKEN", "This link expired or was already used. Request a new one."],
     ["failed_to_create_user", "We couldn't create your account. Request a new link and try again."],
-    ["failed_to_create_session", "We couldn't sign you in with this link. Request a new one."],
+    ["A_CODE_NO_ONE_SENDS", "We couldn't sign you in with this link. Request a new one."],
   ])("explains %s and offers another link", (code, message) => {
     mocks.location.search = `?error=${code}&next=%2Fbilling`;
 
     const html = renderToStaticMarkup(<MagicLink />);
 
+    expect(html).toContain("<title>This link didn&#x27;t work - Acme Billing</title>");
     expect(html).toMatch(/<h1[^>]*>This link didn&#x27;t work<\/h1>/);
     expect(textOf(html)).toContain(message);
     expect(html).toContain('<a href="/auth/magic-link?next=%2Fbilling">Request a new link</a>');
@@ -84,6 +85,8 @@ describe("magic link page", () => {
 
     const html = renderToStaticMarkup(<MagicLink />);
 
+    // The link was fine: the title says what the account needs instead.
+    expect(html).toMatch(/<h1[^>]*>Your account needs your password<\/h1>/);
     expect(textOf(html)).toContain(
       "Your account has two-factor authentication. Sign in with your password to enter your code.",
     );
@@ -99,6 +102,7 @@ describe("MagicLinkSent", () => {
     );
 
     const text = textOf(html);
+    expect(html).toContain("<title>Check your email - Acme Billing</title>");
     expect(text).toContain("Check your email");
     expect(text).toContain("We sent a link to ada@example.com. It expires in 15 minutes.");
     expect(text).toContain("Can't find it? Check your spam folder.");

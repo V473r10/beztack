@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
-import { withNext } from "@/lib/auth-redirect";
+import { SIGN_IN_PATH, withNext } from "@/lib/auth-redirect";
 import { MagicLinkErrorPanel } from "./components/link-error";
 import { MagicLinkRequestForm } from "./components/request-form";
 import { MagicLinkSent } from "./components/sent";
@@ -25,11 +25,11 @@ export default function MagicLink() {
 
   return (
     <>
-      <title>{t("auth.magicLink.pageTitle", { appName: env.VITE_APP_NAME })}</title>
       {sentTo ? (
         <MagicLinkSent email={sentTo} onChangeEmail={() => setSentTo(null)} />
       ) : (
         <>
+          <title>{t("auth.magicLink.pageTitle", { appName: env.VITE_APP_NAME })}</title>
           <div className="space-y-1 text-center">
             <h1 className="font-semibold text-2xl tracking-tight">{t("auth.magicLink.title")}</h1>
             <p className="text-muted-foreground text-sm">{t("auth.magicLink.description")}</p>
@@ -41,8 +41,8 @@ export default function MagicLink() {
             </CardContent>
             <CardFooter className="justify-center">
               <Button asChild className="h-auto p-0 text-primary" variant="link">
-                <Link to={withNext("/auth/sign-in", search)}>
-                  {t("auth.magicLink.usePassword")}
+                <Link to={withNext(SIGN_IN_PATH, search)}>
+                  {t("auth.magicLink.signInWithPassword")}
                 </Link>
               </Button>
             </CardFooter>

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useAppForm } from "@/components/ui/tanstack-form";
 import { focusFirstInvalidField } from "@/lib/form-errors";
 import { AuthFormError } from "../../auth-form-error";
-import { useRequestMagicLink } from "../use-request-magic-link";
+import { useRequestMagicLink } from "../hooks/use-request-magic-link";
 
 const getFormSchema = (t: (key: string) => string) =>
   z.object({

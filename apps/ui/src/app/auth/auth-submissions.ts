@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage, readAuthError } from "@/lib/auth-error-messages";
 import { twoFactorErrorKey } from "@/lib/two-factor-errors";
-import { getPostSignInTarget, withNext } from "@/lib/auth-redirect";
+import { getPostSignInTarget, MAGIC_LINK_PATH, withNext } from "@/lib/auth-redirect";
 
 /**
  * Submissions of the auth forms (sign-up, sign-in, magic link, two-factor).
@@ -27,7 +27,6 @@ type SignUpValues = { name: string; email: string; password: string };
 type SignInValues = { email: string; password: string };
 
 const BACKUP_CODE_DASH = "-";
-const MAGIC_LINK_PATH = "/auth/magic-link";
 
 /** Runs one auth request and returns its result, turning a throw into an error result. */
 async function request(call: () => Promise<unknown>): Promise<AuthResult> {

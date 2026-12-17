@@ -1,10 +1,13 @@
 import { Loader2, MailCheck } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { env } from "@/env";
+import { MAGIC_LINK_EXPIRY_MINUTES } from "@/lib/magic-link-expiry";
 import { AuthFormError } from "../../auth-form-error";
-import { useRequestMagicLink } from "../use-request-magic-link";
+import { useRequestMagicLink } from "../hooks/use-request-magic-link";
 
 type MagicLinkSentProps = {
   email: string;
@@ -16,6 +19,13 @@ type MagicLinkSentProps = {
 export function MagicLinkSent({ email, onChangeEmail }: MagicLinkSentProps) {
   const { t } = useTranslation();
   const { request, isLoading, error } = useRequestMagicLink();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // This screen replaces the form, and with it the focused submit button:
+  // focus the heading so keyboard and screen reader users land on it.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   // Past the per-email limit the API answers 429; `error` shows that message.
   const resend = async () => {
@@ -27,11 +37,18 @@ export function MagicLinkSent({ email, onChangeEmail }: MagicLinkSentProps) {
 
   return (
     <>
+      <title>{t("auth.magicLink.sent.pageTitle", { appName: env.VITE_APP_NAME })}</title>
       <div className="space-y-1 text-center">
         <MailCheck aria-hidden="true" className="mx-auto mb-2 h-8 w-8 text-primary" />
-        <h1 className="font-semibold text-2xl tracking-tight">{t("auth.magicLink.sent.title")}</h1>
+        <h1
+          className="font-semibold text-2xl tracking-tight focus:outline-none"
+          ref={headingRef}
+          tabIndex={-1}
+        >
+          {t("auth.magicLink.sent.title")}
+        </h1>
         <p className="text-muted-foreground text-sm">
-          {t("auth.magicLink.sent.description", { email })}
+          {t("auth.magicLink.sent.description", { email, minutes: MAGIC_LINK_EXPIRY_MINUTES })}
         </p>
       </div>
 

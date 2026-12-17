@@ -19,7 +19,7 @@ export default function SignIn() {
       <Card className="w-full">
         <CardContent>
           <SignInForm />
-          <MagicLinkEntry labelKey="auth.signIn.magicLink" />
+          <MagicLinkEntry page="sign-in" />
         </CardContent>
         <CardFooter className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-muted-foreground text-sm">
