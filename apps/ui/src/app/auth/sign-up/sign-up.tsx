@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
+import { MagicLinkEntry } from "../magic-link/components/entry";
 import { DemoEmailHint } from "./components/demo-email-hint";
 import { SignUpForm } from "./components/form";
 
@@ -19,6 +20,7 @@ export default function SignUp() {
       <Card className="w-full">
         <CardContent>
           <SignUpForm />
+          <MagicLinkEntry page="sign-up" />
           <div className="mt-4">
             <DemoEmailHint />
           </div>

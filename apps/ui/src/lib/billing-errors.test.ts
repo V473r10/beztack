@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import i18next, { type TFunction } from "i18next";
+import type { TFunction } from "i18next";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api-client";
 import {
@@ -10,22 +10,13 @@ import {
   runWithOrganization,
   shouldRetryBillingQuery,
 } from "./billing-errors";
+import { translator } from "@/test/translator";
 import en from "./i18n/locales/en.json";
 import es from "./i18n/locales/es.json";
 
 vi.mock("@/env", () => ({ env: { VITE_API_URL: "https://api.example.test" } }));
 
 const FALLBACK = "Failed to start checkout process";
-
-async function translator(lng: "en" | "es"): Promise<TFunction> {
-  const instance = i18next.createInstance();
-  await instance.init({
-    lng,
-    resources: { en: { translation: en }, es: { translation: es } },
-    interpolation: { escapeValue: false },
-  });
-  return instance.t;
-}
 
 function apiError(statusCode: number, message: string, code?: string) {
   return new ApiError(message, { statusCode, data: code ? { code } : undefined });

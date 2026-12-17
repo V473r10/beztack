@@ -111,7 +111,8 @@
         "button": "Iniciar Sesión",
         "forgotPassword": "¿Olvidaste tu contraseña?"
       },
-      "pageTitle": "Iniciar sesión - {{appName}}"
+      "pageTitle": "Iniciar sesión - {{appName}}",
+      "magicLink": "Entrar con un link por email"
     },
     "signUp": {
       "button": "Registrarse",
@@ -120,7 +121,41 @@
       "hasAccount": "¿Ya tenés una cuenta?",
       "signIn": "Iniciar sesión",
       "title": "Creá tu cuenta",
-      "pageTitle": "Creá tu cuenta - {{appName}}"
+      "pageTitle": "Creá tu cuenta - {{appName}}",
+      "magicLink": "Registrate con un link por email"
+    },
+    "magicLink": {
+      "errors": {
+        "invalidToken": "Este link venció o ya se usó. Pedí uno nuevo.",
+        "failedToCreateUser": "No pudimos crear tu cuenta. Pedí un link nuevo y probá de nuevo.",
+        "twoFactorRequired": "Tu cuenta tiene autenticación de dos factores. Iniciá sesión con tu contraseña para ingresar tu código.",
+        "unknown": "No pudimos iniciar tu sesión con este link. Pedí uno nuevo.",
+        "newUserSignupDisabled": "Por ahora no se pueden crear cuentas nuevas. Si ya tenés una, iniciá sesión con tu contraseña."
+      },
+      "pageTitle": "Entrar con un link - {{appName}}",
+      "title": "Entrar con un link",
+      "description": "Te vamos a mandar un link por email para iniciar sesión. Si todavía no tenés cuenta, el link la crea.",
+      "form": {
+        "email": "Correo Electrónico",
+        "button": "Mandame el link"
+      },
+      "signInWithPassword": "Iniciar sesión con contraseña",
+      "sent": {
+        "pageTitle": "Revisá tu email - {{appName}}",
+        "title": "Revisá tu email",
+        "description": "Te mandamos un link a {{email}}. Vence en {{minutes}} minutos.",
+        "spam": "¿No lo encontrás? Revisá la carpeta de spam.",
+        "resend": "Mandame otro link",
+        "resent": "Te mandamos otro link.",
+        "changeEmail": "Usar otro email"
+      },
+      "error": {
+        "pageTitle": "{{title}} - {{appName}}",
+        "title": "Este link no funcionó",
+        "twoFactorTitle": "Tu cuenta pide contraseña",
+        "requestAgain": "Pedir otro link"
+      },
+      "or": "o"
     }
   },
   "pricing": {
@@ -644,7 +679,10 @@
         "passwordCompromised": "Esta contraseña apareció en una filtración de datos. Elegí otra contraseña.",
         "passwordTooLong": "La contraseña es demasiado larga.",
         "emailNotVerified": "Verificá tu email antes de iniciar sesión.",
-        "serverError": "Algo salió mal de nuestro lado. Probá de nuevo en un momento."
+        "serverError": "Algo salió mal de nuestro lado. Probá de nuevo en un momento.",
+        "tooManyMagicLinks": "Pediste demasiados links para este email. Esperá unos minutos y probá de nuevo.",
+        "tooManyRequests": "Hiciste demasiados intentos. Esperá un momento y probá de nuevo.",
+        "untrustedOrigin": "Este sitio no está habilitado para iniciar sesión. Avisale a quien administra la app."
       }
     },
     "twoFactor": {

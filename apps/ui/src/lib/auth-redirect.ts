@@ -1,6 +1,7 @@
 import { getSafeRedirectTarget } from "@beztack/auth";
 
-const SIGN_IN_PATH = "/auth/sign-in";
+export const SIGN_IN_PATH = "/auth/sign-in";
+export const MAGIC_LINK_PATH = "/auth/magic-link";
 const HOME_PATH = "/";
 
 type LocationLike = {

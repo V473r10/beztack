@@ -4,10 +4,10 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage, readAuthError } from "@/lib/auth-error-messages";
 import { twoFactorErrorKey } from "@/lib/two-factor-errors";
-import { getPostSignInTarget, withNext } from "@/lib/auth-redirect";
+import { getPostSignInTarget, MAGIC_LINK_PATH, withNext } from "@/lib/auth-redirect";
 
 /**
- * Submissions of the auth forms (sign-up, sign-in, two-factor).
+ * Submissions of the auth forms (sign-up, sign-in, magic link, two-factor).
  *
  * The Better Auth client resolves to `{ data, error }` instead of throwing, so
  * each submission reads `error` explicitly. On failure it shows a translated
@@ -134,5 +134,34 @@ export async function submitBackupCode(
   sessionStarted(deps);
   toast.success(t("notifications.auth.signInBackupSuccess"));
   navigate(getPostSignInTarget(search));
+  return null;
+}
+
+/** Where the magic link request is made from: the page's `?next=` and the UI's origin. */
+type MagicLinkContext = { search: string; origin: string };
+
+/**
+ * Asks the API to email a magic link. Every destination of the link is an
+ * absolute URL on the UI (the link itself is verified on the API's host): the
+ * sign-in target for existing and new users alike, and the magic link page for
+ * errors, which keeps `?next=` so another link still leads there.
+ */
+export async function submitMagicLink(
+  email: string,
+  { search, origin }: MagicLinkContext,
+  { t }: Pick<SubmissionDeps, "t">,
+): Promise<string | null> {
+  const callbackURL = `${origin}${getPostSignInTarget(search)}`;
+  const result = await request(() =>
+    authClient.signIn.magicLink({
+      email,
+      callbackURL,
+      newUserCallbackURL: callbackURL,
+      errorCallbackURL: `${origin}${withNext(MAGIC_LINK_PATH, search)}`,
+    }),
+  );
+  if (readAuthError(result)) {
+    return fail(t, result);
+  }
   return null;
 }
