@@ -16,14 +16,34 @@ import { BillingA1, BillingA2, BillingA3 } from "./billing-variants";
 import { SignInA1, SignInA2, SignInA3 } from "./sign-in-variants";
 import "./prototype.css";
 
-const VARIANTS = ["A1", "A2", "A3"] as const;
+const VARIANTS = ["A1", "A2", "A2-flat", "A2-ink", "A2-tonal", "A2-ruled", "A3"] as const;
 type Variant = (typeof VARIANTS)[number];
 type Screen = "sign-in" | "billing";
 
+// The A2 skins reuse A2's layout; only `data-skin` (prototype.css) changes corners and surfaces.
 const SCREENS = {
-  "sign-in": { A1: SignInA1, A2: SignInA2, A3: SignInA3 },
-  billing: { A1: BillingA1, A2: BillingA2, A3: BillingA3 },
+  "sign-in": {
+    A1: SignInA1,
+    A2: SignInA2,
+    "A2-flat": SignInA2,
+    "A2-ink": SignInA2,
+    "A2-tonal": SignInA2,
+    "A2-ruled": SignInA2,
+    A3: SignInA3,
+  },
+  billing: {
+    A1: BillingA1,
+    A2: BillingA2,
+    "A2-flat": BillingA2,
+    "A2-ink": BillingA2,
+    "A2-tonal": BillingA2,
+    "A2-ruled": BillingA2,
+    A3: BillingA3,
+  },
 } as const;
+
+const skinOf = (variant: Variant) =>
+  variant.startsWith("A2-") ? variant.slice("A2-".length) : undefined;
 
 const FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,100..900&family=Hanken+Grotesk:wght@400;500;700&display=swap";
@@ -112,7 +132,12 @@ export default function RevampPrototype() {
   return (
     <>
       <title>{`${t("prototype.switcher.label")} ${variant} · ${screen}`}</title>
-      <div className={screen === "billing" ? "proto pb-24" : "proto"} data-variant={variant}>
+      <div
+        className={screen === "billing" ? "proto pb-24" : "proto"}
+        data-skin={skinOf(variant)}
+        data-variant={variant}
+        key={variant}
+      >
         <Screen />
       </div>
 
@@ -129,7 +154,7 @@ export default function RevampPrototype() {
         >
           <ChevronLeft className="size-4" />
         </button>
-        <span className="text-center font-semibold tabular-nums sm:min-w-28">
+        <span className="whitespace-nowrap text-center font-semibold tabular-nums sm:min-w-44">
           {variant}{" "}
           <span className="hidden font-normal text-white/75 sm:inline">
             {t(`prototype.variants.${variant}`)}
@@ -145,7 +170,7 @@ export default function RevampPrototype() {
         </button>
         <span className="mx-1 h-5 w-px bg-white/25" />
         <button
-          className="rounded-full px-3 py-1.5 hover:bg-white/15"
+          className="whitespace-nowrap rounded-full px-3 py-1.5 hover:bg-white/15"
           onClick={() => update({ screen: screen === "sign-in" ? "billing" : "sign-in" })}
           type="button"
         >

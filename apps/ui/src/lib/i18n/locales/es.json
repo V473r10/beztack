@@ -1112,6 +1112,10 @@
     "variants": {
       "A1": "Sutil",
       "A2": "Equilibrada",
+      "A2-flat": "Equilibrada · Plana",
+      "A2-ink": "Equilibrada · Tinta",
+      "A2-tonal": "Equilibrada · Tonal",
+      "A2-ruled": "Equilibrada · Reglada",
       "A3": "Completa"
     },
     "brand": {

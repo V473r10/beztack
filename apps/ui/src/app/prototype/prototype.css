@@ -184,3 +184,298 @@
   --primary-foreground: #fff;
   --muted-foreground: rgba(11, 37, 69, 0.82);
 }
+
+/* ======================================================================
+ * A2 skins: same A2 layout, square corners, four takes on surfaces.
+ * Set by `data-skin` on `.proto`. Only corners, backgrounds and borders change.
+ * ====================================================================== */
+
+/* Square everything (the bottom bar lives outside .proto, so it keeps its pill). */
+.proto[data-skin] *,
+.proto[data-skin] *::before,
+.proto[data-skin] *::after {
+  border-radius: 0 !important;
+}
+.proto[data-skin] [data-slot="card"],
+.proto[data-skin] [data-slot="button"],
+.proto[data-skin] [data-slot="input"],
+.proto[data-skin] [data-slot="tabs-trigger"] {
+  box-shadow: none;
+}
+
+/* ---------- Flat: plain paper, 1px hairlines, nothing raised ---------- */
+
+.proto[data-skin="flat"] [data-slot="card"],
+.proto[data-skin="flat"] details {
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.dark .proto[data-skin="flat"] [data-slot="card"],
+.dark .proto[data-skin="flat"] details {
+  background: var(--navy);
+  border-color: var(--border);
+}
+.proto[data-skin="flat"] .proto-tile-white {
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+.dark .proto[data-skin="flat"] .proto-tile-white {
+  background: var(--navy);
+  border-color: var(--border);
+}
+.dark .proto[data-skin="flat"] .proto-tile-navy {
+  background: var(--navy-2);
+  box-shadow: none;
+  border: 1px solid var(--border);
+}
+/* Recommended plan: a sun rule on top instead of a thicker border. */
+.proto[data-skin="flat"] [data-slot="card"].border-primary {
+  border-width: 1px;
+  border-color: var(--line);
+  border-top: 4px solid var(--sun);
+}
+.dark .proto[data-skin="flat"] [data-slot="card"].border-primary {
+  border-color: var(--border);
+  border-top-color: var(--sun);
+}
+
+/* ---------- Ink: 2px ink outlines and hard offset shadows, dot-grid page ---------- */
+
+.proto[data-skin="ink"] {
+  --ink: var(--navy);
+  --border: var(--navy);
+  --input: var(--navy);
+  background-color: var(--background);
+  background-image: radial-gradient(rgba(11, 37, 69, 0.18) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.dark .proto[data-skin="ink"] {
+  --ink: var(--celeste);
+  --border: var(--celeste);
+  --input: var(--celeste);
+  background-image: radial-gradient(rgba(116, 195, 232, 0.18) 1px, transparent 1px);
+}
+.proto[data-skin="ink"] [data-slot="card"],
+.proto[data-skin="ink"] details,
+.proto[data-skin="ink"] .proto-tile {
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink) !important;
+}
+.proto[data-skin="ink"] [data-slot="card"] {
+  background: #fff;
+}
+.dark .proto[data-skin="ink"] [data-slot="card"],
+.dark .proto[data-skin="ink"] details {
+  background: var(--navy-2);
+}
+.proto[data-skin="ink"] .proto-tile-navy {
+  --border: rgba(255, 255, 255, 0.3);
+  --input: rgba(255, 255, 255, 0.6);
+}
+.proto[data-skin="ink"] .proto-tile-white {
+  --border: var(--ink);
+  --input: var(--ink);
+}
+.proto[data-skin="ink"] [data-slot="card"].border-primary {
+  border-width: 2px;
+  box-shadow: 6px 6px 0 var(--sun) !important;
+}
+.proto[data-skin="ink"] [data-slot="input"] {
+  border-width: 2px;
+  background: #fff;
+}
+.dark .proto[data-skin="ink"] [data-slot="input"] {
+  background: var(--navy);
+}
+.proto[data-skin="ink"] [data-slot="button"] {
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
+}
+.proto[data-skin="ink"] .proto-tile-navy [data-slot="button"] {
+  border-color: var(--celeste);
+  box-shadow: 3px 3px 0 var(--celeste);
+}
+.proto[data-skin="ink"] [data-slot="button"]:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+.proto[data-skin="ink"] [data-slot="button"][class*="dark:hover:bg-accent/50"],
+.proto[data-skin="ink"] [data-slot="table"] [data-slot="button"] {
+  border-color: transparent;
+  box-shadow: none;
+}
+.proto[data-skin="ink"] [data-slot="tabs-list"] {
+  border: 2px solid var(--ink);
+}
+.proto[data-skin="ink"] [data-slot="progress"] {
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+  background: transparent;
+}
+
+/* ---------- Tonal: no borders at all, surfaces separated by tone ---------- */
+
+.proto[data-skin="tonal"] {
+  --border: transparent;
+  --background: #fff;
+  --surface: #eaf0f5;
+  --surface-2: #dde6ee;
+  background: var(--background);
+}
+.dark .proto[data-skin="tonal"] {
+  --background: #081d37;
+  --surface: var(--navy);
+  --surface-2: var(--navy-2);
+}
+.proto[data-skin="tonal"] [data-slot="card"],
+.proto[data-skin="tonal"] details,
+.proto[data-skin="tonal"] .proto-tile-white {
+  background: var(--surface);
+  border: 0;
+  box-shadow: none;
+}
+.dark .proto[data-skin="tonal"] .proto-tile-navy {
+  background: var(--navy-2);
+  box-shadow: none;
+}
+.proto[data-skin="tonal"] .proto-tile-white {
+  --border: transparent;
+}
+.proto[data-skin="tonal"] .proto-tile-white li,
+.proto[data-skin="tonal"] details li {
+  background: var(--surface-2);
+  border: 0;
+}
+.proto[data-skin="tonal"] .proto-tile-navy li {
+  background: rgba(255, 255, 255, 0.08);
+  border: 0;
+}
+/* Filled inputs with an underline that turns sun on focus. */
+.proto[data-skin="tonal"] [data-slot="input"] {
+  border: 0;
+  border-bottom: 2px solid var(--navy);
+  background: var(--background);
+}
+.dark .proto[data-skin="tonal"] [data-slot="input"] {
+  border-bottom-color: var(--celeste);
+}
+.proto[data-skin="tonal"] [data-slot="button"].bg-background {
+  border: 0;
+  background: var(--surface-2);
+}
+/* Recommended plan inverts to navy instead of getting a border. */
+.proto[data-skin="tonal"] [data-slot="card"].border-primary {
+  background: var(--navy);
+  color: #fff;
+  --card-foreground: #fff;
+  --foreground: #fff;
+  --muted-foreground: rgba(255, 255, 255, 0.78);
+  --primary: var(--celeste);
+  --primary-foreground: var(--navy);
+  --surface-2: rgba(255, 255, 255, 0.12);
+  --background: transparent;
+}
+.dark .proto[data-skin="tonal"] [data-slot="card"].border-primary {
+  background: var(--celeste);
+  color: var(--navy);
+  --card-foreground: var(--navy);
+  --foreground: var(--navy);
+  --muted-foreground: rgba(11, 37, 69, 0.8);
+  --primary: var(--navy);
+  --primary-foreground: #fff;
+  --surface-2: rgba(11, 37, 69, 0.12);
+}
+.proto[data-skin="tonal"] [data-slot="table-row"] {
+  border: 0;
+}
+.proto[data-skin="tonal"] [data-slot="table-body"] [data-slot="table-row"]:nth-child(odd) {
+  background: var(--surface-2);
+}
+
+/* ---------- Ruled: editorial, no boxes; thick rules on top, hairlines between ---------- */
+
+.proto[data-skin="ruled"] {
+  --background: #fff;
+  background: var(--background);
+}
+.dark .proto[data-skin="ruled"] {
+  --background: var(--navy);
+}
+.proto[data-skin="ruled"] [data-slot="card"],
+.proto[data-skin="ruled"] details,
+.proto[data-skin="ruled"] .proto-tile-white {
+  background: transparent;
+  border: 0;
+  border-top: 4px solid var(--foreground);
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+.proto[data-skin="ruled"] [data-slot="card"] > [data-slot^="card-"] {
+  padding-left: 0;
+  padding-right: 0;
+}
+.dark .proto[data-skin="ruled"] .proto-tile-navy {
+  background: var(--navy-2);
+  box-shadow: none;
+}
+/* Grids lose their gaps: columns sit side by side, split by a hairline. */
+.proto[data-skin="ruled"] .grid.md\:grid-cols-3 {
+  gap: 0;
+}
+@media (min-width: 768px) {
+  .proto[data-skin="ruled"] .grid.md\:grid-cols-3 > [data-slot="card"] {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+    border-left: 1px solid var(--border);
+  }
+  .proto[data-skin="ruled"] .grid.md\:grid-cols-3 > [data-slot="card"]:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+.proto[data-skin="ruled"] [data-slot="card"].border-primary {
+  border-top-color: var(--sun);
+  border-top-width: 8px;
+}
+.proto[data-skin="ruled"] li.border {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding-left: 0;
+}
+.proto[data-skin="ruled"] .proto-tile-navy li.border {
+  border-bottom-color: rgba(255, 255, 255, 0.22);
+}
+/* Underline-only inputs. */
+.proto[data-skin="ruled"] [data-slot="input"] {
+  border: 0;
+  border-bottom: 1px solid var(--foreground);
+  padding-left: 0;
+  background: transparent;
+}
+.proto[data-skin="ruled"] [data-slot="tabs-list"] {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  padding: 0;
+}
+.proto[data-skin="ruled"] [data-slot="tabs-trigger"][data-state="active"] {
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid var(--sun);
+}
+.proto[data-skin="ruled"] [data-slot="progress"] {
+  height: 3px;
+}
+
+/* Inside the navy panel, the open demo block takes the panel's white text. */
+.proto[data-skin="ruled"] .proto-tile-navy .proto-tile-white {
+  color: #fff;
+  --foreground: #fff;
+  --card-foreground: #fff;
+  --muted-foreground: rgba(255, 255, 255, 0.78);
+  --border: rgba(255, 255, 255, 0.22);
+  border-top-color: var(--sun);
+}

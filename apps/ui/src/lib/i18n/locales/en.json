@@ -1112,6 +1112,10 @@
     "variants": {
       "A1": "Subtle",
       "A2": "Balanced",
+      "A2-flat": "Balanced · Flat",
+      "A2-ink": "Balanced · Ink",
+      "A2-tonal": "Balanced · Tonal",
+      "A2-ruled": "Balanced · Ruled",
       "A3": "Full"
     },
     "brand": {
