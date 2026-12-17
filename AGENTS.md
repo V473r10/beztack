@@ -22,6 +22,8 @@ Run `pnpm install && pnpm build:packages` before any test or typecheck: apps and
 
 Run a package's tests with `pnpm test` from its folder: the script runs `vp test run`, the vitest that Vite+ bundles, while `npx vitest` fetches a different vitest version.
 
+A UI test that clicks, types or submits runs in jsdom: `// @vitest-environment jsdom` with `createRoot` and `act`, as in `apps/ui/src/app/auth/magic-link/magic-link-flow.test.tsx`. Shared test helpers (`translator`, `testI18n`, `renderInLanguage`) live in `apps/ui/src/test/`.
+
 `pnpm install` also installs the pre-commit hook (`vp staged`, which formats and lints staged files); `pnpm exec vp check --fix` does the same by hand.
 
 The `*.db.test.ts` files run only when `TEST_DATABASE_URL` names a local Postgres database whose name ends in `_test`; they drop and rebuild its schema.

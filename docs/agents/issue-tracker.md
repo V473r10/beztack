@@ -6,7 +6,7 @@ The sync runs one way: an issue opened on GitHub Issues in `V473r10/beztack` is 
 
 ## Conventions
 
-- **Create an issue**: `save_issue` without `id`, with `team: "Beztack"`, a `title`, a Markdown `description`, and `labels`. Check `list_issues` first for a duplicate.
+- **Create an issue**: `save_issue` without `id`, with `team: "Beztack"`, a `title`, a Markdown `description`, and `labels`. Check `list_issues` first for a duplicate, with `fields: ["id", "title", "status"]` and a `project` filter: without `fields` every result carries its full description.
 - **Read an issue**: `get_issue` with the identifier (`BZ-132`). It does not include the discussion: call `list_comments` for the comments.
 - **List issues**: `list_issues` with `team`, `state`, `label`, `parentId` or `query` filters. Follow `cursor` while `hasNextPage` is true.
 - **Comment on an issue**: `save_comment` with the issue identifier and a Markdown `body`.
