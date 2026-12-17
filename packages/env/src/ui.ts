@@ -1,6 +1,6 @@
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
-import { CURRENCY_CODE_SCHEMA, LOCALE_SCHEMA } from "./regional.js";
+import { CURRENCY_CODE_FORMAT_SCHEMA, LOCALE_SCHEMA } from "./regional.js";
 
 /**
  * Environment configuration for UI (Vite) applications
@@ -33,7 +33,8 @@ export const env = createEnv({
     VITE_DOCS_URL: z.string().url().optional(),
     VITE_SUBSCRIPTION_MODE: z.enum(["user", "organization"]).default("organization"),
     // Project regional defaults (required, no code default)
-    VITE_DEFAULT_CURRENCY: CURRENCY_CODE_SCHEMA,
+    // Format only: the browser's Intl currency list varies (Node's is checked in the API env).
+    VITE_DEFAULT_CURRENCY: CURRENCY_CODE_FORMAT_SCHEMA,
     VITE_DEFAULT_LOCALE: LOCALE_SCHEMA,
   },
 
