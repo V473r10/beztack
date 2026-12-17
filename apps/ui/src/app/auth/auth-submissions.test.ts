@@ -6,6 +6,7 @@ import es from "@/lib/i18n/locales/es.json";
 const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
   signIn: vi.fn(),
+  magicLink: vi.fn(),
   verifyTotp: vi.fn(),
   verifyBackupCode: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
@@ -14,13 +15,19 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signUp: { email: mocks.signUp },
-    signIn: { email: mocks.signIn },
+    signIn: { email: mocks.signIn, magicLink: mocks.magicLink },
     twoFactor: { verifyTotp: mocks.verifyTotp, verifyBackupCode: mocks.verifyBackupCode },
   },
 }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
-import { submitBackupCode, submitSignIn, submitSignUp, submitTotp } from "./auth-submissions";
+import {
+  submitBackupCode,
+  submitMagicLink,
+  submitSignIn,
+  submitSignUp,
+  submitTotp,
+} from "./auth-submissions";
 
 async function translator(lng: "en" | "es"): Promise<TFunction> {
   const instance = i18next.createInstance();
@@ -270,5 +277,72 @@ describe.each([
     expect(await submit("ABCDE-12345", "", { t, navigate, queryClient })).toBe(message);
     expect(mocks.toast.error).toHaveBeenCalledWith(message);
     expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("submitMagicLink", () => {
+  const ORIGIN = "https://app.example.com";
+
+  it("sends every link destination to the UI, keeping where sign-in started", async () => {
+    mocks.magicLink.mockResolvedValue(success({ status: true }));
+
+    const error = await submitMagicLink(
+      "ada@example.com",
+      { search: "?next=%2Faccept-invitation%2Finv_1", origin: ORIGIN },
+      { t },
+    );
+
+    expect(error).toBeNull();
+    expect(mocks.magicLink).toHaveBeenCalledWith({
+      email: "ada@example.com",
+      callbackURL: "https://app.example.com/accept-invitation/inv_1",
+      newUserCallbackURL: "https://app.example.com/accept-invitation/inv_1",
+      errorCallbackURL: "https://app.example.com/auth/magic-link?next=%2Faccept-invitation%2Finv_1",
+    });
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("sends new and existing users home when sign-in started nowhere", async () => {
+    mocks.magicLink.mockResolvedValue(success({ status: true }));
+
+    await submitMagicLink("ada@example.com", { search: "", origin: ORIGIN }, { t });
+
+    expect(mocks.magicLink).toHaveBeenCalledWith({
+      email: "ada@example.com",
+      callbackURL: "https://app.example.com/",
+      newUserCallbackURL: "https://app.example.com/",
+      errorCallbackURL: "https://app.example.com/auth/magic-link",
+    });
+  });
+
+  it.each([
+    ["en", "You've requested too many links for this email. Wait 15 minutes and try again."],
+    ["es", "Pediste demasiados links para este email. Esperá 15 minutos y probá de nuevo."],
+  ] as const)("in %s, explains the per-email limit", async (language, message) => {
+    mocks.magicLink.mockResolvedValue(
+      failure({
+        status: 429,
+        statusText: "Too Many Requests",
+        code: "TOO_MANY_MAGIC_LINK_REQUESTS",
+        message: "Too many magic links requested for this email. Try again later.",
+      }),
+    );
+
+    const error = await submitMagicLink(
+      "ada@example.com",
+      { search: "", origin: ORIGIN },
+      { t: await translator(language) },
+    );
+
+    expect(error).toBe(message);
+    expect(mocks.toast.error).toHaveBeenCalledWith(message);
+  });
+
+  it("reports a request that throws", async () => {
+    mocks.magicLink.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const error = await submitMagicLink("ada@example.com", { search: "", origin: ORIGIN }, { t });
+
+    expect(error).toBe("An unexpected error occurred. Please try again.");
   });
 });

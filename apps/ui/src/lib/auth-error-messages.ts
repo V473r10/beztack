@@ -33,6 +33,7 @@ const ERROR_CODE_TO_I18N_KEY: Record<string, string> = {
   PASSWORD_COMPROMISED: "notifications.auth.errors.passwordCompromised",
   PASSWORD_TOO_LONG: "notifications.auth.errors.passwordTooLong",
   EMAIL_NOT_VERIFIED: "notifications.auth.errors.emailNotVerified",
+  TOO_MANY_MAGIC_LINK_REQUESTS: "notifications.auth.errors.tooManyMagicLinks",
   FAILED_TO_CREATE_USER: SERVER_ERROR_KEY,
   FAILED_TO_CREATE_SESSION: SERVER_ERROR_KEY,
 };

@@ -9,6 +9,7 @@ import FailedPlanChangesPage from "./app/admin/plan-changes.tsx";
 import UsersPage from "./app/admin/users.tsx";
 import { AI } from "./app/ai/ai.tsx";
 import AuthLayout from "./app/auth/auth-layout.tsx";
+import MagicLink from "./app/auth/magic-link/magic-link.tsx";
 import SignIn from "./app/auth/sign-in/sign-in.tsx";
 import TwoFactor from "./app/auth/sign-in/two-factor/two-factor.tsx";
 import SignUp from "./app/auth/sign-up/sign-up.tsx";
@@ -89,6 +90,7 @@ function App() {
               <Route element={<SignIn />} path="sign-in" />
               <Route element={<TwoFactor />} path="sign-in/two-factor" />
               <Route element={<SignUp />} path="sign-up" />
+              <Route element={<MagicLink />} path="magic-link" />
               <Route element={<Navigate replace to="sign-in" />} index />
             </Route>
 

@@ -8,6 +8,7 @@ vi.mock("react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
+  useLocation: () => ({ pathname: "/auth/sign-in", search: "", hash: "" }),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

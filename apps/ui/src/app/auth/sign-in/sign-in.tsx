@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
+import { MagicLinkEntry } from "../magic-link/components/entry";
 import { SignInForm } from "./components/form";
 
 export default function SignIn() {
@@ -18,6 +19,7 @@ export default function SignIn() {
       <Card className="w-full">
         <CardContent>
           <SignInForm />
+          <MagicLinkEntry labelKey="auth.signIn.magicLink" />
         </CardContent>
         <CardFooter className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-muted-foreground text-sm">
