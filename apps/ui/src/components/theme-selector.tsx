@@ -63,7 +63,7 @@ export function ThemeSelector() {
               {themesToShow.map((theme) => (
                 <div className="relative" key={theme.name}>
                   <Button
-                    className={`flex h-auto w-full flex-col items-start space-y-3 p-4 text-left transition-all hover:scale-105 ${
+                    className={`flex h-auto w-full flex-col items-start space-y-3 whitespace-normal p-4 text-left transition-all hover:scale-105 ${
                       colorTheme === theme.name ? "border-primary ring-2 ring-primary" : ""
                     }`}
                     onClick={() => setColorTheme(theme.name as ColorTheme)}

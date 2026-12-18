@@ -36,7 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlanChangeType } from "@/contexts/membership-context";
 import { useMembership } from "@/contexts/membership-context";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
@@ -52,6 +52,10 @@ import {
 } from "./pricing-comparison";
 
 const LOADING_SKELETON_COUNT = 4;
+
+/** The billing period switch, ruled like the tabs: the picked period gets the emphasis underline. */
+const BILLING_PERIOD_ITEM_CLASS =
+  "-mb-px h-10 rounded-none border-transparent border-b-3 px-5 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-emphasis data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-foreground";
 
 function renderValue(value: ComparisonValue, unlimitedLabel: string) {
   if (typeof value === "boolean") {
@@ -295,36 +299,33 @@ export default function Pricing() {
               initial={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.3, delay: 0.2 }}
             >
-              <div className="rounded-full border border-border/50 bg-muted/30 p-1 backdrop-blur-sm">
-                <Tabs
-                  className="w-fit"
-                  onValueChange={(value) => setBillingPeriod(value as "monthly" | "yearly")}
-                  value={billingPeriod}
-                >
-                  <TabsList className="grid w-full grid-cols-2 bg-transparent">
-                    <TabsTrigger
-                      className="rounded-full px-6 data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                      value="monthly"
+              <ToggleGroup
+                aria-label={t("billing.planChange.billingPeriod")}
+                className="border-b"
+                onValueChange={(value) => {
+                  // Radix sends "" when the pressed item is clicked again: keep the current period.
+                  if (value === "monthly" || value === "yearly") {
+                    setBillingPeriod(value);
+                  }
+                }}
+                type="single"
+                value={billingPeriod}
+              >
+                <ToggleGroupItem className={BILLING_PERIOD_ITEM_CLASS} value="monthly">
+                  {t("billing.monthly")}
+                </ToggleGroupItem>
+                <ToggleGroupItem className={BILLING_PERIOD_ITEM_CLASS} value="yearly">
+                  {t("billing.yearly")}
+                  {savingsPercent > 0 && (
+                    <Badge
+                      className="ml-2 h-5 border-green-200 bg-green-100 px-1.5 text-green-700 text-xs dark:border-green-800 dark:bg-green-900/30 dark:text-green-400"
+                      variant="outline"
                     >
-                      {t("billing.monthly")}
-                    </TabsTrigger>
-                    <TabsTrigger
-                      className="relative rounded-full px-6 data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                      value="yearly"
-                    >
-                      {t("billing.yearly")}
-                      {savingsPercent > 0 && (
-                        <Badge
-                          className="ml-2 h-5 border-green-200 bg-green-100 px-1.5 text-green-700 text-xs dark:border-green-800 dark:bg-green-900/30 dark:text-green-400"
-                          variant="outline"
-                        >
-                          {`-${savingsPercent}%`}
-                        </Badge>
-                      )}
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </div>
+                      {`-${savingsPercent}%`}
+                    </Badge>
+                  )}
+                </ToggleGroupItem>
+              </ToggleGroup>
             </motion.div>
           )}
 

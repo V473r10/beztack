@@ -950,7 +950,8 @@
       "active": "Activa",
       "members": "Miembros",
       "switching": "Cambiando...",
-      "switchTo": "Cambiar a esta"
+      "switchTo": "Cambiar a esta",
+      "manage": "Administrar {{name}}"
     },
     "switcher": {
       "select": "Elegir organización",
