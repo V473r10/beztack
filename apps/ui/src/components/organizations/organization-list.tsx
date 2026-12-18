@@ -135,6 +135,7 @@ export function OrganizationList({
                   )}
                   {onManageOrganization && (
                     <Button
+                      aria-label={t("organizations.list.manage", { name: organization.name })}
                       onClick={() => onManageOrganization(organization)}
                       size="sm"
                       variant="ghost"

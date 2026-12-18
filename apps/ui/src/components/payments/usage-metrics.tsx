@@ -94,8 +94,8 @@ function UsageItem({
       {isMetered && (
         <div className="space-y-2">
           <Progress
+            aria-label={label}
             className={cn(
-              "h-2",
               isOverLimit && "bg-destructive/20",
               isNearLimit && !isOverLimit && "bg-yellow-100 dark:bg-yellow-900/20",
             )}

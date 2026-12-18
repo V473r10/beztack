@@ -203,13 +203,8 @@ export function PricingCard({
       transition={{ duration: 0.4, delay: index * ANIMATION_DELAY_STEP }}
     >
       <Card
-        className={cn(
-          "group relative flex h-full w-full flex-col overflow-hidden transition-all duration-300 hover:shadow-xl dark:hover:shadow-primary/5",
-          isPopular
-            ? "border-primary/50 shadow-md shadow-primary/5"
-            : "border-border hover:border-primary/20",
-          isCurrentTier && "border-muted bg-muted/10 opacity-75 grayscale-[0.5]",
-        )}
+        className="group relative flex h-full w-full flex-col overflow-hidden"
+        variant={isPopular ? "emphasis" : "default"}
       >
         {isPopular && (
           <div className="absolute top-0 right-0">
@@ -343,10 +338,10 @@ export function PricingCard({
                 isPopular ? "shadow-md shadow-primary/20" : "",
                 changeType === "upgrade" &&
                   hasActiveSubscription &&
-                  "bg-green-600 hover:bg-green-700",
+                  "bg-green-700 text-white hover:bg-green-800",
                 changeType === "downgrade" &&
                   hasActiveSubscription &&
-                  "bg-amber-600 text-white hover:bg-amber-700",
+                  "bg-amber-700 text-white hover:bg-amber-800",
               )}
               disabled={disabled || isLoading || isCurrentTier || isSoon || !canBuy}
               onClick={handleSelect}

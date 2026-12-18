@@ -24,7 +24,7 @@ export type ThemeInfo = {
 const themeMetadata: Record<string, Omit<ThemeInfo, "name" | "preview">> = {
   default: {
     label: "Default",
-    description: "Clean and modern design",
+    description: "Two markets: navy, celeste and sun",
   },
   "doom-64": {
     label: "Doom 64",
