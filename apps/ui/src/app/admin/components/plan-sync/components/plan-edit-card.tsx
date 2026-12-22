@@ -364,7 +364,7 @@ export function PlanEditCard({
   return (
     <Card
       className={cn(
-        "flex w-full flex-col overflow-hidden ring-1 ring-transparent transition-all duration-200",
+        "flex w-full flex-col ring-1 ring-transparent transition-all duration-200",
         isActive
           ? "border-border hover:border-primary/40 hover:shadow-md"
           : "border-dashed bg-muted/20 opacity-80",

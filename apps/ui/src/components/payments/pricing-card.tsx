@@ -203,7 +203,7 @@ export function PricingCard({
       transition={{ duration: 0.4, delay: index * ANIMATION_DELAY_STEP }}
     >
       <Card
-        className="group relative flex h-full w-full flex-col overflow-hidden"
+        className="group relative flex h-full w-full flex-col"
         variant={isPopular ? "emphasis" : "default"}
       >
         {isPopular && (

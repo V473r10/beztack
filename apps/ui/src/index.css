@@ -62,6 +62,15 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* `shadow-*` utilities read the live `--shadow-*` value; without this Tailwind inlines its own. */
+  --shadow-2xs: var(--shadow-2xs);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow: var(--shadow);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-2xl: var(--shadow-2xl);
   /* Brand colors, for the few places that name them directly (text on them is always navy). */
   --color-celeste: var(--celeste);
   --color-navy: var(--navy);
@@ -188,22 +197,23 @@
 /*
  * The navy tile re-scopes the tokens, so anything inside it (muted text, buttons, inputs, nested
  * cards) reads on navy without its own overrides. Used by `<Card variant="tile">`.
+ * Its greys are mixed from `--tile` and `--tile-foreground`, so changing those two is enough.
  */
 @utility tile {
   background-color: var(--tile);
   color: var(--tile-foreground);
   --foreground: var(--tile-foreground);
   --card-foreground: var(--tile-foreground);
-  --muted: rgb(255 255 255 / 0.1);
-  --muted-foreground: #c6d3e1;
+  --muted: color-mix(in srgb, var(--tile-foreground) 10%, var(--tile));
+  --muted-foreground: color-mix(in srgb, var(--tile-foreground) 78%, var(--tile));
   --primary: var(--celeste);
   --primary-foreground: var(--navy);
-  --secondary: #1d4573;
+  --secondary: color-mix(in srgb, var(--tile-foreground) 15%, var(--tile));
   --secondary-foreground: var(--tile-foreground);
-  --accent: #1d4573;
+  --accent: color-mix(in srgb, var(--tile-foreground) 15%, var(--tile));
   --accent-foreground: var(--tile-foreground);
-  --border: #34598a;
-  --input: #8aa4c0;
+  --border: color-mix(in srgb, var(--tile-foreground) 25%, var(--tile));
+  --input: color-mix(in srgb, var(--tile-foreground) 50%, var(--tile));
   --ring: var(--celeste);
   --rule: var(--emphasis);
 }
