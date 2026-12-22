@@ -116,13 +116,13 @@ export function UserList({ onEditUser, onCreateUser }: UserListProps) {
                 placeholder="Search users by email..."
                 value={searchTerm}
               />
-              <Button onClick={handleSearch} variant="outline">
+              <Button aria-label="Search users" onClick={handleSearch} variant="outline">
                 <IconSearch className="h-4 w-4" />
               </Button>
             </div>
             <div className="flex gap-2">
               <Select onValueChange={handleFilterChange} value={filterStatus}>
-                <SelectTrigger className="w-32">
+                <SelectTrigger aria-label="Filter by status" className="w-32">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

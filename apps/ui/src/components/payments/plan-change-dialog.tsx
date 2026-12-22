@@ -67,7 +67,7 @@ function getChangeTypeConfig(
         "Unlock more features and higher limits with this upgrade.",
       ),
       cardClass: "border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20",
-      buttonClass: "bg-green-600 hover:bg-green-700",
+      buttonClass: "bg-green-700 text-white hover:bg-green-800",
       confirmText: t("billing.planChange.confirmUpgrade", "Confirm Upgrade"),
     },
     downgrade: {
@@ -79,7 +79,7 @@ function getChangeTypeConfig(
         "Review the changes before switching to a lower plan.",
       ),
       cardClass: "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20",
-      buttonClass: "bg-amber-600 hover:bg-amber-700",
+      buttonClass: "bg-amber-700 text-white hover:bg-amber-800",
       confirmText: t("billing.planChange.confirmDowngrade", "Continue"),
     },
     same: {
@@ -419,7 +419,7 @@ export function PlanChangeDialog({
               {t("common.cancel", "Cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-amber-600 hover:bg-amber-700"
+              className="bg-amber-700 text-white hover:bg-amber-800"
               disabled={!(confirmDowngrade && canConfirm)}
               onClick={handleConfirm}
             >

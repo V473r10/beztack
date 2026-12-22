@@ -157,11 +157,12 @@ export async function loadThemeCSS(themeName: string): Promise<ParsedTheme | nul
   if (themeName === "default") {
     return {
       colors: {
-        background: "hsl(0 0% 100%)",
-        foreground: "hsl(222.2 84% 4.9%)",
-        primary: "hsl(222.2 47.4% 11.2%)",
-        secondary: "hsl(210 40% 96%)",
-        accent: "hsl(210 40% 94%)",
+        // The "Two markets" palette of index.css: white, navy, celeste and sun.
+        background: "#ffffff",
+        foreground: "#0b2545",
+        primary: "#0b2545",
+        secondary: "#74c3e8",
+        accent: "#f6b826",
       },
       fonts: {},
     };

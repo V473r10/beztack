@@ -341,7 +341,10 @@ export default function Home() {
             </CardHeader>
             <CardContent className="space-y-3">
               {seatLimit !== null && seatLimit > 0 ? (
-                <Progress value={Math.min(PERCENT, (seatsUsed / seatLimit) * PERCENT)} />
+                <Progress
+                  aria-label={t("home.seats.usedOfLimit", { used: seatsUsed, limit: seatLimit })}
+                  value={Math.min(PERCENT, (seatsUsed / seatLimit) * PERCENT)}
+                />
               ) : null}
               {seatLimit !== null && seatsUsed > seatLimit ? (
                 <Alert variant="destructive">

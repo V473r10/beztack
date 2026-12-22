@@ -104,7 +104,7 @@ export function SyncedPlanCard({
         <div className="flex items-center gap-2 px-1">
           <SyncStatusBadge status="remote-only" />
         </div>
-        <Card className="flex flex-col overflow-hidden border-amber-500/30 border-dashed transition-all duration-200">
+        <Card className="flex flex-col border-amber-500/30 border-dashed transition-all duration-200">
           <CardHeader className="pb-4">
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1 space-y-1.5">
@@ -174,7 +174,7 @@ export function SyncedPlanCard({
             {showDiffs ? "Hide" : "Show"} Differences ({view.diffs.length})
           </Button>
         </div>
-        <Card className="overflow-hidden border-red-500/30 ring-1 ring-red-500/10">
+        <Card className="border-red-500/30 ring-1 ring-red-500/10">
           <CardHeader className="pb-4">
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1 space-y-1.5">

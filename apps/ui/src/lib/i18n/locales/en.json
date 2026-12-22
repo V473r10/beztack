@@ -950,7 +950,8 @@
       "active": "Active",
       "members": "Members",
       "switching": "Switching...",
-      "switchTo": "Switch To"
+      "switchTo": "Switch To",
+      "manage": "Manage {{name}}"
     },
     "switcher": {
       "select": "Select organization",

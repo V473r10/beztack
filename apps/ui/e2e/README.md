@@ -10,6 +10,7 @@ Each page fails the run when it has:
 - **past-viewport**: a visible interactive element sticks out of the viewport and no scrollable container of its own can bring it into view.
 - **wrapped-button**: a button label breaks onto a second line (accordion triggers are exempt).
 - **raw-i18n-key**: visible text or a label attribute shows an untranslated key such as `billing.page.title`.
+- **WCAG AA (axe)**: `@axe-core/playwright` finds a WCAG 2.2 A or AA violation (contrast, names of buttons and progress bars, valid ARIA). Axe runs twice per page, in the light and the dark theme, with CSS transitions turned off so it reads final colors (BZ-181).
 
 The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 

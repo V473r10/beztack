@@ -20,12 +20,12 @@ const tierIcons = {
   ultimate: Building2,
 };
 
+/** One brand color per tier, so the four read apart in both modes; text on celeste and sun is navy. */
 const tierColors = {
-  free: "bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400 border-blue-200",
-  basic: "bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400 border-green-200",
-  pro: "bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-400 border-purple-200",
-  ultimate:
-    "bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-400 border-orange-200",
+  free: "border-transparent bg-secondary text-secondary-foreground",
+  basic: "border-transparent bg-celeste text-navy",
+  pro: "border-transparent bg-sun text-navy",
+  ultimate: "border-rule bg-tile text-tile-foreground",
 };
 
 const tierKeys = ["free", "basic", "pro", "ultimate"] as const;

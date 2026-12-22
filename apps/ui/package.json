@@ -25,6 +25,8 @@
     "@beztack/payments": "workspace:*",
     "@beztack/payments-polar": "workspace:*",
     "@beztack/state": "workspace:*",
+    "@fontsource-variable/big-shoulders": "^5.3.1",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@hookform/resolvers": "^5.9.2",
     "@mercadopago/sdk-react": "^1.0.7",
     "@radix-ui/react-accordion": "^1.3.1",
@@ -85,6 +87,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@beztack/db": "workspace:*",
     "@playwright/test": "^1.65.0",
     "@types/node": "^22.20.5",
