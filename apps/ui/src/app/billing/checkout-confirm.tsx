@@ -38,6 +38,7 @@ export function CheckoutConfirmView({
   if (isLoadingTiers) {
     return (
       <div className="flex justify-center py-16">
+        <h1 className="sr-only">{t("billing.checkoutConfirm.title")}</h1>
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -52,7 +53,9 @@ export function CheckoutConfirmView({
     return (
       <Card className="mx-auto max-w-md">
         <CardHeader>
-          <CardTitle>{t("billing.checkoutConfirm.unavailableTitle")}</CardTitle>
+          <CardTitle className="text-3xl">
+            <h1>{t("billing.checkoutConfirm.unavailableTitle")}</h1>
+          </CardTitle>
           <CardDescription>{t("billing.checkoutConfirm.unavailableDescription")}</CardDescription>
         </CardHeader>
         <CardFooter>
@@ -69,7 +72,9 @@ export function CheckoutConfirmView({
   return (
     <Card className="mx-auto max-w-md">
       <CardHeader>
-        <CardTitle>{t("billing.checkoutConfirm.title")}</CardTitle>
+        <CardTitle className="text-3xl">
+          <h1>{t("billing.checkoutConfirm.title")}</h1>
+        </CardTitle>
         <CardDescription>{t("billing.checkoutConfirm.description")}</CardDescription>
       </CardHeader>
       <CardContent>

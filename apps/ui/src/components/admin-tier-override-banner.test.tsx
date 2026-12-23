@@ -103,6 +103,14 @@ describe("AdminTierOverrideBanner", () => {
     expect(html).toBe("");
   });
 
+  it("disables Clear and shows a spinner while clearing", () => {
+    mocks.membership.isClearingAdminTierOverride = true;
+    const html = renderInLanguage("en", <AdminTierOverrideBanner />);
+
+    expect(html).toMatch(/<button[^>]* disabled=""/);
+    expect(html).toContain("animate-spin");
+  });
+
   it("stays hidden without active override details", () => {
     mocks.membership = {
       adminTierOverride: null,

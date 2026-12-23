@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   env: {} as { VITE_DOCS_URL?: string },
+  pathname: "/",
   membership: null as null | {
     isAppAdmin: boolean;
     organizationRole: string | null;
@@ -21,8 +22,8 @@ vi.mock("@/contexts/membership-context", () => ({
 vi.mock("@/components/organizations", () => ({ OrganizationSwitcher: () => null }));
 vi.mock("@/components/nav-user", () => ({ NavUser: () => null }));
 vi.mock("@/components/nav-main", () => ({
-  NavMain: ({ items }: { items: { url: string }[] }) => (
-    <nav data-section="main">
+  NavMain: ({ items, currentUrl }: { items: { url: string }[]; currentUrl?: string }) => (
+    <nav data-current={currentUrl} data-section="main">
       {items.map((item) => (
         <a href={item.url} key={item.url}>
           {item.url}
@@ -32,8 +33,16 @@ vi.mock("@/components/nav-main", () => ({
   ),
 }));
 vi.mock("@/components/nav-secondary", () => ({
-  NavSecondary: ({ items, title }: { items: { url: string }[]; title?: string }) => (
-    <nav data-section={title ?? "secondary"}>
+  NavSecondary: ({
+    items,
+    title,
+    currentUrl,
+  }: {
+    items: { url: string }[];
+    title?: string;
+    currentUrl?: string;
+  }) => (
+    <nav data-current={currentUrl} data-section={title ?? "secondary"}>
       {items.map((item) => (
         <a href={item.url} key={`${item.url}-${item.url.length}`}>
           {item.url}
@@ -55,6 +64,7 @@ vi.mock("@/components/ui/sidebar", () => {
   };
 });
 vi.mock("react-router", () => ({
+  useLocation: () => ({ pathname: mocks.pathname }),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
@@ -72,7 +82,7 @@ function as(access: Partial<NonNullable<typeof mocks.membership>>) {
 }
 
 function section(html: string, name: string): string[] {
-  const match = html.match(new RegExp(`<nav data-section="${name}">(.*?)</nav>`));
+  const match = html.match(new RegExp(`<nav[^>]* data-section="${name}">(.*?)</nav>`));
   return match ? [...match[1].matchAll(/href="([^"]+)"/g)].map((m) => m[1]) : [];
 }
 
@@ -130,6 +140,22 @@ describe("AppSidebar by role", () => {
 
     expect(sections.organization).toEqual([]);
     expect(section(renderInLanguage("en", <AppSidebar />), "Platform")).toEqual([]);
+  });
+});
+
+describe("AppSidebar current page", () => {
+  it("tells every section the most specific match, nested pages included", () => {
+    as({ isAppAdmin: true, organizationRole: "owner", canManageBilling: true });
+    mocks.pathname = "/admin/users/1";
+    const html = renderInLanguage("en", <AppSidebar />);
+    mocks.pathname = "/";
+
+    expect([...html.matchAll(/data-current="([^"]*)"/g)].map((match) => match[1])).toEqual([
+      "/admin/users",
+      "/admin/users",
+      "/admin/users",
+      "/admin/users",
+    ]);
   });
 });
 

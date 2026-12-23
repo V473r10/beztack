@@ -3,6 +3,7 @@ import {
   adminUser,
   failedPlanChanges,
   membershipStatus,
+  membershipStatusWithOverride,
   metrics,
   organization,
   products,
@@ -19,7 +20,7 @@ type Handler = (url: URL) => unknown;
 const JSON_HEADERS = { "content-type": "application/json" };
 
 /** `METHOD /path` -> response body. Paths are matched exactly, query strings ignored. */
-function buildRoutes(signedIn: boolean): Record<string, Handler> {
+function buildRoutes(signedIn: boolean, tierOverride: boolean): Record<string, Handler> {
   return {
     // better-auth client
     "GET /api/auth/get-session": () => (signedIn ? { session, user: adminUser } : null),
@@ -40,7 +41,8 @@ function buildRoutes(signedIn: boolean): Record<string, Handler> {
     }),
 
     // subscriptions and membership
-    "GET /api/membership/status": () => membershipStatus,
+    "GET /api/membership/status": () =>
+      tierOverride ? membershipStatusWithOverride : membershipStatus,
     "GET /api/subscriptions/products": () => products,
     "GET /api/subscriptions": () => subscriptions,
     "GET /api/subscriptions/plan-change/pending": () => ({ pendingPlanChange: null }),
@@ -66,9 +68,9 @@ export type UnmockedRequest = `${Method} ${string}`;
  */
 export async function mockApi(
   page: Page,
-  { signedIn }: { signedIn: boolean },
+  { signedIn, tierOverride = false }: { signedIn: boolean; tierOverride?: boolean },
 ): Promise<UnmockedRequest[]> {
-  const routes = buildRoutes(signedIn);
+  const routes = buildRoutes(signedIn, tierOverride);
   const unmocked: UnmockedRequest[] = [];
 
   await page.route(

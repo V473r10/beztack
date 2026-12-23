@@ -26,6 +26,10 @@ describe("AdminHeader", () => {
     expect(html).toContain("min-w-0");
   });
 
+  it("is the page's <h1>", () => {
+    expect(html).toMatch(/<h1[^>]*>Users<\/h1>/);
+  });
+
   it("hides the description below md", () => {
     const description = html.match(/<p class="([^"]*)">About<\/p>/)?.[1] ?? "";
 

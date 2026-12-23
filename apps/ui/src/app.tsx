@@ -99,6 +99,7 @@ function App() {
               element={
                 <PaymentProviderWrapper>
                   <MembershipProvider>
+                    <AdminTierOverrideBanner />
                     <Routes>
                       <Route
                         element={
@@ -165,7 +166,6 @@ function App() {
                       {/* Redirect any unknown routes to home */}
                       <Route element={<Navigate replace to="/" />} path="*" />
                     </Routes>
-                    <AdminTierOverrideBanner />
                     <Toaster />
                   </MembershipProvider>
                 </PaymentProviderWrapper>

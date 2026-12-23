@@ -172,7 +172,19 @@ function useHomeTour(ready: boolean) {
   return { openTour, setOpenTour };
 }
 
+/** The page title stays put while the body loads, asks for an Organization or reports an error. */
 export default function Home() {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <h1 className="px-4 pt-4 font-bold text-3xl md:pt-6 lg:px-6">{t("sidebar.nav.dashboard")}</h1>
+      <HomeBody />
+    </>
+  );
+}
+
+function HomeBody() {
   const { t } = useTranslation();
   const membership = useMembership();
   const { data: organization, isLoading: isOrganizationLoading } = useActiveOrganization();

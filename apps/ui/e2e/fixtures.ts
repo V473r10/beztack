@@ -101,6 +101,20 @@ export const membershipStatus = {
   },
 };
 
+/** The same App admin while an Admin tier override is active, so its banner shows. */
+export const membershipStatusWithOverride = {
+  ...membershipStatus,
+  data: {
+    ...membershipStatus.data,
+    adminTierOverride: {
+      target: { type: "organization", id: organization.id },
+      tier: "ultimate",
+      billingCadence: "yearly",
+      realSubscriptionsUnchanged: true,
+    },
+  },
+};
+
 type TierFixture = {
   id: string;
   name: string;

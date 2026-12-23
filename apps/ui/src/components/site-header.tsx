@@ -21,7 +21,8 @@ export function SiteHeader() {
       <div className="flex w-full min-w-0 items-center gap-1 px-4 lg:gap-2 lg:px-6">
         <SidebarTrigger className="-ml-1" />
         <Separator className="mx-2 data-[orientation=vertical]:h-4" orientation="vertical" />
-        <h1 className="truncate font-medium text-base">{titleKey ? t(titleKey) : APP_NAME}</h1>
+        {/* The section name, not a heading: every page brings its own <h1>. */}
+        <span className="truncate font-medium text-base">{titleKey ? t(titleKey) : APP_NAME}</span>
       </div>
     </header>
   );

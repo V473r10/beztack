@@ -218,6 +218,20 @@
   --rule: var(--emphasis);
 }
 
+/*
+ * Height of the strip pinned above the app (the Admin tier override banner), 0 without one. Anything
+ * pinned to the top of the window starts at `top-(--top-strip)`. On phones the strip is not pinned.
+ */
+:root {
+  --top-strip: 0px;
+  scroll-padding-top: var(--top-strip);
+}
+@media (width >= 48rem) {
+  :root:has([data-slot="admin-tier-override-banner"]) {
+    --top-strip: 3rem;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -242,4 +256,19 @@
   outline: 3px solid var(--focus-outer);
   outline-offset: 3px;
   box-shadow: 0 0 0 3px var(--focus-inner);
+}
+
+/*
+ * The same ring drawn inwards, for elements that touch the edge of a box that clips (menu items, the
+ * command palette's search row). A wrapper shows it for the field inside it.
+ */
+.focus-ring-inset:focus-visible,
+.focus-ring-inset:has(> input:focus-visible) {
+  outline: 3px solid var(--focus-outer);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px var(--focus-inner);
+}
+.focus-ring-inset > input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
