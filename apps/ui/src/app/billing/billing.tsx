@@ -30,6 +30,17 @@ function useStorageUsageOwner(): StorageUsageOwner | null {
     : null;
 }
 
+/** Known before any data arrives, so it shows in the loading and error states too. */
+function BillingHeader() {
+  const { t } = useTranslation();
+  return (
+    <div className="mb-8">
+      <h1 className="mb-2 font-bold text-3xl">{t("billing.page.title")}</h1>
+      <p className="text-muted-foreground">{t("billing.page.description")}</p>
+    </div>
+  );
+}
+
 export default function Billing() {
   const { t } = useTranslation();
   const {
@@ -51,6 +62,7 @@ export default function Billing() {
   if (error || !(isLoading || tierConfig)) {
     return (
       <div className="container mx-auto px-4 py-8">
+        <BillingHeader />
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
@@ -71,13 +83,8 @@ export default function Billing() {
   if (isLoading || !tierConfig) {
     return (
       <div className="container mx-auto px-4 py-8">
+        <BillingHeader />
         <div className="space-y-6">
-          {/* Header Skeleton */}
-          <div className="space-y-2">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-4 w-96 max-w-full" />
-          </div>
-
           {/* Main Content Skeleton */}
           <Card>
             <CardHeader>
@@ -143,11 +150,7 @@ export default function Billing() {
 
   return (
     <div className="container mx-auto px-4 py-8">
-      {/* Page Header */}
-      <div className="mb-8">
-        <h1 className="mb-2 font-bold text-3xl">{t("billing.page.title")}</h1>
-        <p className="text-muted-foreground">{t("billing.page.description")}</p>
-      </div>
+      <BillingHeader />
 
       {/* What changes at renewal, with a way to keep the current terms */}
       <PendingPlanChangeNotice />

@@ -11,12 +11,15 @@ import {
 
 export function NavMain({
   items,
+  currentUrl,
 }: {
   items: {
     title: string;
     url: string;
     icon?: Icon;
   }[];
+  /** `url` of the item the visitor is on; see `findNavItem`. */
+  currentUrl?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -25,8 +28,8 @@ export function NavMain({
         <SidebarMenu>
           {items.map((item) => (
             <SidebarMenuItem key={item.title}>
-              <SidebarMenuButton asChild tooltip={t(item.title)}>
-                <Link to={item.url}>
+              <SidebarMenuButton asChild isActive={item.url === currentUrl} tooltip={t(item.title)}>
+                <Link aria-current={item.url === currentUrl ? "page" : undefined} to={item.url}>
                   {item.icon && <item.icon />}
                   <span>{t(item.title)}</span>
                 </Link>

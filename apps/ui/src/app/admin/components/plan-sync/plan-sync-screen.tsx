@@ -37,7 +37,7 @@ export function PlanSyncScreen() {
       {/* Header Section */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="font-bold text-3xl tracking-tight">Plan Sync</h2>
+          <h1 className="font-bold text-3xl">Plan Sync</h1>
           <p className="mt-1 text-muted-foreground">
             Bidirectional sync between local database and payment provider.
           </p>

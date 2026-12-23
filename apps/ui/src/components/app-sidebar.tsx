@@ -19,7 +19,7 @@ import {
 import { hasAuthRole } from "@beztack/auth";
 import type * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { NavMain } from "@/components/nav-main";
 import { type NavAction, NavSecondary } from "@/components/nav-secondary";
 import { NavUser } from "@/components/nav-user";
@@ -177,6 +177,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { t } = useTranslation();
   const membership = useOptionalMembership();
   const palette = useOptionalCommandPalette();
+  const currentUrl = findNavItem(useLocation().pathname)?.url;
   const sections = getSidebarSections(membership ?? NO_ACCESS, env.VITE_DOCS_URL);
   // Without a palette to open, Search would be a button that does nothing.
   const secondary = palette
@@ -206,15 +207,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </div>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={sections.main} />
+        <NavMain currentUrl={currentUrl} items={sections.main} />
         {sections.organization.length > 0 && (
-          <NavSecondary items={sections.organization} title={t("sidebar.groups.organization")} />
+          <NavSecondary
+            currentUrl={currentUrl}
+            items={sections.organization}
+            title={t("sidebar.groups.organization")}
+          />
         )}
         {sections.platform.length > 0 && (
-          <NavSecondary items={sections.platform} title={t("sidebar.groups.platform")} />
+          <NavSecondary
+            currentUrl={currentUrl}
+            items={sections.platform}
+            title={t("sidebar.groups.platform")}
+          />
         )}
         <NavSecondary
           className="mt-auto"
+          currentUrl={currentUrl}
           items={secondary}
           onAction={(action) => {
             if (action === "open-command-palette") {

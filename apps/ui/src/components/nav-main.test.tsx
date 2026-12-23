@@ -13,8 +13,10 @@ vi.mock("@/components/ui/sidebar", () => {
   };
 });
 vi.mock("react-router", () => ({
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
-    <a href={to}>{children}</a>
+  Link: ({ children, to, ...props }: React.ComponentProps<"a"> & { to: string }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
   ),
 }));
 
@@ -28,6 +30,20 @@ describe("NavMain", () => {
   it("lists its items", () => {
     expect(html).toContain('href="/"');
     expect(html).toContain("Dashboard");
+  });
+
+  it("marks only the current page", () => {
+    const items = [
+      { title: "Dashboard", url: "/" },
+      { title: "AI", url: "/ai" },
+    ];
+
+    expect(html).not.toContain("aria-current");
+    expect(
+      renderToStaticMarkup(<NavMain currentUrl="/ai" items={items} />).match(
+        /<a[^>]*aria-current[^>]*>/g,
+      ),
+    ).toEqual(['<a href="/ai" aria-current="page">']);
   });
 
   it("has no template leftovers that do nothing", () => {
