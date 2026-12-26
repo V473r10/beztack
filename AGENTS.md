@@ -20,14 +20,14 @@ Single-context layout: use root `GLOSSARY.md` and root `docs/adr/` when present.
 
 The main checkout (the first entry of `git worktree list`) always stays on `main`. It is shared: switching its branch or editing its files changes the ground under every other session.
 
-Before the first write to any tracked or new repo file, docs and config included, move to a worktree of your own on its own branch. If your session already started in one, use it. Otherwise, from the main checkout:
+Before the first write to any tracked or new repo file, docs and config included, move to a worktree of your own on its own branch. If your session already started in one, use it. Otherwise, from the root of the main checkout:
 
 ```bash
 git fetch origin main
 git worktree add --no-track -b <branch> ../Beztack.worktrees/<name> origin/main
 ```
 
-To continue an existing branch, add a worktree for that branch instead (`git worktree add ../Beztack.worktrees/<name> <branch>`). A tool that creates worktrees itself, such as Claude Code in `.claude/worktrees/`, may keep its own location. Subagents that write in parallel each get their own worktree.
+To continue an existing branch, fetch it and add a worktree for it instead (`git fetch origin <branch>`, then `git worktree add ../Beztack.worktrees/<name> <branch>`). A tool that creates worktrees itself, such as Claude Code in `.claude/worktrees/`, may keep its own location. Subagents that write in parallel each get their own worktree.
 
 Reading, searching and `git pull --ff-only` on `main` are fine in the main checkout. If you find it on another branch or with uncommitted changes, leave it as it is and tell the user: that work belongs to someone.
 
