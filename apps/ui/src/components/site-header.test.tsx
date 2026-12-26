@@ -24,8 +24,8 @@ vi.mock("@/components/nav-secondary", () => ({ NavSecondary: () => null }));
 
 import { SiteHeader } from "./site-header";
 
-function heading(html: string): string {
-  return html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1] ?? "";
+function sectionName(html: string): string {
+  return html.match(/<span[^>]*>(.*?)<\/span>/)?.[1] ?? "";
 }
 
 describe("SiteHeader", () => {
@@ -35,10 +35,14 @@ describe("SiteHeader", () => {
 
   it("names the current page the way the menu does", () => {
     mocks.pathname = "/billing";
-    expect(heading(renderToStaticMarkup(<SiteHeader />))).toBe("sidebar.nav.billing");
+    expect(sectionName(renderToStaticMarkup(<SiteHeader />))).toBe("sidebar.nav.billing");
 
     mocks.pathname = "/admin/plan-changes";
-    expect(heading(renderToStaticMarkup(<SiteHeader />))).toBe("sidebar.nav.failedPlanChanges");
+    expect(sectionName(renderToStaticMarkup(<SiteHeader />))).toBe("sidebar.nav.failedPlanChanges");
+  });
+
+  it("leaves the <h1> to the page", () => {
+    expect(renderToStaticMarkup(<SiteHeader />)).not.toMatch(/<h[1-6]/);
   });
 
   it("never says 'Documents'", () => {
@@ -51,7 +55,9 @@ describe("SiteHeader", () => {
   it("names pages that are not in the menu", () => {
     mocks.pathname = "/checkout-confirm";
 
-    expect(heading(renderToStaticMarkup(<SiteHeader />))).toBe("header.pageTitles.checkoutConfirm");
+    expect(sectionName(renderToStaticMarkup(<SiteHeader />))).toBe(
+      "header.pageTitles.checkoutConfirm",
+    );
   });
 
   it("has no link to the shadcn template repo", () => {

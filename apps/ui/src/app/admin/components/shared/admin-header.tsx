@@ -13,7 +13,7 @@ export function AdminHeader({ title, description, action }: AdminHeaderProps) {
       <div className="flex min-w-0 flex-col gap-1">
         <AdminBreadcrumb />
         <div className="flex min-w-0 items-center gap-4">
-          <h2 className="min-w-0 truncate font-semibold text-lg">{title}</h2>
+          <h1 className="min-w-0 truncate font-bold text-2xl">{title}</h1>
           {description && (
             <p className="hidden min-w-0 truncate text-muted-foreground text-sm md:block">
               {description}

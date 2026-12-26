@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import {
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -17,6 +18,8 @@ export type NavAction = "open-command-palette";
 
 export function NavSecondary({
   items,
+  currentUrl,
+  title,
   onAction,
   ...props
 }: {
@@ -28,11 +31,16 @@ export function NavSecondary({
     external?: boolean;
     action?: NavAction;
   }[];
+  /** `url` of the item the visitor is on; see `findNavItem`. */
+  currentUrl?: string;
+  /** Visible name of the group. */
+  title?: string;
   onAction?: (action: NavAction) => void;
 } & React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
   const { t } = useTranslation();
   return (
     <SidebarGroup {...props}>
+      {title && <SidebarGroupLabel>{title}</SidebarGroupLabel>}
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map((item) => (
@@ -46,14 +54,18 @@ export function NavSecondary({
                   <span>{t(item.title)}</span>
                 </SidebarMenuButton>
               ) : (
-                <SidebarMenuButton asChild id={item.id}>
+                <SidebarMenuButton
+                  asChild
+                  id={item.id}
+                  isActive={!item.external && item.url === currentUrl}
+                >
                   {item.external ? (
                     <a href={item.url} rel="noopener noreferrer" target="_blank">
                       <item.icon />
                       <span>{t(item.title)}</span>
                     </a>
                   ) : (
-                    <Link to={item.url}>
+                    <Link aria-current={item.url === currentUrl ? "page" : undefined} to={item.url}>
                       <item.icon />
                       <span>{t(item.title)}</span>
                     </Link>

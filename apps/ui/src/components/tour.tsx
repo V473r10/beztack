@@ -136,6 +136,15 @@ export function TourProvider({
     }
   }, [currentStep, steps]);
 
+  // A target can sit out of view in a scrolling list, like the sidebar's on a short window. Only a
+  // step change scrolls: doing it in the handlers below would fight the user's own scrolling.
+  // Declared first, and instant, so the measurement that follows reads the final position.
+  useEffect(() => {
+    document
+      .getElementById(steps[currentStep]?.selectorId ?? "")
+      ?.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
+  }, [currentStep, steps]);
+
   useEffect(() => {
     updateElementPosition();
     window.addEventListener("resize", updateElementPosition);

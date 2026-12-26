@@ -2,7 +2,7 @@
 
 Playwright drives the built UI at 360 and 393 px, in English and Spanish, and fails when a key page has a layout problem (BZ-117, spec BZ-105 V6). The API is mocked inside the browser (`mock-api.ts`, data in `fixtures.ts`), so the run needs no database, payment provider or API server.
 
-Audited pages: sign-in, sign-up, home, pricing, billing, organizations, admin, admin/users, admin/plans, admin/plan-changes. Sign-in and sign-up are audited as a visitor; the rest as a signed-in App admin.
+Audited pages: sign-in, sign-up, home, pricing, billing, organizations, checkout-confirm, admin, admin/users, admin/analytics, admin/plans, admin/plan-changes. Sign-in and sign-up are audited as a visitor; the rest as a signed-in App admin.
 
 Each page fails the run when it has:
 
@@ -11,6 +11,10 @@ Each page fails the run when it has:
 - **wrapped-button**: a button label breaks onto a second line (accordion triggers are exempt).
 - **raw-i18n-key**: visible text or a label attribute shows an untranslated key such as `billing.page.title`.
 - **WCAG AA (axe)**: `@axe-core/playwright` finds a WCAG 2.2 A or AA violation (contrast, names of buttons and progress bars, valid ARIA). Axe runs twice per page, in the light and the dark theme, with CSS transitions turned off so it reads final colors (BZ-181).
+
+Each page must also have exactly one `<h1>`.
+
+`app-frame.e2e.ts` covers what surrounds the pages (BZ-183): the sidebar marks one current page and names its groups, axe passes on the open sidebar, user menu, command palette and Admin tier override banner, the banner never covers the header or the sidebar (phone and desktop widths), and no container clips the focus ring.
 
 The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 
