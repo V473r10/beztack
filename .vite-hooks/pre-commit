@@ -1,1 +1,8 @@
+# Opt-in: `git config beztack.worktreeOnly true` refuses commits from the main checkout.
+if [ "$(git config --type=bool --get beztack.worktreeOnly)" = true ] &&
+  [ "$(git rev-parse --absolute-git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+  echo "Commit refused: beztack.worktreeOnly is set and this is the main checkout, which is shared and stays on main. Work in a worktree:" >&2
+  echo "  git worktree add --no-track -b <branch> \"$(dirname "$PWD")/Beztack.worktrees/<name>\" origin/main" >&2
+  exit 1
+fi
 vp staged
