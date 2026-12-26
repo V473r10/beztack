@@ -52,6 +52,11 @@ export function AdminTierOverrideBanner() {
   const cadenceLabel = adminTierOverride.billingCadence
     ? ` ${t(`adminOverride.cadence.${adminTierOverride.billingCadence}`)}`
     : "";
+  // Split around the target, which gets its own element so that a long name can be shortened.
+  const [summaryStart, summaryEnd] = t("adminOverride.summary", {
+    plan: `${tierLabel}${cadenceLabel}`,
+    target: "\0",
+  }).split("\0");
 
   return (
     <aside
@@ -65,10 +70,14 @@ export function AdminTierOverrideBanner() {
           {t("adminOverride.active")}
         </span>{" "}
         <span className="font-medium">
-          {t("adminOverride.summary", {
-            plan: `${tierLabel}${cadenceLabel}`,
-            target: targetLabel,
-          })}
+          {summaryStart}
+          <span
+            className="md:inline-block md:max-w-48 md:truncate md:align-bottom lg:max-w-md"
+            title={targetLabel}
+          >
+            {targetLabel}
+          </span>
+          {summaryEnd}
         </span>{" "}
         <span className="text-muted-foreground">{t("adminOverride.unchanged")}</span>
       </p>

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
+import { organization } from "./fixtures";
 import { mockApi } from "./mock-api";
 
 /** The app frame (BZ-183): sidebar, user menu, command palette and the Admin tier override banner. */
@@ -155,6 +156,49 @@ for (const { language } of LANGUAGES) {
     }
   });
 }
+
+test("desktop: a long Organization name is truncated, not the banner sentence (es)", async ({
+  page,
+}) => {
+  const name = "COOPERATIVA DE TRABAJO Y SERVICIOS PROFESIONALES DEL LITORAL SA";
+  const named = { ...organization, name };
+  await page.setViewportSize({ width: 768, height: 600 });
+  await page.addInitScript(() => window.localStorage.setItem("i18nextLng", "es"));
+  await page.addInitScript(() => window.localStorage.setItem("home_tour_completed", "true"));
+  await mockApi(page, { signedIn: true, tierOverride: true });
+  await page.route("**/api/auth/organization/get-full-organization*", (route) =>
+    route.fulfill({ json: named }),
+  );
+  await page.route("**/api/auth/organization/list", (route) => route.fulfill({ json: [named] }));
+  await page.goto("/");
+
+  const banner = overrideBanner(page);
+  await expect(banner).toContainText(name);
+  const cutText = await banner.locator("p").evaluate((p) => p.scrollHeight - p.clientHeight);
+  expect(cutText, "banner text cut").toBeLessThanOrEqual(0);
+  const organizationName = banner.getByTitle(name);
+  await expect(organizationName).toHaveText(name);
+  const isTruncated = await organizationName.evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(isTruncated, "name truncated").toBe(true);
+});
+
+test("desktop: the tour highlights the Settings item on a short window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 768 });
+  await page.addInitScript(() => window.localStorage.setItem("i18nextLng", "en"));
+  await mockApi(page, { signedIn: true, tierOverride: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start Tour" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Finish" })).toBeVisible();
+
+  const item = page.locator("#settings-button");
+  await expect(item).toBeInViewport({ ratio: 1 });
+  const target = await edges(item);
+  await expect
+    .poll(() => edges(page.locator("div.border-muted-foreground.border-2")))
+    .toEqual(target);
+});
 
 test("the focus ring is whole on every sidebar item and user menu item", async ({ page }) => {
   await openPage(page, "/billing", "en");
