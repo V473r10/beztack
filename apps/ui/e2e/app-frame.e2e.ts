@@ -30,8 +30,17 @@ async function openPage(page: Page, path: string, language: string, tierOverride
     window.localStorage.setItem("settings_tour_completed", "true");
   }, language);
   await mockApi(page, { signedIn: true, tierOverride });
-  await page.goto(path);
+  await gotoSettled(page, path);
   await expect(page.locator("h1")).toBeVisible();
+}
+
+/**
+ * Opens `path` and waits for its requests: Membership status is asked again once the active
+ * Organization is known, which unmounts the banner and gated pages for a moment, and an element read
+ * right then has no size.
+ */
+async function gotoSettled(page: Page, path: string) {
+  await page.goto(path, { waitUntil: "networkidle" });
 }
 
 function overrideBanner(page: Page): Locator {
@@ -170,7 +179,7 @@ test("desktop: a long Organization name is truncated, not the banner sentence (e
     route.fulfill({ json: named }),
   );
   await page.route("**/api/auth/organization/list", (route) => route.fulfill({ json: [named] }));
-  await page.goto("/");
+  await gotoSettled(page, "/");
 
   const banner = overrideBanner(page);
   await expect(banner).toContainText(name);
@@ -186,7 +195,7 @@ test("desktop: the tour highlights the Settings item on a short window", async (
   await page.setViewportSize({ width: 1280, height: 768 });
   await page.addInitScript(() => window.localStorage.setItem("i18nextLng", "en"));
   await mockApi(page, { signedIn: true, tierOverride: true });
-  await page.goto("/");
+  await gotoSettled(page, "/");
   await page.getByRole("button", { name: "Start Tour" }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
