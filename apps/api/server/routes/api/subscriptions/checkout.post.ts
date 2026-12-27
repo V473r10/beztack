@@ -9,7 +9,7 @@ import { z } from "zod";
 import { env } from "@/env";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { resolveProductByCanonicalPlan } from "@/lib/payments/catalog";
-import { enrichProductWithCatalog } from "@/lib/payments/catalog-mp";
+import { getCatalogProducts } from "@/lib/payments/catalog-mp";
 import type { Product } from "@/lib/payments/types";
 import { applyAdminTierOverride } from "@/server/utils/admin-tier-override";
 import { resolveCheckoutCallbackUrls } from "@/server/utils/checkout-callback-urls";
@@ -93,25 +93,44 @@ function validateCheckoutInput(parsed: CheckoutInput, providerName: string): voi
   }
 }
 
-async function resolveProducts(provider: PaymentProviderAdapter): Promise<Product[]> {
-  const providerProducts = await provider.listProducts();
-  if (provider.provider === "polar") {
-    return providerProducts;
+async function readCatalog(paymentProvider: string): Promise<Product[]> {
+  try {
+    return await getCatalogProducts(paymentProvider);
+  } catch (error) {
+    console.error(
+      "[checkout] Could not read the Pricing catalog:",
+      error instanceof Error ? error.message : error,
+    );
+    throw createError({
+      statusCode: 503,
+      message: "Plans are unavailable right now. Try again in a moment.",
+    });
   }
-  return Promise.all(providerProducts.map(enrichProductWithCatalog));
 }
 
-function readProductTier(product: Product): string | undefined {
-  const { tier, planId } = product.metadata ?? {};
-  if (typeof tier === "string") {
-    return tier;
-  }
-  return typeof planId === "string" ? planId : undefined;
-}
+type OfferedProduct = { product: Product; tier: string };
 
-/** The tier the product being charged sells, from the product or the Pricing catalog. */
-async function resolveProductTier(product: Product): Promise<string | undefined> {
-  return readProductTier(product) ?? readProductTier(await enrichProductWithCatalog(product));
+/**
+ * The provider's products that the Pricing catalog offers (active and visible
+ * plans), with the catalog's plan data. The catalog alone names the tier: a
+ * product without one is not for sale, because nobody could tell which
+ * Membership it pays for.
+ */
+async function resolveOfferedProducts(provider: PaymentProviderAdapter): Promise<OfferedProduct[]> {
+  const [providerProducts, catalog] = await Promise.all([
+    provider.listProducts(),
+    readCatalog(provider.provider),
+  ]);
+  const plans = new Map(catalog.map((plan) => [plan.id, plan]));
+
+  return providerProducts.flatMap((product) => {
+    const plan = plans.get(product.id);
+    const tier = plan?.metadata?.tier;
+    if (!(plan && typeof tier === "string" && tier.length > 0)) {
+      return [];
+    }
+    return [{ product: { ...product, metadata: { ...product.metadata, ...plan.metadata } }, tier }];
+  });
 }
 
 /**
@@ -122,12 +141,12 @@ async function resolveProductTier(product: Product): Promise<string | undefined>
 function buildCheckoutMetadata(input: {
   userId: string;
   organizationId: string | undefined;
-  tier: string | undefined;
+  tier: string;
 }): Record<string, string> {
   return {
     userId: input.userId,
     ...(input.organizationId ? { organizationId: input.organizationId } : {}),
-    ...(input.tier ? { tier: input.tier } : {}),
+    tier: input.tier,
   };
 }
 
@@ -209,18 +228,22 @@ export default defineEventHandler(async (event) => {
 
     validateCheckoutInput(parsed, provider.provider);
 
-    const products = await resolveProducts(provider);
+    const offered = await resolveOfferedProducts(provider);
     const selectedProduct = resolveCheckoutProduct(
-      products,
+      offered.map(({ product }) => product),
       parsed.productId,
       parsed.planId,
       parsed.billingPeriod,
     );
+    const selected = offered.find(({ product }) => product === selectedProduct);
 
-    if (!selectedProduct) {
+    if (!(selectedProduct && selected)) {
+      console.warn(
+        "[checkout] Refused a product with no active, visible plan linked to it in the Pricing catalog",
+      );
       throw createError({
         statusCode: 400,
-        message: "Could not resolve checkout product for the selected plan and billing period",
+        message: "This plan is not for sale",
       });
     }
 
@@ -254,7 +277,7 @@ export default defineEventHandler(async (event) => {
       metadata: buildCheckoutMetadata({
         userId: auth.user.id,
         organizationId,
-        tier: await resolveProductTier(selectedProduct),
+        tier: selected.tier,
       }),
     });
 

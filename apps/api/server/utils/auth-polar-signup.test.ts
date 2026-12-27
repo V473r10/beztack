@@ -189,12 +189,12 @@ describe("sign-up with the Polar plugin", () => {
   });
 });
 
-describe("checkout with the Polar plugin", () => {
+describe("routes of the Polar plugin", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("is only offered by the subscriptions route, not by the auth routes", async () => {
+  async function signedInCaller() {
     const fetchMock = vi.fn(async (input: Request | URL | string) =>
       String(input).startsWith("https://api.pwnedpasswords.com/range/")
         ? new Response("ABCDE:0")
@@ -208,20 +208,42 @@ describe("checkout with the Polar plugin", () => {
       .map((entry) => entry.split(";")[0])
       .join("; ");
     fetchMock.mockClear();
+    const call = (method: string, path: string, body?: unknown) =>
+      auth.handler(
+        new Request(`https://app.example.test/api/auth${path}`, {
+          method,
+          headers: {
+            "content-type": "application/json",
+            cookie,
+            origin: "https://app.example.test",
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      );
+    return { call, fetchMock };
+  }
 
-    const response = await auth.handler(
-      new Request("https://app.example.test/api/auth/checkout", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          cookie,
-          origin: "https://app.example.test",
-        },
-        body: JSON.stringify({ products: ["prod_basic"], metadata: { tier: "pro" } }),
-      }),
-    );
+  // Checkout and the Subscription list are `/api/subscriptions` routes; usage
+  // is the server's to report.
+  it.each([
+    ["POST", "/checkout", { products: ["prod_basic"] }],
+    ["GET", "/customer/subscriptions/list", undefined],
+    ["POST", "/usage/ingest", { event: "call", metadata: {} }],
+  ])("does not offer %s %s", async (method, path, body) => {
+    const { call, fetchMock } = await signedInCaller();
+
+    const response = await call(method, path, body);
 
     expect(response.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("still offers the customer state", async () => {
+    const { call, fetchMock } = await signedInCaller();
+
+    const response = await call("GET", "/customer/state");
+
+    expect(response.status).not.toBe(404);
+    expect(fetchMock).toHaveBeenCalled();
   });
 });

@@ -76,7 +76,7 @@ Implementation references:
 These routes are provider-agnostic and work with whichever provider is active:
 
 - `GET /api/subscriptions/products` — List products/plans from the active provider.
-- `POST /api/subscriptions/checkout` — Create a checkout session.
+- `POST /api/subscriptions/checkout` — Create a checkout session. Only active, visible Pricing catalog plans linked to a Mercado Pago plan can be bought.
 - `GET /api/subscriptions` — List subscriptions for the current user.
 - `GET /api/subscriptions/:id` — Get a specific subscription.
 - `PATCH /api/subscriptions/:id` — Update a subscription.

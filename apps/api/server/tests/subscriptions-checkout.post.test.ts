@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   applyAdminTierOverride: vi.fn(),
-  enrichProductWithCatalog: vi.fn(),
+  getCatalogProducts: vi.fn(),
   ensurePaymentProvider: vi.fn(),
   canManageBilling: vi.fn(),
   isAppAdminActor: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock("@/lib/payments/catalog", () => ({
   resolveProductByCanonicalPlan: vi.fn(),
 }));
 vi.mock("@/lib/payments/catalog-mp", () => ({
-  enrichProductWithCatalog: mocks.enrichProductWithCatalog,
+  getCatalogProducts: mocks.getCatalogProducts,
 }));
 vi.mock("@/server/utils/admin-tier-override", () => ({
   applyAdminTierOverride: mocks.applyAdminTierOverride,
@@ -149,7 +149,7 @@ describe("POST /api/subscriptions/checkout", () => {
         successUrl: "https://app.example.com/ok",
         cancelUrl: "https://app.example.com/cancel",
       });
-      mocks.enrichProductWithCatalog.mockImplementation(async (product: unknown) => product);
+      mocks.getCatalogProducts.mockResolvedValue([PRODUCT]);
       mocks.env.PAYMENT_PROVIDER = providerName;
       return provider;
     }
@@ -265,7 +265,7 @@ describe("POST /api/subscriptions/checkout", () => {
         successUrl: "https://app.example.com/ok",
         cancelUrl: "https://app.example.com/cancel",
       });
-      mocks.enrichProductWithCatalog.mockImplementation(async (product: unknown) => product);
+      mocks.getCatalogProducts.mockResolvedValue([PRODUCT]);
       return provider;
     }
 
@@ -339,11 +339,12 @@ describe("POST /api/subscriptions/checkout", () => {
   describe("billing metadata", () => {
     const BASIC = { id: "prod_basic_month", metadata: { planId: "basic", tier: "basic" } };
     const UNLABELED = { id: "prod_unlabeled", metadata: {} };
+    const MISLABELED = { id: "prod_mislabeled", metadata: { tier: "ultimate" } };
 
     function setupCheckout(providerName: "polar" | "mercadopago", body: Record<string, unknown>) {
       const provider = {
         provider: providerName,
-        listProducts: vi.fn().mockResolvedValue([BASIC, UNLABELED]),
+        listProducts: vi.fn().mockResolvedValue([BASIC, UNLABELED, MISLABELED]),
         getCustomerByEmail: vi.fn().mockResolvedValue({ id: "cus_1" }),
         createCheckout: vi.fn().mockResolvedValue({ id: "chk_1", url: "https://pay.example/1" }),
       };
@@ -360,7 +361,7 @@ describe("POST /api/subscriptions/checkout", () => {
         successUrl: "https://app.example.com/ok",
         cancelUrl: "https://app.example.com/cancel",
       });
-      mocks.enrichProductWithCatalog.mockImplementation(async (product: unknown) => product);
+      mocks.getCatalogProducts.mockResolvedValue([BASIC]);
       return provider;
     }
 
@@ -378,6 +379,7 @@ describe("POST /api/subscriptions/checkout", () => {
 
     afterEach(() => {
       mocks.env.SUBSCRIPTION_MODE = "user";
+      vi.restoreAllMocks();
     });
 
     for (const providerName of ["polar", "mercadopago"] as const) {
@@ -421,20 +423,43 @@ describe("POST /api/subscriptions/checkout", () => {
       });
     });
 
-    it("takes the tier from the Pricing catalog when the provider product has none", async () => {
-      const provider = setupCheckout("polar", { productId: UNLABELED.id, planId: "ultimate" });
-      mocks.enrichProductWithCatalog.mockResolvedValue({
-        ...UNLABELED,
-        metadata: { planId: "pro", tier: "pro" },
+    for (const providerName of ["polar", "mercadopago"] as const) {
+      it(`takes the tier of a ${providerName} product from the Pricing catalog`, async () => {
+        for (const product of [UNLABELED, MISLABELED]) {
+          const provider = setupCheckout(providerName, { productId: product.id });
+          mocks.getCatalogProducts.mockResolvedValue([
+            { ...product, metadata: { planId: "pro", tier: "pro" } },
+          ]);
+
+          expect(await sentMetadata(provider)).toEqual({ userId: "user_1", tier: "pro" });
+        }
+        expect(mocks.getCatalogProducts).toHaveBeenCalledWith(providerName);
       });
 
-      expect(await sentMetadata(provider)).toEqual({ userId: "user_1", tier: "pro" });
-    });
+      it.each([
+        ["is not in the Pricing catalog", [], 400],
+        ["has no tier in the Pricing catalog", [{ ...BASIC, metadata: { tier: "" } }], 400],
+        ["is coming soon", [{ ...BASIC, metadata: { tier: "basic", soon: true } }], 409],
+      ])(`refuses a ${providerName} product that %s`, async (_case, catalog, statusCode) => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const provider = setupCheckout(providerName, { productId: BASIC.id, planId: "basic" });
+        mocks.getCatalogProducts.mockResolvedValue(catalog);
 
-    it("sends no tier when neither the product nor the catalog names one", async () => {
-      const provider = setupCheckout("polar", { productId: UNLABELED.id, planId: "ultimate" });
+        await expect(sentMetadata(provider)).rejects.toMatchObject({ statusCode });
+        expect(provider.createCheckout).not.toHaveBeenCalled();
+      });
 
-      expect(await sentMetadata(provider)).toEqual({ userId: "user_1" });
-    });
+      it(`refuses the ${providerName} checkout while the Pricing catalog cannot be read`, async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const provider = setupCheckout(providerName, { productId: BASIC.id });
+        mocks.getCatalogProducts.mockRejectedValue(new Error("Failed query: select secret"));
+
+        const failure = await sentMetadata(provider).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({ statusCode: 503 });
+        expect(String(failure)).not.toContain("Failed query");
+        expect(provider.createCheckout).not.toHaveBeenCalled();
+      });
+    }
   });
 });

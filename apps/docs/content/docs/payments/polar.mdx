@@ -75,11 +75,16 @@ window.location.href = data.checkoutUrl;
 The server decides the metadata sent to the provider (user, organization and the
 tier of the product being charged). A `metadata` object in the request is ignored.
 This route is the only checkout: the Better Auth plugin does not add its own, so
-`authClient.checkout()` answers 404.
+`authClient.checkout()` and `authClient.checkoutEmbed()` answer 404.
+
+Only plans the Pricing catalog offers can be bought: the `plan` row must be active,
+visible, not "coming soon", and linked to the Polar product by `provider_plan_id`.
+Creating or importing a plan from the admin links it.
 
 ### 3) Subscription management
 
-- `GET /api/subscriptions` — List subscriptions for the current user.
+- `GET /api/subscriptions` — List subscriptions for the current user. The plugin's own list
+  (`authClient.customer.subscriptions.list()`) is disabled.
 - `GET /api/subscriptions/:id` — Get a specific subscription.
 - `PATCH /api/subscriptions/:id` — Update a subscription (e.g., change plan with proration).
 - `DELETE /api/subscriptions/:id` — Cancel a subscription.
@@ -91,7 +96,8 @@ Polar supports a customer portal session via `createPortalSession()` on the adap
 ### 5) Usage tracking
 
 Polar usage support is wired through the Better Auth plugin (`usage()`), so
-you can report usage events from your app and enforce limits in product logic.
+a signed-in customer can list their meters. Clients cannot report usage
+(`authClient.usage.ingest()` answers 404): send usage events from your server.
 
 ## Webhooks and membership enforcement
 
