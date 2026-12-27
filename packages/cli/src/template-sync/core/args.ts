@@ -3,6 +3,9 @@ export interface ParsedArgs {
   flags: Record<string, string | boolean>;
 }
 
+/** Flags without a value, so a path after one is never taken for it. */
+const BOOLEAN_FLAGS = new Set(["refresh", "offline", "dry-run", "clear-snapshots"]);
+
 export function parseArgs(args: string[]): ParsedArgs {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
@@ -16,7 +19,7 @@ export function parseArgs(args: string[]): ParsedArgs {
 
     const flagName = arg.slice(2);
     const next = args[i + 1];
-    if (next && !next.startsWith("--")) {
+    if (next && !next.startsWith("--") && !BOOLEAN_FLAGS.has(flagName)) {
       flags[flagName] = next;
       i += 1;
       continue;

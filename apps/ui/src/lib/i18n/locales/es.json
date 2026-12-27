@@ -910,7 +910,31 @@
       "createTeam": "No pudimos crear el equipo",
       "deleteTeam": "No pudimos eliminar el equipo",
       "addTeamMember": "No pudimos agregar al miembro al equipo",
-      "removeTeamMember": "No pudimos quitar al miembro del equipo"
+      "removeTeamMember": "No pudimos quitar al miembro del equipo",
+      "codes": {
+        "memberNotFound": "No encontramos a ese miembro en la organización. Recargá la página y probá de nuevo.",
+        "membersOnly": "Solo los miembros de la organización pueden hacer esto.",
+        "onlyOwner": "La organización necesita un propietario. Primero dale ese rol a otra persona.",
+        "roleNotFound": "Ese rol no existe.",
+        "notAllowed": "Tu rol en la organización no te permite hacer esto.",
+        "organizationNotFound": "No encontramos esa organización. Recargá la página y probá de nuevo.",
+        "slugTaken": "Otra organización ya usa ese slug. Elegí otro.",
+        "organizationLimit": "Llegaste al máximo de organizaciones.",
+        "memberLimit": "La organización llegó a su máximo de miembros.",
+        "alreadyMember": "Esa persona ya es miembro de la organización.",
+        "alreadyInvited": "Esa persona ya tiene una invitación pendiente.",
+        "invitationLimit": "La organización llegó a su máximo de invitaciones pendientes.",
+        "invitationNotFound": "Esa invitación ya no es válida.",
+        "inviterLeft": "Quien te invitó ya no está en la organización. Pedí una invitación nueva.",
+        "wrongRecipient": "Esa invitación es para otro email. Iniciá sesión con la cuenta invitada.",
+        "verifyEmail": "Primero verificá tu email y después probá de nuevo.",
+        "teamExists": "Ya existe un equipo con ese nombre.",
+        "teamNotFound": "No encontramos ese equipo. Recargá la página y probá de nuevo.",
+        "teamLimit": "La organización llegó a su máximo de equipos.",
+        "lastTeam": "No podés eliminar el único equipo.",
+        "teamMemberLimit": "El equipo llegó a su máximo de miembros.",
+        "notInTeam": "Esa persona no está en el equipo."
+      }
     },
     "toasts": {
       "created": "Organización \"{{name}}\" creada",

@@ -158,7 +158,9 @@ describe("files the Template does not have", () => {
     expect(result.conflicts.map((change) => change.conflictReason)).toEqual([
       "custom-owned path must be reviewed manually",
     ]);
-    expect(await readFile(await writePlanReport(workspace, result), "utf-8")).toContain("own/x.ts");
+    expect(await readFile(await writePlanReport(workspace, result, "template"), "utf-8")).toContain(
+      "own/x.ts",
+    );
   });
 });
 
@@ -204,17 +206,13 @@ describe("the origin record after apply", () => {
     expect(existsSync(join(workspace, "z.ts"))).toBe(true);
   });
 
-  it("does not touch the record on a dry run, nor create or repair one", async () => {
+  it("does not touch the record on a dry run, nor repair one", async () => {
     const template = await tree({ "a.ts": "v2\n" });
     const tracked = await tree({ ...v1, ...originOf(v1) });
     const before = await readFile(join(tracked, ORIGIN), "utf-8");
     await apply(tracked, template, true);
     expect(await readFile(join(tracked, ORIGIN), "utf-8")).toBe(before);
     expect(existsSync(join(tracked, "gone.ts"))).toBe(true);
-
-    const without = await tree(v1);
-    await apply(without, template);
-    expect(existsSync(join(without, ORIGIN))).toBe(false);
 
     const broken = await tree({ ...v1, [ORIGIN]: "{ not json" });
     await apply(broken, template);

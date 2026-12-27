@@ -15,6 +15,12 @@ export interface ModuleDefinition {
   hasUiFeature?: boolean; // has apps/ui/src/features/{name}/
 }
 
+/** Files only one payment provider needs. The provider that is not chosen loses them. */
+export const PAYMENT_PROVIDER_FILES: Record<PaymentProvider, string[]> = {
+  polar: ["apps/api/server/routes/api/polar/**/*"],
+  mercadopago: ["apps/api/server/routes/api/payments/mercado-pago/**/*"],
+};
+
 export const modules: ModuleDefinition[] = [
   {
     name: "auth",

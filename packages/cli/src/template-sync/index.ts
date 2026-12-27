@@ -1,6 +1,7 @@
 import { runApply } from "./commands/apply.js";
 import { runInspect } from "./commands/inspect.js";
 import { runPlan } from "./commands/plan.js";
+import { runResolve } from "./commands/resolve.js";
 import { runRollback } from "./commands/rollback.js";
 import { runStatus } from "./commands/status.js";
 import { type ParsedArgs, parseArgs } from "./core/args.js";
@@ -26,6 +27,8 @@ interface ParsedTemplateCommandOptions {
  * - status: Shows the status of the Beztack template in the given workspace.
  * - plan: Creates a plan for updating the Beztack template in the given workspace.
  * - apply: Applies the plan for updating the Beztack template in the given workspace.
+ * - accept: Takes the Template's version of files in conflict.
+ * - keep: Keeps the project's version of files in conflict, until the Template changes them again.
  * - rollback: Rolls back the last applied update plan for the Beztack template in the given workspace.
  * - inspect: Opens an interactive local viewer for template changes.
  *
@@ -73,6 +76,18 @@ export async function runTemplateCommand(options: TemplateCommandOptions): Promi
         offline: commandOptions.offline,
       });
       return;
+    case "accept":
+    case "keep":
+      await runResolve({
+        decision: command,
+        workspaceRoot: commandOptions.workspaceRoot,
+        paths: parsed.positional.slice(1),
+        templateRoot,
+        refresh: commandOptions.refresh,
+        offline: commandOptions.offline,
+        dryRun: parsed.flags["dry-run"] === true,
+      });
+      return;
     case "rollback":
       await runRollback({
         workspaceRoot: commandOptions.workspaceRoot,
@@ -91,7 +106,7 @@ export async function runTemplateCommand(options: TemplateCommandOptions): Promi
       return;
     default:
       throw new Error(
-        `Unknown template command: ${command}. Use status|plan|apply|rollback|inspect.`,
+        `Unknown template command: ${command}. Use status|plan|apply|accept|keep|rollback|inspect.`,
       );
   }
 }

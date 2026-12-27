@@ -115,6 +115,17 @@ export async function rollbackSnapshot(
     }
   }
 
+  // Not among the project's files, but an apply creates it when there was none.
+  if (
+    record &&
+    !inSnapshot.has(ORIGIN_FILE) &&
+    (await findPathBlocker(workspaceRoot, ORIGIN_FILE))?.kind === "file"
+  ) {
+    await rm(join(workspaceRoot, ORIGIN_FILE)).catch((error: unknown) => {
+      failed.push({ path: ORIGIN_FILE, reason: `could not be removed: ${messageOf(error)}` });
+    });
+  }
+
   const listed = new Set(present);
   for (const path of Object.keys(record?.added ?? {})) {
     const isHidden = !inSnapshot.has(path) && !listed.has(path);
