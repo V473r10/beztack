@@ -8,7 +8,7 @@ CLI to create and configure Beztack monorepo projects.
 - 🎯 **Optional modules**: Select only the modules you need
 - 🖥️ **Interactive UI**: Beautiful CLI interface with `@clack/prompts`
 - 🧹 **Auto cleanup**: Removes unused dependencies, files, and code
-- 🔄 **Codemods**: Automatically updates imports and references
+- 🔄 **Codemods**: Removes the routes, links and references of the modules you leave out
 - 📦 **Smart install**: Single `pnpm install` at the end
 
 ## Usage
@@ -138,6 +138,17 @@ Template cache flags:
 | **ocr**      | ❌       | Optical Character Recognition with Tesseract.js |
 | **state**    | ❌       | URL state management with nuqs                  |
 
+Two of them leave something behind, because the core of the app needs it:
+
+- Without **payments**, the billing pages, checkout, plan changes and webhooks go. Membership stays,
+  because it decides who can do what, and so do the payment packages it reads and the App admin's
+  plan screens. The API still asks for the credentials of a payment provider when it starts.
+- Without **email**, `apps/api/lib/email.ts` takes its place: it sends nothing and logs that it did
+  not, so magic links and invitations do not arrive until you send them from there. The API still
+  asks for the `RESEND_*` variables when it starts.
+
+The Template's tests of the sidebar and other shared screens expect every module.
+
 ## How it works
 
 ### `beztack create`
@@ -156,7 +167,8 @@ Template cache flags:
    - Deletes package directories
    - Cleans dependencies from package.json
    - Removes related files
-   - Runs codemods to clean imports
+   - Removes the code that uses them, first of all. It stops, before deleting the module, at a use it
+     cannot remove
 3. Regenerates entrypoints (routes, API modules)
 4. Runs `pnpm install` once
 
@@ -191,14 +203,13 @@ src/
 ├── modules.ts                # Module definitions
 ├── init-project.ts           # Module initialization logic
 ├── remove-module.ts          # Module removal logic
+├── remove-module-code.ts     # Removes the code that uses a module
+├── email-stand-in.ts         # What replaces the email module
 ├── generate-entrypoints.ts   # Entrypoint file generation
-├── utils/
-│   ├── workspace.ts          # Workspace utilities
-│   ├── remove-deps.ts        # Dependency cleanup
-│   └── get-nx-project-roots.ts # Nx project detection
-└── codemods/
-    ├── shared.ts             # Shared utilities
-    └── remove-*-imports.ts   # Module-specific codemods
+└── utils/
+    ├── workspace.ts          # Workspace utilities
+    ├── remove-deps.ts        # Dependency cleanup
+    └── get-nx-project-roots.ts # Nx project detection
 ```
 
 ## Adding a New Module
@@ -220,19 +231,13 @@ src/
     "apps/api/server/modules/my-module/**/*",
     "apps/ui/src/features/my-module/**/*",
   ],
-  codemods: ["remove-my-module-imports"],
 }
 ```
 
-2. Create codemod in `src/codemods/remove-my-module-imports.ts`:
-
-```typescript
-import { removeImportsForPackage } from "./shared.js";
-
-export async function run() {
-  await removeImportsForPackage("@beztack/my-module");
-}
-```
+2. Use it from the apps in ways the CLI can undo: a page in a `<Route>`, a component around
+   others, an entry in the sidebar. `src/remove-module-code.ts` removes those, and stops at any
+   other use. `src/remove-module.test.ts` removes every module from the Template in this repository,
+   so it fails when a new use cannot be undone.
 
 3. Create module files:
    - `apps/api/server/modules/my-module/index.ts`
