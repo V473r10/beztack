@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { auditLayout, describeViolations } from "./layout-audit";
-import { mockApi } from "./mock-api";
+import { type MockOptions, mockApi } from "./mock-api";
 
 /** Where the UI remembers an explicit language choice (`LANGUAGE_STORAGE_KEY` in `create-i18n.ts`). */
 const LANGUAGE_STORAGE_KEY = "i18nextLng";
@@ -23,6 +23,8 @@ type AuditedRoute = {
   path: string;
   /** Auth pages are for visitors; every other page is audited as a signed-in App admin. */
   signedIn: boolean;
+  /** Account data other than the default Pro Subscription. */
+  account?: Pick<MockOptions, "subscription" | "pendingPlanChange">;
   /** Gets the page to the state under audit once it has loaded, for screens with no URL of their own. */
   reach?: (page: Page) => Promise<void>;
 };
@@ -50,6 +52,16 @@ async function openBackupCodeTab(page: Page): Promise<void> {
   await page.getByRole("tab").nth(1).click();
   await expect(page.locator("[data-slot=input-otp-slot]")).toHaveCount(BACKUP_CODE_SLOTS);
 }
+
+/** The Subscriptions tab is open from the start; Orders is behind the last one. */
+async function openOrdersTab(page: Page): Promise<void> {
+  const tab = page.getByRole("tab").last();
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Later than any day this runs, so the paid period has not ended. */
+const TIME_LEFT = "2099-12-01T12:00:00.000Z";
 
 const ROUTES: AuditedRoute[] = [
   { name: "sign-in", path: "/auth/sign-in", signedIn: false },
@@ -87,6 +99,26 @@ const ROUTES: AuditedRoute[] = [
   { name: "home", path: "/", signedIn: true },
   { name: "pricing", path: "/pricing", signedIn: true },
   { name: "billing", path: "/billing", signedIn: true },
+  { name: "billing, orders tab", path: "/billing", signedIn: true, reach: openOrdersTab },
+  {
+    name: "billing, pending Plan change",
+    path: "/billing",
+    signedIn: true,
+    account: { pendingPlanChange: true },
+  },
+  {
+    name: "billing, canceled with time left",
+    path: "/billing",
+    signedIn: true,
+    account: { subscription: { status: "canceled", currentPeriodEnd: TIME_LEFT } },
+  },
+  {
+    name: "billing, payment overdue",
+    path: "/billing",
+    signedIn: true,
+    account: { subscription: { status: "past_due" } },
+  },
+  { name: "billing, Free plan", path: "/billing", signedIn: true, account: { subscription: null } },
   { name: "organizations", path: "/organizations", signedIn: true },
   { name: "checkout-confirm", path: "/checkout-confirm", signedIn: true },
   { name: "admin", path: "/admin", signedIn: true },
@@ -113,7 +145,7 @@ for (const language of LANGUAGES) {
           },
           { ...RETURNING_VISITOR_STORAGE, [LANGUAGE_STORAGE_KEY]: language },
         );
-        const unmocked = await mockApi(page, { signedIn: route.signedIn });
+        const unmocked = await mockApi(page, { signedIn: route.signedIn, ...route.account });
 
         await page.goto(route.path);
         await page.waitForLoadState("networkidle");

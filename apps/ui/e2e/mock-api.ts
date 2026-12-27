@@ -22,7 +22,7 @@ type Handler = (url: URL) => unknown;
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
-type MockOptions = {
+export type MockOptions = {
   signedIn: boolean | (() => boolean);
   tierOverride?: boolean;
   /** An App admin, or a subscriber who owns the organization. */

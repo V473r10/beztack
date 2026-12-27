@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mockApi } from "./mock-api";
+import { type MockOptions, mockApi } from "./mock-api";
 
 /**
  * What `/billing` sends to the server, whatever it looks like (BZ-185): each payment action sends
@@ -11,10 +11,7 @@ const PORTAL_PATH = "/api/auth/customer/portal";
 type SentRequest = { method: string; path: string; body: unknown };
 
 /** Opens `/billing` as a subscriber who is no App admin; collects every write sent from then on. */
-async function openBilling(
-  page: Page,
-  options: Partial<Parameters<typeof mockApi>[1]> = {},
-): Promise<SentRequest[]> {
+async function openBilling(page: Page, options: Partial<MockOptions> = {}): Promise<SentRequest[]> {
   const writes: SentRequest[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
