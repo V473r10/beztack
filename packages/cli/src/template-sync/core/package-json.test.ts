@@ -74,7 +74,9 @@ describe("package.json, knowing the version the project was given", () => {
     await apply(workspace, template);
 
     expect((await readPkg(workspace)).dependencies).toEqual({ a: "7", b: "2", c: "1" });
-    expect(report).toMatch(/- package\.json: .*dependencies\.a \(yours "7", the Template's "2"\)/);
+    expect(report).toMatch(
+      /- package\.json: .*\n {2}- dependencies\.a: yours "7", the Template's "2"\n/,
+    );
     expect(printed()).toContain("Conflicts: 1");
   });
 
@@ -131,7 +133,7 @@ describe("package.json with a record by 0.1.0, which only has hashes", () => {
       mine: "9",
       old: "1",
     });
-    expect(report).toContain('dependencies.b (yours "1", the Template\'s "2")');
+    expect(report).toContain('dependencies.b: yours "1", the Template\'s "2"');
   });
 });
 

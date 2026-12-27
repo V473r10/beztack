@@ -138,7 +138,7 @@ function mergeProjectPackageJson(
 
 function describeValueConflicts({ conflicts }: PackageJsonMerge): string | undefined {
   return conflicts.length > 0
-    ? `yours was kept where both sides differ: ${conflicts.join(", ")}`
+    ? `yours was kept where both sides differ:${conflicts.map((line) => `\n  - ${line}`).join("")}`
     : undefined;
 }
 

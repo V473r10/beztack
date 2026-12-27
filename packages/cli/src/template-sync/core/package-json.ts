@@ -132,7 +132,7 @@ export function mergePackageJson(input: MergeInput): PackageJsonMerge | null {
     if (!from && (ours === undefined || theirs === undefined)) {
       return ours ?? theirs;
     }
-    conflicts.push(`${path.join(".")} (yours ${show(ours)}, the Template's ${show(theirs)})`);
+    conflicts.push(`${path.join(".")}: yours ${show(ours)}, the Template's ${show(theirs)}`);
     return input.prefer === "mine" ? ours : theirs;
   }
 }
