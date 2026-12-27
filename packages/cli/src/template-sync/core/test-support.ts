@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -49,6 +49,24 @@ export async function tree(files: Files): Promise<string> {
 
 export function gitInit(root: string): void {
   execFileSync("git", ["init", "-q"], { cwd: root });
+}
+
+/** A Template with a history: each argument is one commit, the last one what it ships now. */
+export async function templateWithHistory(...versions: Files[]): Promise<string> {
+  const root = await tree({});
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
+  gitInit(root);
+  for (const files of versions) {
+    for (const entry of await readdir(root)) {
+      if (entry !== ".git") {
+        await rm(join(root, entry), { recursive: true });
+      }
+    }
+    await write(root, files);
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "version");
+  }
+  return root;
 }
 
 /** The origin record for files copied from the Template. */

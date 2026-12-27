@@ -7,6 +7,7 @@ export function summarizePlan(plan: UpdatePlan, reportPath: string): string {
     `Skipped unchanged template files: ${plan.skippedUnchangedTemplateFiles}`,
     `Conflicts: ${plan.conflicts.length}`,
     ...describeHeldBack(plan),
+    ...describeDetected(plan),
     ...describeExcluded(plan),
     `Kept project-only files: ${plan.projectOnlyFiles.length}`,
     `Report: ${reportPath}`,
@@ -24,6 +25,16 @@ export function describeNextSteps(plan: UpdatePlan): string[] {
         (change.partialContent ?? change.currentContent) !== change.currentContent),
   );
   return changesPackages ? ["A package.json changed: run `pnpm install`"] : [];
+}
+
+function describeDetected({ detectedModules }: UpdatePlan): string[] {
+  const names = (isPresent: boolean) =>
+    detectedModules.filter((module) => module.isPresent === isPresent).map(({ name }) => name);
+  const parts = [
+    names(true).length > 0 ? `has ${names(true).join(", ")}` : "",
+    names(false).length > 0 ? `left out ${names(false).join(", ")}` : "",
+  ].filter(Boolean);
+  return parts.length > 0 ? [`Modules found out: ${parts.join("; ")}. The report says how`] : [];
 }
 
 function describeExcluded(plan: UpdatePlan): string[] {

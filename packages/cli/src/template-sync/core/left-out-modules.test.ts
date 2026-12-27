@@ -9,6 +9,7 @@ import {
   oldOriginOf,
   originOf,
   printed,
+  templateWithHistory,
   read,
   tree,
   useTemplateSyncTrees,
@@ -36,8 +37,10 @@ const TEMPLATE = {
   [POLAR]: "v1\n",
   [MERCADO_PAGO]: "v1\n",
   "packages/ai/index.ts": "v1\n",
+  "packages/ai/package.json": "{}\n",
   "apps/ui/src/app/ai/page.tsx": "v1\n",
   "packages/email/index.ts": "v1\n",
+  "packages/email/package.json": "{}\n",
   [API]: text({ dependencies: { "@beztack/ai": "1", hono: "1" } }),
 };
 /** What `create --modules payments,email --payment-provider mercadopago` leaves. */
@@ -45,6 +48,7 @@ const PROJECT = {
   ...CORE,
   [MERCADO_PAGO]: "v1\n",
   "packages/email/index.ts": "v1\n",
+  "packages/email/package.json": "{}\n",
   [API]: text({ dependencies: { hono: "1" } }),
 };
 const template2: Files = {
@@ -68,7 +72,7 @@ describe("modules left out at create", () => {
   it("are detected in a project that did not record them, stay out, and are reported", async () => {
     const workspace = await tree({ ...PROJECT, ...prunedOrigin() });
 
-    const { report } = await apply(workspace, await tree(template2));
+    const { report } = await apply(workspace, await templateWithHistory(TEMPLATE, template2));
 
     expect(existsSync(join(workspace, "packages/ai"))).toBe(false);
     expect(existsSync(join(workspace, "apps/ui/src/app/ai"))).toBe(false);
@@ -76,14 +80,14 @@ describe("modules left out at create", () => {
     expect(JSON.parse(await read(workspace, API)).dependencies).toEqual({ hono: "2" });
     expect(await read(workspace, "packages/email/new.ts")).toBe("new\n");
     expect(printed()).toContain("Conflicts: 0");
-    expect(printed()).toContain("Left-out modules: payments:polar (1 file), ai (3 files)");
-    expect(report).toMatch(/## Left-out modules[\s\S]*- ai: 3 files[\s\S]*excludedModules/);
+    expect(printed()).toContain("Left-out modules: payments:polar (1 file), ai (4 files)");
+    expect(report).toMatch(/## Left-out modules[\s\S]*- ai: 4 files[\s\S]*excludedModules/);
     expect((await readManifest(workspace)).excludedModules).toEqual(["payments:polar", "ai"]);
   });
 
   it("come in, with their dependencies, once taken off the list", async () => {
     const workspace = await tree({ ...PROJECT, ...prunedOrigin() });
-    const template = await tree(template2);
+    const template = await templateWithHistory(TEMPLATE, template2);
     await apply(workspace, template);
 
     const manifest = await readManifest(workspace);
@@ -114,6 +118,56 @@ describe("modules left out at create", () => {
       "beztack.template.json": '{"excludedModules":["ia"]}',
     });
     await expect(apply(workspace, await tree(TEMPLATE))).rejects.toThrow(/"ia"/);
+  });
+});
+
+describe("finding out what a project left out", () => {
+  const PAYMENTS = Object.fromEntries(
+    ["billing/a.tsx", "billing/b.tsx", "billing/c.tsx"].map((name) => [
+      `apps/ui/src/app/${name}`,
+      "v1\n",
+    ]),
+  );
+  const template = { "a.ts": "v2\n", ...PAYMENTS, "apps/ui/src/types/pricing.ts": "t\n" };
+
+  it.each([
+    ["a record", originOf({ "a.ts": "v1\n" })],
+    ["no record", {}],
+  ])("does not take one own file for a whole module, with %s", async (_case, origin: Files) => {
+    const workspace = await tree({
+      "a.ts": "v1\n",
+      "apps/ui/src/types/pricing.ts": "mine\n",
+      ...origin,
+    });
+
+    const { report } = await apply(workspace, await tree(template));
+
+    expect(existsSync(join(workspace, "apps/ui/src/app/billing"))).toBe(false);
+    expect((await readManifest(workspace)).excludedModules).toEqual(["payments"]);
+    expect(printed()).toContain("Modules found out: left out payments");
+    expect(report).toMatch(/- payments: left out, .*1 of 4/);
+  });
+
+  it("knows a module from the files `create` gave the project, and says so", async () => {
+    const given = { "a.ts": "v1\n", "apps/ui/src/app/billing/a.tsx": "v1\n" };
+    const workspace = await tree({ ...given, ...originOf(given) });
+
+    const { report } = await apply(workspace, await tree(template));
+
+    expect(existsSync(join(workspace, "apps/ui/src/app/billing/b.tsx"))).toBe(true);
+    expect(report).toMatch(/- payments: in the project, .*1 of 1 files it was given/);
+  });
+
+  it("never removes a dependency the project has, whatever is left out", async () => {
+    const mine = { dependencies: { "@beztack/ai": "1", ai: "5" } };
+    const old = { [API]: text(mine), "packages/ai/package.json": "{}\n" };
+    const workspace = await tree({ [API]: text(mine), ...originOf(old) });
+    const next = { dependencies: { "@beztack/ai": "1", ai: "6", hono: "2", nuqs: "1" } };
+
+    await apply(workspace, await tree({ [API]: text(next), "packages/ai/package.json": "{}\n" }));
+
+    expect((await readManifest(workspace)).excludedModules).toEqual(["ai"]);
+    expect(JSON.parse(await read(workspace, API)).dependencies).toEqual(next.dependencies);
   });
 });
 

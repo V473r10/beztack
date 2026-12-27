@@ -6,8 +6,8 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-const TEMPLATE_REPOSITORY = "https://github.com/V473r10/beztack.git";
-const TEMPLATE_BRANCH = "main";
+export const TEMPLATE_REPOSITORY = "https://github.com/V473r10/beztack.git";
+export const TEMPLATE_BRANCH = "main";
 const CACHE_META_FILE = "meta.json";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 

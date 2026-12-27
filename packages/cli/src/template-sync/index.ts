@@ -84,6 +84,7 @@ export async function runTemplateCommand(options: TemplateCommandOptions): Promi
         paths: parsed.positional.slice(1),
         templateRoot,
         refresh: commandOptions.refresh,
+        offline: commandOptions.offline,
         dryRun: parsed.flags["dry-run"] === true,
       });
       return;

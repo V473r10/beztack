@@ -66,6 +66,7 @@ export async function runInspect(options: InspectOptions): Promise<void> {
     workspaceRoot: options.workspaceRoot,
     templateRoot,
     manifest,
+    offline: options.offline,
   });
   const reportPath = await writePlanReport(options.workspaceRoot, plan, templateRoot);
   const inspectRoot = join(options.workspaceRoot, ".beztack", "inspect");

@@ -15,6 +15,7 @@ import {
   printed,
   read,
   readOriginRecord,
+  templateWithHistory,
   tree,
   useTemplateSyncTrees,
   write,
@@ -56,7 +57,7 @@ describe("a file both sides changed", () => {
   ])("keeps the project's content as a conflict, with %s", async (_case, extra: Files) => {
     const workspace = await tree({ ...V1, "a.ts": "mine\n", ...extra });
 
-    const { report } = await apply(workspace, await tree(V2));
+    const { report } = await apply(workspace, await templateWithHistory(V1, V2));
 
     expect(await read(workspace, "a.ts")).toBe("mine\n");
     expect(await read(workspace, "b.ts")).toBe("v2\n");
@@ -137,6 +138,42 @@ describe("a project without a usable origin record", () => {
   });
 });
 
+describe("a record by 0.1.0, which also lists the project's own files", () => {
+  const files = { "own.ts": "mine\n", "t.ts": "v1\n" };
+
+  it("does not replace an own file when the Template ships that path later", async () => {
+    const workspace = await tree({ ...files, ...oldOriginOf(files) });
+    const template = await templateWithHistory(
+      { "t.ts": "v1\n" },
+      { "own.ts": "t\n", "t.ts": "v2\n" },
+    );
+
+    for (let time = 0; time < 2; time += 1) {
+      const { report } = await apply(workspace, template);
+      expect(await read(workspace, "own.ts")).toBe("mine\n");
+      expect(report).toContain("- own.ts: ");
+    }
+    expect(await read(workspace, "t.ts")).toBe("v2\n");
+  });
+
+  it("replaces nothing when the Template's history is not there to tell, and says so", async () => {
+    const workspace = await tree({ ...files, ...oldOriginOf(files) });
+    const { report } = await apply(workspace, await tree({ "own.ts": "t\n", "t.ts": "v2\n" }));
+    expect(await read(workspace, "own.ts")).toBe("mine\n");
+    expect(await read(workspace, "t.ts")).toBe("v1\n");
+    expect(report).toMatch(/history/);
+  });
+});
+
+describe("the report", () => {
+  it("gives commands that use the same Template", async () => {
+    const template = await tree(V2);
+    const { report } = await apply(await tree({ "a.ts": "mine\n" }), template);
+    expect(report).toContain(`template accept <path> --template-root "${template}"`);
+    expect(report).toContain(`template keep <path> --template-root "${template}"`);
+  });
+});
+
 describe("a Template file the project removed", () => {
   it("stays out, and becomes a conflict only when the Template changes it", async () => {
     const workspace = await tree({ ...V1, ...originOf(V1) });
@@ -191,7 +228,7 @@ describe("template keep", () => {
     await apply(workspace, template);
     expect(printed()).toContain("Conflicts: 6");
 
-    await resolve("keep", workspace, template, ".");
+    await resolve("keep", workspace, template, ".", "own/new.ts");
     await apply(workspace, template);
 
     expect(printed()).toContain("Conflicts: 0");
@@ -288,12 +325,20 @@ describe("the Sync policy the Template shipped with 0.1.0", () => {
       ...oldOriginOf(files),
       ...policy({ "packages/**": "template-owned", "apps/**": "custom-owned", "**": "mixed" }),
     });
-    const template = await tree({ "apps/x.ts": "v2\n", "apps/y.ts": "v2\n", "apps/z.ts": "z\n" });
+    const template = await templateWithHistory(files, {
+      "apps/x.ts": "v2\n",
+      "apps/y.ts": "v2\n",
+      "apps/z.ts": "z\n",
+    });
 
     const { report } = await apply(workspace, template);
     expect(await read(workspace, "apps/x.ts")).toBe("v1\n");
     expect(printed()).toContain('"apps/**": "custom-owned" holds back 2');
     expect(report).toContain('"apps/**": "custom-owned" holds back 2');
+
+    await resolve("keep", workspace, template, ".");
+    expect(printed()).toMatch(/Left out: 2.*"apps\/\*\*": "custom-owned"/);
+    await expect(resolve("keep", workspace, template, "apps")).rejects.toThrow(/held back/);
 
     await write(workspace, policy({ "**": "mixed" }));
     await apply(workspace, template);
