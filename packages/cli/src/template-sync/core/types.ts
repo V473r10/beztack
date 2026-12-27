@@ -40,8 +40,10 @@ export interface PlannedChange extends FileChange {
   conflictReason?: string;
   /** The Sync policy rule that alone keeps this change from being applied. */
   heldBackBy?: string;
-  /** Mixed only: the Template's content with the project's protected zones put back. */
+  /** Both sides combined: protected zones put back, or package.json merged by value. */
   mergedContent?: string;
+  /** package.json with a conflict: the project's, plus what could be combined without a doubt. */
+  partialContent?: string;
 }
 
 export interface UpdatePlan {

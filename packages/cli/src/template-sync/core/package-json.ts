@@ -1,0 +1,148 @@
+type Json = null | boolean | number | string | Json[] | JsonObject;
+interface JsonObject {
+  [key: string]: Json;
+}
+
+export interface PackageJsonMerge {
+  content: string;
+  /** Values both sides changed, with both of them. */
+  conflicts: string[];
+}
+
+interface MergeInput {
+  /** The Template's file the project's copy started from, when it is known. */
+  base?: string;
+  mine: string;
+  template: string;
+  /** Whose value to use where both changed one. */
+  prefer: "mine" | "template";
+}
+
+/** Fields that say which package this is. The project's always win. */
+const IDENTITY = ["name", "version", "description"];
+const CREATED = ["name", "description"];
+
+export function isPackageJson(path: string): boolean {
+  return path === "package.json" || path.endsWith("/package.json");
+}
+
+/** The file without what `create` filled in, to merge against when nobody else changed it. */
+export function withoutCreatedFields(content: string): string {
+  const json = parseObject(content);
+  return json === null
+    ? content
+    : serialize(Object.fromEntries(Object.entries(json).filter(([key]) => !CREATED.includes(key))));
+}
+
+/**
+ * Combines both files value by value. Without a base, a value only one side has
+ * could be new there or removed by the other, so it stays. Returns null when a
+ * file is not a JSON object.
+ */
+export function mergePackageJson(input: MergeInput): PackageJsonMerge | null {
+  const mine = parseObject(input.mine);
+  const template = parseObject(input.template);
+  const base = input.base === undefined ? undefined : parseObject(input.base);
+  if (!mine || !template || base === null) {
+    return null;
+  }
+
+  const conflicts: string[] = [];
+  const merged = mergeObjects(base, mine, template, []);
+
+  if (isSame(merged, mine)) {
+    return { content: input.mine, conflicts };
+  }
+  return { content: isSame(merged, template) ? input.template : serialize(merged), conflicts };
+
+  function mergeObjects(
+    from: JsonObject | undefined,
+    ours: JsonObject,
+    theirs: JsonObject,
+    path: string[],
+  ): JsonObject {
+    const ourKeys = Object.keys(ours);
+    const keys = [...ourKeys, ...Object.keys(theirs).filter((key) => !Object.hasOwn(ours, key))];
+    if (ourKeys.length > 0 && isSame(ourKeys, [...ourKeys].sort())) {
+      keys.sort();
+    }
+
+    const result: JsonObject = {};
+    for (const key of keys) {
+      const value = mergeValues(
+        from && { value: own(from, key) },
+        own(ours, key),
+        own(theirs, key),
+        [...path, key],
+      );
+      if (value !== undefined) {
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+
+  function mergeValues(
+    from: { value: Json | undefined } | undefined,
+    ours: Json | undefined,
+    theirs: Json | undefined,
+    path: string[],
+  ): Json | undefined {
+    if (isSame(ours, theirs)) {
+      return ours;
+    }
+    if (from && isSame(from.value, ours)) {
+      return theirs;
+    }
+    if (from && isSame(from.value, theirs)) {
+      return ours;
+    }
+    if (isObject(ours) && isObject(theirs)) {
+      const inner = from && (isObject(from.value) ? from.value : {});
+      return mergeObjects(inner, ours, theirs, path);
+    }
+    if (path.length === 1 && IDENTITY.includes(path[0])) {
+      return ours;
+    }
+    if (!from && (ours === undefined || theirs === undefined)) {
+      return ours ?? theirs;
+    }
+    conflicts.push(`${path.join(".")} (yours ${show(ours)}, the Template's ${show(theirs)})`);
+    return input.prefer === "mine" ? ours : theirs;
+  }
+}
+
+function parseObject(content: string): JsonObject | null {
+  try {
+    const parsed = JSON.parse(content) as Json;
+    return isObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function serialize(value: JsonObject): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function isObject(value: Json | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function own(object: JsonObject, key: string): Json | undefined {
+  return Object.hasOwn(object, key) ? object[key] : undefined;
+}
+
+function isSame(a: Json | undefined, b: Json | undefined): boolean {
+  if (isObject(a) && isObject(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length && keys.every((key) => isSame(own(a, key), own(b, key)))
+    );
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function show(value: Json | undefined): string {
+  return value === undefined ? "removed" : JSON.stringify(value);
+}

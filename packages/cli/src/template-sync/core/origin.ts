@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { replaceTextFile } from "./disk.js";
+import { isPackageJson } from "./package-json.js";
 
 export const ORIGIN_FILE = ".beztack/origin.json";
 
@@ -9,6 +10,8 @@ export interface OriginFileEntry {
   /** Empty when the file is the project's own and only happened to match the Template's. */
   projectHash: string;
   templateHash: string;
+  /** package.json only: the Template's text, to merge the next version value by value. */
+  base?: string;
 }
 
 /**
@@ -34,6 +37,17 @@ export function hashContent(content: string | Buffer): string {
 
 export function isProvenOrigin(origin: Origin): boolean {
   return origin.version === ORIGIN_VERSION;
+}
+
+/** What to record about the Template's version of a file. */
+export function describeTemplateFile(
+  path: string,
+  content: string | Buffer,
+): Omit<OriginFileEntry, "projectHash"> {
+  return {
+    templateHash: hashContent(content),
+    base: isPackageJson(path) ? content.toString() : undefined,
+  };
 }
 
 /** The hash to record for a file that `apply` found or updated, not one it added. */

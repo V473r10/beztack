@@ -1,8 +1,14 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { computeDiff } from "./diff.js";
-import { hashContent } from "./origin.js";
+import { describeTemplateFile, hashContent, type Origin, recordedProjectHash } from "./origin.js";
 import { findPolicyRule, isMissingCustomOwnedTemplateFile, resolveOwnership } from "./ownership.js";
+import {
+  isPackageJson,
+  mergePackageJson,
+  type PackageJsonMerge,
+  withoutCreatedFields,
+} from "./package-json.js";
 import type { FileChange, PlannedChange, TemplateManifest, UpdatePlan } from "./types.js";
 import { mergeWithProtectedZones } from "./zone-merger.js";
 
@@ -26,7 +32,13 @@ export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan
       continue;
     }
 
-    changes.push(planChange(change, input.manifest));
+    const packageJson = mergeProjectPackageJson(change, "mine");
+    if (packageJson?.conflicts.length === 0 && packageJson.content === change.currentContent) {
+      // Everything the Template changed is in the project's copy already.
+      settle(diffResult.nextOrigin, change);
+      continue;
+    }
+    changes.push(planChange(change, input.manifest, packageJson));
   }
 
   await addBlockedReasons(input.workspaceRoot, changes);
@@ -52,6 +64,7 @@ export async function acceptConflicts(
 ): Promise<UpdatePlan> {
   const changes = accepted.map((change) => ({
     ...change,
+    mergedContent: mergeProjectPackageJson(change, "template")?.content ?? change.mergedContent,
     conflictReason: findTemplateLinkReason(change),
   }));
   await addBlockedReasons(workspaceRoot, changes);
@@ -62,12 +75,22 @@ export async function acceptConflicts(
   };
 }
 
-function planChange(change: FileChange, manifest: TemplateManifest): PlannedChange {
+function planChange(
+  change: FileChange,
+  manifest: TemplateManifest,
+  packageJson: PackageJsonMerge | null,
+): PlannedChange {
   const ownership = resolveOwnership(change.path, manifest.strategyByPath);
-  const conflictReason = findConflictReason(change, ownership === "mixed");
+  const conflictReason = packageJson
+    ? describeValueConflicts(packageJson)
+    : findConflictReason(change, ownership === "mixed");
   const planned: PlannedChange = { ...change, ownership, conflictReason };
 
-  if (change.type === "modify" && ownership === "mixed" && !change.isBinary) {
+  if (packageJson) {
+    planned.mergedContent = packageJson.content;
+    planned.partialContent =
+      conflictReason && ownership !== "custom-owned" ? packageJson.content : undefined;
+  } else if (change.type === "modify" && ownership === "mixed" && !change.isBinary) {
     planned.mergedContent = mergeZones(change).content;
   }
 
@@ -82,6 +105,43 @@ function planChange(change: FileChange, manifest: TemplateManifest): PlannedChan
   }
 
   return planned;
+}
+
+/** Null for any other file, and for one that is not valid JSON: those are compared whole. */
+function mergeProjectPackageJson(
+  change: FileChange,
+  prefer: "mine" | "template",
+): PackageJsonMerge | null {
+  const { record, currentContent: mine, templateContent: template } = change;
+  if (
+    change.type !== "modify" ||
+    !isPackageJson(change.path) ||
+    mine === undefined ||
+    template === undefined
+  ) {
+    return null;
+  }
+  if (record?.templateHash === change.currentHash) {
+    return { content: template, conflicts: [] };
+  }
+
+  const changedOnlyByCreate = record?.projectHash === change.currentHash;
+  const base = record?.base ?? (changedOnlyByCreate ? withoutCreatedFields(mine) : undefined);
+  return mergePackageJson({ base, mine, template, prefer });
+}
+
+function describeValueConflicts({ conflicts }: PackageJsonMerge): string | undefined {
+  return conflicts.length > 0
+    ? `yours was kept where both sides differ: ${conflicts.join(", ")}`
+    : undefined;
+}
+
+function settle(nextOrigin: Origin | null, { path, templateContent = "" }: FileChange): void {
+  if (nextOrigin) {
+    const template = describeTemplateFile(path, templateContent);
+    const projectHash = recordedProjectHash(nextOrigin.files[path], template.templateHash);
+    nextOrigin.files[path] = { projectHash, ...template };
+  }
 }
 
 /** Why the two sides cannot be combined, whoever owns the path. */

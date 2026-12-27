@@ -5,6 +5,7 @@ import { isBinaryFileContent } from "../../utils/file-content.js";
 import { findPathBlocker } from "./disk.js";
 import { filterGitIgnoredFiles } from "./git-ignored.js";
 import {
+  describeTemplateFile,
   hashContent,
   isProvenOrigin,
   ORIGIN_VERSION,
@@ -117,7 +118,10 @@ export async function computeDiff(
     if (!hasChanged) {
       if (nextOrigin) {
         const projectHash = recordedProjectHash(nextOrigin.files[path], currentFile.rawHash);
-        nextOrigin.files[path] = { projectHash, templateHash };
+        nextOrigin.files[path] = {
+          projectHash,
+          ...describeTemplateFile(path, toHashableContent(templateFile)),
+        };
       }
       continue;
     }

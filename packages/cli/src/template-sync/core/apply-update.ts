@@ -1,7 +1,13 @@
 import { chmod, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { findPathBlocker, removeEmptyFolders, replaceFile } from "./disk.js";
-import { hashContent, type Origin, recordedProjectHash, writeOrigin } from "./origin.js";
+import {
+  describeTemplateFile,
+  hashContent,
+  type Origin,
+  recordedProjectHash,
+  writeOrigin,
+} from "./origin.js";
 import type { PlannedChange, UpdatePlan } from "./types.js";
 
 interface ApplyInput {
@@ -31,6 +37,12 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
     for (const change of writes) {
       await writeChange(workspaceRoot, change);
     }
+    // Not recorded: the rest of the file is still a conflict.
+    for (const change of plan.conflicts) {
+      if (change.partialContent !== undefined && change.partialContent !== change.currentContent) {
+        await writeChange(workspaceRoot, { ...change, mergedContent: change.partialContent });
+      }
+    }
 
     // Without a readable record there is nothing to extend: leave it as it is.
     if (plan.nextOrigin) {
@@ -41,10 +53,12 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
       for (const change of writes) {
         // The Template's content on both sides: a file that kept a protected zone
         // of the project then counts as changed, and is never deleted as untouched.
-        const hash = hashContent(templateContentOf(change));
+        const template = describeTemplateFile(change.path, templateContentOf(change));
         const projectHash =
-          change.type === "add" ? hash : recordedProjectHash(files[change.path], hash);
-        files[change.path] = { projectHash, templateHash: hash };
+          change.type === "add"
+            ? template.templateHash
+            : recordedProjectHash(files[change.path], template.templateHash);
+        files[change.path] = { projectHash, ...template };
       }
       await writeOrigin(workspaceRoot, { ...plan.nextOrigin, files });
     }
@@ -73,9 +87,9 @@ export async function keepProjectVersions(
       delete files[change.path];
       continue;
     }
-    const templateHash = hashContent(templateContentOf(change));
-    const projectHash = recordedProjectHash(files[change.path], templateHash);
-    files[change.path] = { projectHash, templateHash };
+    const template = describeTemplateFile(change.path, templateContentOf(change));
+    const projectHash = recordedProjectHash(files[change.path], template.templateHash);
+    files[change.path] = { projectHash, ...template };
   }
   await writeOrigin(workspaceRoot, { ...origin, files });
 }

@@ -25,7 +25,8 @@ export async function writePlanReport(
     lines.push("No changes detected.");
   } else {
     for (const change of plan.changes) {
-      const outcome = change.conflictReason === undefined ? "" : ", kept as is";
+      const kept = change.partialContent === undefined ? ", kept as is" : ", merged in part";
+      const outcome = change.conflictReason === undefined ? "" : kept;
       lines.push(`- [${change.type}] ${change.path} (${change.ownership}${outcome})`);
     }
   }
