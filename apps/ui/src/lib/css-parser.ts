@@ -157,7 +157,7 @@ export async function loadThemeCSS(themeName: string): Promise<ParsedTheme | nul
   if (themeName === "default") {
     return {
       colors: {
-        // The "Two markets" palette of index.css: white, navy, celeste and sun.
+        // The "Two markets" palette of theme.css: white, navy, celeste and sun.
         background: "#ffffff",
         foreground: "#0b2545",
         primary: "#0b2545",

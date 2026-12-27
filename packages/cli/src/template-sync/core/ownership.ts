@@ -12,6 +12,8 @@ interface Rule {
 export const CUSTOM_OWNED_TEMPLATE_PATHS: readonly string[] = [
   // File kinds and storage (docs/adr/0009).
   "apps/api/file-kinds.ts",
+  // Theme values: fonts, colors, radius and shadows (docs/adr/0011).
+  "apps/ui/src/theme.css",
 ];
 
 /** A Template file the project owns but has not received yet: create it. */
