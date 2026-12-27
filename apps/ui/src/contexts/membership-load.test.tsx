@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type DefaultOptions, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -128,9 +128,9 @@ async function answerStatus(search: string, body: unknown) {
 
 const searches = () => statusRequests.map((request) => request.search);
 
-async function load() {
+async function load(queries: DefaultOptions["queries"] = { retry: false }) {
   const i18n = await testI18n("en");
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries } });
   await act(async () =>
     root.render(
       <I18nextProvider i18n={i18n}>
@@ -291,6 +291,17 @@ describe("without an organization to wait for", () => {
 
     expect(searches()).toEqual([""]);
     expect({ pageMounts, pageUnmounts }).toEqual({ pageMounts: 1, pageUnmounts: 0 });
+  });
+
+  it("stops waiting at the first failed try, not after its retries", async () => {
+    await load({ retry: 1, retryDelay: 60_000 });
+    organizationRequests.at(-1)?.reject(new Error("offline"));
+    await flush();
+    await answerStatus("", status(undefined));
+
+    expect(organizationRequests).toHaveLength(1);
+    expect(current.isAccessLoading).toBe(false);
+    expect(container.textContent).toContain("Gated page");
   });
 
   it("does not leave a signed-out visitor waiting", async () => {

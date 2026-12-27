@@ -262,7 +262,11 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   // Set while the "create organization" dialog is open on behalf of a billing
   // action that found the user without an organization.
   const [organizationPrompt, setOrganizationPrompt] = useState<OrganizationPrompt | null>(null);
-  const { data: activeOrganization, isFetched: isOrganizationFetched } = useActiveOrganization();
+  const {
+    data: activeOrganization,
+    failureCount: organizationFailures,
+    isFetched: isOrganizationFetched,
+  } = useActiveOrganization();
   // The pricing page is public and mounts this provider too: without a session
   // Membership status can only answer 401.
   const { data: session } = authClient.useSession();
@@ -274,8 +278,12 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   // is no organization: a status asked now would be for another scope, and replacing it with the
   // right one would unmount every gated page. `isFetched`, not `isPending`: a page that mounts after
   // a failure asks again, which makes the query pending again and would unmount that page in a loop.
+  // The first failed try ends the wait: its retries take seconds, and the page would only spin.
   const isWaitingForOrganization =
-    isSignedIn && isOrganizationSubscriptionMode && !isOrganizationFetched;
+    isSignedIn &&
+    isOrganizationSubscriptionMode &&
+    !isOrganizationFetched &&
+    organizationFailures === 0;
 
   const productsQuery = useQuery(productsQueryOptions());
 
