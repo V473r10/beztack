@@ -120,7 +120,7 @@ const latam = {
         mercadoPago: {
           supported: false,
           label: "No",
-          text: "Subir de plan es una suscripción nueva, que se paga en un redirect.",
+          text: "Por ahora no se puede subir de plan: la API lo rechaza.",
         },
         polar: {
           supported: true,
@@ -447,7 +447,7 @@ const world: Content = {
         mercadoPago: {
           supported: false,
           label: "No",
-          text: "An upgrade is a new subscription, paid at a redirect.",
+          text: "Upgrades are closed for now: the API refuses them.",
         },
         polar: {
           supported: true,

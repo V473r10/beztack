@@ -61,7 +61,7 @@ Payments live in `packages/payments`:
 | `@beztack/mercadopago`    | `packages/payments/mercado-pago` | Mercado Pago adapter, React components and hooks (English, Spanish)     |
 | `@beztack/payments-polar` | `packages/payments/polar`        | Polar adapter on top of the Better Auth Polar plugin                    |
 
-The API (`apps/api`) calls the adapter interface, so routes do not branch on the provider name. Adapters declare capabilities instead. Polar can move a subscription to another billing cadence. Mercado Pago cannot (it cannot change a preapproval's frequency), and the API refuses that case.
+The API (`apps/api`) calls the adapter interface, so routes do not branch on the provider name. Adapters declare capabilities instead. Polar can move a subscription to another billing cadence. Mercado Pago cannot (it cannot change a preapproval's frequency), and the API refuses that case. Upgrades with Mercado Pago are closed for now.
 
 What the API implements today:
 

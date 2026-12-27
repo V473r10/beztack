@@ -8,7 +8,7 @@ This is hard to reverse. Projects rely on an update being safe to run without re
 
 The optional modules a project does not have are listed in `excludedModules` in `beztack.template.json`. `create` and `init` write the list. For a project without one, the first update finds out, reports what it decided and why, and writes the list. A module with its own package is in the project when that package is. Payments has none, so it takes half of the files `create` gave the project, or half of the Template's when there is no record of that. One file is not enough, since a project can have its own at the same path. Leaving a module out only stops additions: it never removes a file or a dependency the project has.
 
-A record by 0.1.0 also lists the project's own files. Before an update replaces a file that looks untouched, the Template's Git history must show that it shipped that content at that path. The CLI downloads that history once, without file contents (about 1.5 MB). Without it, those files are conflicts.
+A record by 0.1.0 also lists the project's own files. Before an update replaces a file that looks untouched, the Template's Git history must show that it shipped that content at that path. The CLI downloads that history once, without file contents (about 1.5 MB). Without it, those files are conflicts, and `keep` on a folder leaves them out.
 
 ## Considered Options
 

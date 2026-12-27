@@ -1,6 +1,7 @@
 import {
   isSubscriptionUpdateNotAppliedError,
   type PaymentProviderAdapter,
+  type PaymentProviderCapabilities,
 } from "@beztack/payments";
 import {
   type PlanChangeBillingCadence,
@@ -15,6 +16,19 @@ function billingCadenceToInterval(cadence: PlanChangeBillingCadence) {
   return cadence === "yearly" ? "year" : "month";
 }
 
+/** Refuses an Upgrade while the Payment provider's Upgrades are closed. */
+export function assertUpgradeAvailable(
+  capabilities: Pick<PaymentProviderCapabilities, "planUpgrade">,
+): void {
+  if (!capabilities.planUpgrade) {
+    throw new PlanChangeError(
+      "upgrade_unavailable",
+      "Changing to a higher plan is not available yet",
+      HTTP_CONFLICT,
+    );
+  }
+}
+
 export function createPlanChangePaymentAdapter(
   provider: PaymentProviderAdapter,
   paymentIntegrationId?: string,
@@ -24,6 +38,8 @@ export function createPlanChangePaymentAdapter(
     paymentIntegrationId,
     capabilities: provider.capabilities,
     async confirmUpgrade(input) {
+      assertUpgradeAvailable(provider.capabilities);
+
       if (provider.capabilities.proratedUpgrade) {
         // The provider moves the Subscription to the higher Product itself and
         // invoices the prorated difference right away, so there is no second
@@ -73,16 +89,24 @@ export function createPlanChangePaymentAdapter(
         },
       });
 
+      // Without the page to pay it, the Upgrade can never start: refuse it
+      // instead of answering that it was accepted.
+      const redirectUrl = subscription.metadata?.initPoint;
+      if (typeof redirectUrl !== "string" || redirectUrl.length === 0) {
+        throw new PlanChangeError(
+          "provider_did_not_apply",
+          "The Payment provider returned no page to pay the Upgrade",
+          HTTP_CONFLICT,
+        );
+      }
+
       return {
         firstPayment: {
           id: subscription.id,
           status: "pending" as const,
         },
         providerConfirmedPlanChangeId: subscription.id,
-        redirectUrl:
-          typeof subscription.metadata?.initPoint === "string"
-            ? subscription.metadata.initPoint
-            : undefined,
+        redirectUrl,
       };
     },
     async confirmPendingPlanChange(input) {

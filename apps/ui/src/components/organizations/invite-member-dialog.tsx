@@ -22,10 +22,9 @@ import {
 import { useAppForm } from "@/components/ui/tanstack-form";
 import { useInviteMember, useTeams } from "@/hooks/use-organizations";
 import {
+  assignableRoles,
   type InviteMemberData,
   inviteMemberSchema,
-  ORGANIZATION_ROLES,
-  type OrganizationRole,
   roleDescription,
   roleLabel,
 } from "@/lib/organization-types";
@@ -34,12 +33,15 @@ type InviteMemberDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationId: string;
+  /** The inviter's own role, which decides the roles they can offer. */
+  currentUserRole: string;
 };
 
 export function InviteMemberDialog({
   open,
   onOpenChange,
   organizationId,
+  currentUserRole,
 }: InviteMemberDialogProps) {
   const { t } = useTranslation();
   const inviteMember = useInviteMember();
@@ -146,7 +148,7 @@ export function InviteMemberDialog({
                         <SelectValue placeholder={t("organizations.invite.rolePlaceholder")} />
                       </SelectTrigger>
                       <SelectContent>
-                        {(Object.keys(ORGANIZATION_ROLES) as OrganizationRole[]).map((role) => (
+                        {assignableRoles(currentUserRole).map((role) => (
                           <SelectItem className="py-3" key={role} value={role}>
                             <div className="flex items-start gap-3 text-left">
                               <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-muted">
