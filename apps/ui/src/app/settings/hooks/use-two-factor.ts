@@ -134,7 +134,12 @@ export function useTotpVerification(dispatch: React.Dispatch<SettingsAction>, t:
       twoFactorChanged(queryClient, true);
     },
     onError: (error: AuthError) => {
-      toast.error(t(twoFactorErrorKey(error.code)));
+      // An unknown code never shows the server's text. A rate limit has no code.
+      const fallbackKey = "notifications.twoFactor.errors.verificationFailed";
+      const message = error.code
+        ? t(twoFactorErrorKey(error.code))
+        : twoFactorErrorMessage(t, error, fallbackKey);
+      toast.error(message);
       dispatch({ type: "SET_TOTP_CODE", value: "" });
     },
     onSettled: () => {

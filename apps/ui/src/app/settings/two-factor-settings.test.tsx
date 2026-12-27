@@ -202,6 +202,35 @@ describe("the backup codes step of the two-factor setup", () => {
   });
 });
 
+describe("a failure that is not a wrong password or code", () => {
+  it("says the session expired, in the person's language", async () => {
+    api.enable.mockResolvedValueOnce({
+      data: null,
+      error: { status: 401, code: "UNAUTHORIZED", message: "Unauthorized" },
+    });
+    await openSettings();
+    await startSetup();
+
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      "Sesión expirada. Por favor, iniciá sesión de nuevo.",
+    );
+  });
+
+  it("explains a rate limit while verifying the setup code", async () => {
+    api.verifyTotp.mockResolvedValueOnce(RATE_LIMITED);
+    const i18n = await testI18n("es");
+    await openSettings();
+    await startSetup();
+    await click(find("#backup-codes-saved"));
+    await type(setupCodeInput(), "123456");
+    await pressEnter(setupCodeInput());
+
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      i18n.t("notifications.auth.errors.tooManyRequests"),
+    );
+  });
+});
+
 describe("a wrong password or code", () => {
   it("keeps the dialog open to try again when enabling", async () => {
     api.enable.mockResolvedValueOnce(WRONG_PASSWORD);

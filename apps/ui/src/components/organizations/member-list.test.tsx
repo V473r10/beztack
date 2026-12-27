@@ -107,6 +107,13 @@ describe("MemberList", () => {
     expect(container.textContent).toContain("grace@example.com");
   });
 
+  it("treats a name with only spaces as no name", async () => {
+    await renderMembers(apiMember("1", "  ", "grace@example.com"));
+
+    expect(initials()).toBe("G");
+    expect(container.querySelector("tbody .font-medium")?.textContent?.trim()).not.toBe("");
+  });
+
   it("shows the name, its initials and the email of every member", async () => {
     await renderMembers(
       apiMember("1", "Ada Lovelace", "ada@example.com"),
