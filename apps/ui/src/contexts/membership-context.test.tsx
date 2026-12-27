@@ -30,7 +30,7 @@ vi.mock("@/env", () => ({
 }));
 
 vi.mock("@/hooks/use-organizations", () => ({
-  useActiveOrganization: () => ({ data: mocks.activeOrganization }),
+  useActiveOrganization: () => ({ data: mocks.activeOrganization, isFetched: true }),
 }));
 
 vi.mock("@/lib/auth-client", () => ({

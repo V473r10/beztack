@@ -23,6 +23,9 @@ const FRAME_PAGES = [
   "/admin/plan-changes",
 ];
 
+/** Long enough for a Membership status request that did not wait to be answered first. */
+const SLOW_ORGANIZATION_MS = 300;
+
 async function openPage(page: Page, path: string, language: string, tierOverride = false) {
   await page.addInitScript((lng) => {
     window.localStorage.setItem("i18nextLng", lng);
@@ -207,6 +210,47 @@ test("desktop: the tour highlights the Settings item on a short window", async (
   await expect
     .poll(() => edges(page.locator("div.border-muted-foreground.border-2")))
     .toEqual(target);
+});
+
+test("a load asks for Membership status once and never removes the banner or the page", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname, search } = new URL(request.url());
+    if (pathname === "/api/membership/status") {
+      asked.push(search);
+    }
+  });
+  await page.addInitScript(() => {
+    const removed: string[] = [];
+    Object.assign(window, { removed });
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.removedNodes])) {
+        for (const selector of ["[data-slot=admin-tier-override-banner]", "h1"]) {
+          if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+            removed.push(selector);
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await mockApi(page, { signedIn: true, tierOverride: true });
+  // The active Organization answers only after the rest of the page had its chance to load.
+  await page.route("**/api/auth/organization/get-full-organization*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, SLOW_ORGANIZATION_MS));
+    await route.fallback();
+  });
+
+  await gotoSettled(page, "/admin/users");
+
+  await expect(overrideBanner(page)).toBeVisible();
+  await expect(page.locator("h1")).toBeVisible();
+  const removed = await page.evaluate(() => Reflect.get(window, "removed"));
+  expect({ asked, removed }).toEqual({
+    asked: [`?organizationId=${organization.id}`],
+    removed: [],
+  });
 });
 
 test("the focus ring is whole on every sidebar item and user menu item", async ({ page }) => {
