@@ -1,10 +1,11 @@
-import { Key, Loader2, Shield } from "lucide-react";
-import { useRef, useState } from "react";
+import { Key, Loader2, Shield, TriangleAlert } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
 import {
   InputOTP,
@@ -15,6 +16,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { withNext } from "@/lib/auth-redirect";
 import { AuthFormError } from "../../auth-form-error";
+import { AuthHeader } from "../../auth-header";
 import { submitBackupCode, submitTotp } from "../../auth-submissions";
 
 const BACKUP_CODE_LENGTH = 11;
@@ -33,6 +35,7 @@ const TwoFactor = () => {
   const queryClient = useQueryClient();
   const location = useLocation();
 
+  const errorId = useId();
   const totpContainerRef = useRef<HTMLDivElement>(null);
   const backupContainerRef = useRef<HTMLDivElement>(null);
 
@@ -105,149 +108,148 @@ const TwoFactor = () => {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center space-y-6 pt-8">
+    <>
       <title>{t("auth.signIn.twoFactor.pageTitle", { appName: env.VITE_APP_NAME })}</title>
-      <div className="text-center">
-        <h1 className="font-semibold text-2xl tracking-tight">
-          {t("auth.signIn.twoFactor.title")}
-        </h1>
-        <p className="text-muted-foreground text-sm">{t("auth.signIn.twoFactor.description")}</p>
-      </div>
+      <AuthHeader
+        description={t("auth.signIn.twoFactor.description")}
+        title={t("auth.signIn.twoFactor.title")}
+      />
 
-      <Tabs
-        className="w-full max-w-md"
-        onValueChange={(value) => {
-          setVerificationMethod(value as "totp" | "backup");
-          setFormError(null);
-        }}
-        value={verificationMethod}
-      >
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger className="flex items-center gap-2" value="totp">
-            <Shield className="h-4 w-4" />
-            {t("auth.signIn.twoFactor.authenticatorApp", {
-              defaultValue: "Authenticator App",
-            })}
-          </TabsTrigger>
-          <TabsTrigger className="flex items-center gap-2" value="backup">
-            <Key className="h-4 w-4" />
-            {t("auth.signIn.twoFactor.backupCode", {
-              defaultValue: "Backup Code",
-            })}
-          </TabsTrigger>
-        </TabsList>
+      <Card className="w-full">
+        <CardContent>
+          <Tabs
+            className="gap-4"
+            onValueChange={(value) => {
+              setVerificationMethod(value as "totp" | "backup");
+              setFormError(null);
+            }}
+            value={verificationMethod}
+          >
+            {/* Columns follow the labels: two equal halves are too narrow for Spanish on a phone. */}
+            <TabsList className="grid w-full grid-cols-[auto_auto] justify-stretch">
+              <TabsTrigger className="text-xs sm:text-sm" value="totp">
+                <Shield aria-hidden="true" className="hidden sm:block" />
+                {t("auth.signIn.twoFactor.authenticatorApp")}
+              </TabsTrigger>
+              <TabsTrigger className="text-xs sm:text-sm" value="backup">
+                <Key aria-hidden="true" className="hidden sm:block" />
+                {t("auth.signIn.twoFactor.backupCode")}
+              </TabsTrigger>
+            </TabsList>
 
-        <TabsContent className="space-y-4" value="totp">
-          <div className="space-y-2 text-center">
-            <p className="text-muted-foreground text-sm">
-              {t("auth.signIn.twoFactor.totpDescription", {
-                defaultValue: "Enter the 6-digit code from your authenticator app",
-              })}
-            </p>
-          </div>
-          <form className="space-y-4" onSubmit={handleTotpSubmit}>
-            <div ref={totpContainerRef}>
-              <InputOTP
-                autoFocus
-                disabled={isLoading}
-                maxLength={6}
-                onChange={(value) => setTotpCode(value)}
-                pattern="[0-9]*"
-                value={totpCode}
-              >
-                <InputOTPGroup className="flex w-full justify-center">
-                  <InputOTPSlot index={0} />
-                  <InputOTPSlot index={1} />
-                  <InputOTPSlot index={2} />
-                </InputOTPGroup>
-                <InputOTPSeparator />
-                <InputOTPGroup className="flex w-full justify-center">
-                  <InputOTPSlot index={3} />
-                  <InputOTPSlot index={4} />
-                  <InputOTPSlot index={5} />
-                </InputOTPGroup>
-              </InputOTP>
-            </div>
-            <Button
-              className="w-full"
-              disabled={isLoading || totpCode.length !== TOTP_CODE_LENGTH}
-              type="submit"
-            >
-              {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t("auth.signIn.twoFactor.verifyCode", {
-                defaultValue: "Verify Code",
-              })}
-            </Button>
-          </form>
-        </TabsContent>
+            <TabsContent className="space-y-4" value="totp">
+              <p className="text-center text-muted-foreground text-sm">
+                {t("auth.signIn.twoFactor.totpDescription")}
+              </p>
+              <form className="space-y-4" onSubmit={handleTotpSubmit}>
+                <div className="space-y-2 text-center" ref={totpContainerRef}>
+                  <InputOTP
+                    aria-describedby={errorId}
+                    aria-invalid={formError !== null}
+                    aria-label={t("auth.signIn.twoFactor.totpInputLabel")}
+                    autoFocus
+                    containerClassName="justify-center"
+                    disabled={isLoading}
+                    maxLength={6}
+                    onChange={(value) => setTotpCode(value)}
+                    pattern="[0-9]*"
+                    value={totpCode}
+                  >
+                    <InputOTPGroup>
+                      <InputOTPSlot index={0} />
+                      <InputOTPSlot index={1} />
+                      <InputOTPSlot index={2} />
+                    </InputOTPGroup>
+                    <InputOTPSeparator />
+                    <InputOTPGroup>
+                      <InputOTPSlot index={3} />
+                      <InputOTPSlot index={4} />
+                      <InputOTPSlot index={5} />
+                    </InputOTPGroup>
+                  </InputOTP>
+                  <AuthFormError id={errorId} message={formError} />
+                </div>
+                <Button
+                  className="w-full"
+                  disabled={isLoading || totpCode.length !== TOTP_CODE_LENGTH}
+                  type="submit"
+                >
+                  {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t("auth.signIn.twoFactor.verifyCode")}
+                </Button>
+              </form>
+            </TabsContent>
 
-        <TabsContent className="space-y-4" value="backup">
-          <div className="space-y-2 text-center">
-            <p className="text-muted-foreground text-sm">
-              {t("auth.signIn.twoFactor.backupCodeDescription", {
-                defaultValue: "Enter one of your backup codes",
-              })}
-            </p>
-            <p className="text-amber-600 text-xs dark:text-amber-400">
-              {"⚠️"}{" "}
-              {t("auth.signIn.twoFactor.backupCodeWarning", {
-                defaultValue: "Each backup code can only be used once",
-              })}
-            </p>
-          </div>
-          <form className="space-y-4" onSubmit={handleBackupCodeSubmit}>
-            <div ref={backupContainerRef}>
-              <InputOTP
-                autoFocus
-                disabled={isLoading}
-                maxLength={11}
-                onChange={handleBackupCodeChange}
-                value={backupCode}
-              >
-                <InputOTPGroup className="flex w-full justify-center">
-                  <InputOTPSlot index={0} />
-                  <InputOTPSlot index={1} />
-                  <InputOTPSlot index={2} />
-                  <InputOTPSlot index={3} />
-                  <InputOTPSlot index={4} />
-                </InputOTPGroup>
-                <InputOTPSeparator>
-                  <span className="text-muted-foreground">{"-"}</span>
-                </InputOTPSeparator>
-                <InputOTPGroup className="flex w-full justify-center">
-                  <InputOTPSlot index={6} />
-                  <InputOTPSlot index={7} />
-                  <InputOTPSlot index={8} />
-                  <InputOTPSlot index={9} />
-                  <InputOTPSlot index={10} />
-                </InputOTPGroup>
-              </InputOTP>
-            </div>
-            <Button
-              className="w-full"
-              disabled={isLoading || !isValidBackupCode(backupCode)}
-              type="submit"
-            >
-              {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t("auth.signIn.twoFactor.verifyBackupCode", {
-                defaultValue: "Verify Backup Code",
-              })}
-            </Button>
-          </form>
-        </TabsContent>
-      </Tabs>
-
-      <AuthFormError message={formError} />
-
-      <Button
-        className="h-auto p-0 text-xs"
-        disabled={isLoading}
-        onClick={() => navigate(withNext("/auth/sign-in", location.search))}
-        variant="link"
-      >
-        {t("auth.signIn.backToSignIn")}
-      </Button>
-    </div>
+            <TabsContent className="space-y-4" value="backup">
+              <div className="space-y-2 text-center text-sm">
+                <p className="text-muted-foreground">
+                  {t("auth.signIn.twoFactor.backupCodeDescription")}
+                </p>
+                <p className="flex items-center justify-center gap-2">
+                  <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+                  {t("auth.signIn.twoFactor.backupCodeWarning")}
+                </p>
+              </div>
+              <form className="space-y-4" onSubmit={handleBackupCodeSubmit}>
+                <div className="space-y-2 text-center" ref={backupContainerRef}>
+                  <InputOTP
+                    aria-describedby={errorId}
+                    aria-invalid={formError !== null}
+                    aria-label={t("auth.signIn.twoFactor.backupCodeInputLabel")}
+                    autoFocus
+                    containerClassName="justify-center gap-1.5"
+                    disabled={isLoading}
+                    maxLength={11}
+                    onChange={handleBackupCodeChange}
+                    value={backupCode}
+                  >
+                    <InputOTPGroup>
+                      <InputOTPSlot index={0} />
+                      <InputOTPSlot index={1} />
+                      <InputOTPSlot index={2} />
+                      <InputOTPSlot index={3} />
+                      <InputOTPSlot index={4} />
+                    </InputOTPGroup>
+                    {/* The dash is typed too: its slot has to show focus like the others. */}
+                    <InputOTPSlot
+                      className="w-4 shrink-0 border-transparent"
+                      index={5}
+                      placeholder="-"
+                    />
+                    <InputOTPGroup>
+                      <InputOTPSlot index={6} />
+                      <InputOTPSlot index={7} />
+                      <InputOTPSlot index={8} />
+                      <InputOTPSlot index={9} />
+                      <InputOTPSlot index={10} />
+                    </InputOTPGroup>
+                  </InputOTP>
+                  <AuthFormError id={errorId} message={formError} />
+                </div>
+                <Button
+                  className="w-full"
+                  disabled={isLoading || !isValidBackupCode(backupCode)}
+                  type="submit"
+                >
+                  {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t("auth.signIn.twoFactor.verifyBackupCode")}
+                </Button>
+              </form>
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+        <CardFooter className="justify-center">
+          <Button
+            className="h-auto p-0"
+            disabled={isLoading}
+            onClick={() => navigate(withNext("/auth/sign-in", location.search))}
+            variant="link"
+          >
+            {t("auth.signIn.backToSignIn")}
+          </Button>
+        </CardFooter>
+      </Card>
+    </>
   );
 };
 

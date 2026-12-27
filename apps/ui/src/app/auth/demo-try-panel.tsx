@@ -1,4 +1,4 @@
-import { FlaskConical } from "lucide-react";
+import { ChevronDown, FlaskConical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { env } from "@/env";
 import { DEMO_TEST_CARDS, PROVIDER_LABELS } from "./demo-test-cards";
@@ -19,9 +19,9 @@ function PanelBody() {
         <p className="font-medium">
           {t("auth.demo.cardsTitle", { provider: PROVIDER_LABELS[provider] })}
         </p>
-        <ul className="mt-2 space-y-2">
+        <ul className="mt-2 divide-y border-y">
           {DEMO_TEST_CARDS[provider].map((card) => (
-            <li className="rounded-md border p-3" key={card.id}>
+            <li className="py-3" key={card.id}>
               <p className="font-medium">
                 {card.brand} {"·"}{" "}
                 {card.outcome === "approved"
@@ -58,10 +58,7 @@ export function DemoTryPanel({ variant }: DemoTryPanelProps) {
 
   if (variant === "brand") {
     return (
-      <section
-        aria-label={t("auth.demo.title")}
-        className="rounded-lg bg-background p-5 text-foreground"
-      >
+      <section aria-label={t("auth.demo.title")} className="border-rule border-t-4 pt-5">
         <p className="mb-3 flex items-center gap-2 font-semibold text-lg">
           <FlaskConical aria-hidden="true" className="size-5" />
           {t("auth.demo.title")}
@@ -72,10 +69,11 @@ export function DemoTryPanel({ variant }: DemoTryPanelProps) {
   }
 
   return (
-    <details className="rounded-lg border bg-card p-4 text-card-foreground">
+    <details className="group border-rule border-t-4 pt-4">
       <summary className="flex cursor-pointer items-center gap-2 font-semibold">
         <FlaskConical aria-hidden="true" className="size-4" />
         {t("auth.demo.title")}
+        <ChevronDown aria-hidden="true" className="ml-auto size-4 group-open:rotate-180" />
       </summary>
       <div className="mt-3">
         <PanelBody />

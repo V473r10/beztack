@@ -42,3 +42,12 @@ describe.each([
     expect(html).toContain(`<title>${pageTitleKey} | Acme Billing</title>`);
   });
 });
+
+describe("sign-in page", () => {
+  it("links to sign-up and the magic link only: password reset is not built", () => {
+    const html = renderToStaticMarkup(<SignIn />);
+
+    const hrefs = [...html.matchAll(/<a href="([^"]*)"/g)].map((match) => match[1]);
+    expect(hrefs).toEqual(["/auth/magic-link", "/auth/sign-up"]);
+  });
+});

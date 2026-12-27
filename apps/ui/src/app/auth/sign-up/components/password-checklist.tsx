@@ -12,7 +12,7 @@ type PasswordChecklistProps = {
 };
 
 const STATE_STYLES = {
-  met: "text-green-800 dark:text-green-400",
+  met: "text-foreground",
   pending: "text-muted-foreground",
   unmet: "text-destructive",
 } as const;

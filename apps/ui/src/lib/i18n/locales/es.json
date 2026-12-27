@@ -87,7 +87,6 @@
       "backToSignIn": "Volver a Iniciar Sesión",
       "button": "Iniciar Sesión",
       "description": "Ingresá tus credenciales para iniciar sesión en tu cuenta",
-      "forgotPassword": "¿Olvidaste tu contraseña?",
       "noAccount": "¿No tenés una cuenta?",
       "signUp": "Registrate",
       "title": "Bienvenido",
@@ -103,13 +102,14 @@
         "backupCodeWarning": "Cada código de recuperación se puede usar una sola vez",
         "verifyCode": "Verificar código",
         "verifyBackupCode": "Verificar código de recuperación",
+        "totpInputLabel": "Código de la app de autenticación",
+        "backupCodeInputLabel": "Código de recuperación",
         "pageTitle": "Autenticación de dos factores - {{appName}}"
       },
       "form": {
         "email": "Correo Electrónico",
         "password": "Contraseña",
-        "button": "Iniciar Sesión",
-        "forgotPassword": "¿Olvidaste tu contraseña?"
+        "button": "Iniciar Sesión"
       },
       "pageTitle": "Iniciar sesión - {{appName}}",
       "magicLink": "Entrar con un link por email"

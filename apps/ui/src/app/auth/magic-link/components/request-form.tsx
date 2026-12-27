@@ -3,10 +3,10 @@ import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useAppForm } from "@/components/ui/tanstack-form";
 import { focusFirstInvalidField } from "@/lib/form-errors";
 import { AuthFormError } from "../../auth-form-error";
+import { EmailField } from "../../email-field";
 import { useRequestMagicLink } from "../hooks/use-request-magic-link";
 
 const getFormSchema = (t: (key: string) => string) =>
@@ -54,23 +54,7 @@ export function MagicLinkRequestForm({ onSent }: MagicLinkRequestFormProps) {
       <form className="space-y-4" noValidate onSubmit={handleSubmit} ref={formRef}>
         <form.AppField name="email">
           {(field) => (
-            <field.FormItem deferErrors>
-              <field.FormLabel>{t("auth.magicLink.form.email")}</field.FormLabel>
-              <field.FormControl>
-                <Input
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  autoCorrect="off"
-                  disabled={isLoading}
-                  onBlur={field.handleBlur}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                  placeholder={t("form.email.placeholder")}
-                  type="email"
-                  value={field.state.value}
-                />
-              </field.FormControl>
-              <field.FormMessage />
-            </field.FormItem>
+            <EmailField disabled={isLoading} field={field} label={t("auth.magicLink.form.email")} />
           )}
         </form.AppField>
 

@@ -142,4 +142,13 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
-export { useAppForm, useFormContext, useFieldContext, withForm };
+export {
+  FormControl,
+  FormItem,
+  FormLabel,
+  FormMessage,
+  useAppForm,
+  useFormContext,
+  useFieldContext,
+  withForm,
+};

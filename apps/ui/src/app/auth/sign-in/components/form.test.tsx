@@ -32,4 +32,10 @@ describe("SignInForm", () => {
       expect(input).toContain("aria-describedby=");
     }
   });
+
+  it("has no 'Forgot password?' link while password reset is not built", () => {
+    const html = renderToStaticMarkup(<SignInForm />);
+
+    expect(html).not.toContain("<a ");
+  });
 });

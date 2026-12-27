@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,9 @@ import { useAppForm, useFieldContext } from "@/components/ui/tanstack-form";
 import { focusFirstInvalidField } from "@/lib/form-errors";
 import { AuthFormError } from "../../auth-form-error";
 import { submitSignUp } from "../../auth-submissions";
+import { EmailField } from "../../email-field";
+import { PasswordInput } from "../../password-input";
+import { DemoEmailHint } from "./demo-email-hint";
 import { PasswordChecklist } from "./password-checklist";
 import { PASSWORD_RULES } from "./password-rules";
 
@@ -45,6 +48,12 @@ function PasswordRules({ password }: { password: string }) {
   return (
     <PasswordChecklist id={formDescriptionId} password={password} showUnmet={errors.length > 0} />
   );
+}
+
+/** The demo's hint wired as the description of the email input, so screen readers read it with the field. */
+function EmailHint() {
+  const { formDescriptionId } = useFieldContext();
+  return <DemoEmailHint id={formDescriptionId} />;
 }
 
 export function SignUpForm() {
@@ -112,23 +121,9 @@ export function SignUpForm() {
 
         <form.AppField name="email">
           {(field) => (
-            <field.FormItem deferErrors>
-              <field.FormLabel>{t("form.email.label")}</field.FormLabel>
-              <field.FormControl>
-                <Input
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  autoCorrect="off"
-                  disabled={isLoading}
-                  onBlur={field.handleBlur}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                  placeholder={t("form.email.placeholder")}
-                  type="email"
-                  value={field.state.value}
-                />
-              </field.FormControl>
-              <field.FormMessage />
-            </field.FormItem>
+            <EmailField disabled={isLoading} field={field} label={t("form.email.label")}>
+              <EmailHint />
+            </EmailField>
           )}
         </form.AppField>
 
@@ -138,28 +133,17 @@ export function SignUpForm() {
             return (
               <field.FormItem deferErrors>
                 <field.FormLabel>{t("form.password.label")}</field.FormLabel>
-                <div className="relative">
-                  <field.FormControl>
-                    <Input
-                      autoComplete="new-password"
-                      className="pr-10"
-                      disabled={isLoading}
-                      onBlur={field.handleBlur}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      type={showPassword ? "text" : "password"}
-                      value={value}
-                    />
-                  </field.FormControl>
-                  <button
-                    aria-label={showPassword ? t("form.password.hide") : t("form.password.show")}
-                    className="-translate-y-1/2 absolute top-1/2 right-3 text-muted-foreground hover:text-foreground"
-                    onClick={() => setShowPassword(!showPassword)}
-                    tabIndex={-1}
-                    type="button"
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <field.FormControl>
+                  <PasswordInput
+                    autoComplete="new-password"
+                    disabled={isLoading}
+                    onBlur={field.handleBlur}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    isVisible={showPassword}
+                    onVisibleChange={setShowPassword}
+                    value={value}
+                  />
+                </field.FormControl>
                 <PasswordRules password={value} />
               </field.FormItem>
             );
@@ -170,28 +154,17 @@ export function SignUpForm() {
           {(field) => (
             <field.FormItem deferErrors>
               <field.FormLabel>{t("form.confirmPassword.label")}</field.FormLabel>
-              <div className="relative">
-                <field.FormControl>
-                  <Input
-                    autoComplete="new-password"
-                    className="pr-10"
-                    disabled={isLoading}
-                    onBlur={field.handleBlur}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    type={showPassword ? "text" : "password"}
-                    value={field.state.value}
-                  />
-                </field.FormControl>
-                <button
-                  aria-label={showPassword ? t("form.password.hide") : t("form.password.show")}
-                  className="-translate-y-1/2 absolute top-1/2 right-3 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowPassword(!showPassword)}
-                  tabIndex={-1}
-                  type="button"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <field.FormControl>
+                <PasswordInput
+                  autoComplete="new-password"
+                  disabled={isLoading}
+                  onBlur={field.handleBlur}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  isVisible={showPassword}
+                  onVisibleChange={setShowPassword}
+                  value={field.state.value}
+                />
+              </field.FormControl>
               <field.FormMessage />
             </field.FormItem>
           )}

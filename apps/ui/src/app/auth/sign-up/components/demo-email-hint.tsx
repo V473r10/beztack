@@ -1,11 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { env } from "@/env";
 
+type DemoEmailHintProps = {
+  /** The email input references it with `aria-describedby`. */
+  id?: string;
+};
+
 /**
  * The live demo's payment sandbox validates the email's domain, so addresses
  * like `you@test.test` cannot buy. Shown only in demo mode (docs/demo.md).
  */
-export function DemoEmailHint() {
+export function DemoEmailHint({ id }: DemoEmailHintProps) {
   const { t } = useTranslation();
 
   if (!env.VITE_DEMO_MODE) {
@@ -13,7 +18,7 @@ export function DemoEmailHint() {
   }
 
   return (
-    <p className="text-center text-muted-foreground text-xs" role="note">
+    <p className="text-muted-foreground text-sm" id={id} role="note">
       {t("auth.signUp.demoEmailHint")}
     </p>
   );

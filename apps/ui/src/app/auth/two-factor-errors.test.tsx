@@ -81,18 +81,36 @@ function Setup() {
   );
 }
 
+/** The code input of the open tab, by its accessible name. */
+function codeInput(name: string): HTMLInputElement {
+  const input = container.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+  if (!input) {
+    throw new Error(`No "${name}" input on the page`);
+  }
+  return input;
+}
+
+/** What screen readers read after the input's name, through `aria-describedby`. */
+function descriptionOf(input: HTMLInputElement): string | undefined {
+  return document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent;
+}
+
 describe("two-factor verification screens", () => {
   it("shows a translated login error instead of the server text", async () => {
     mocks.verifyTotp.mockResolvedValue({
       error: { code: "INVALID_CODE", message: "Raw English error" },
     });
     await render(<TwoFactor />);
+    expect(codeInput("Código de la app de autenticación").ariaInvalid).toBe("false");
     await act(async () =>
       container
         .querySelector("form")!
         .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
     );
     expect(container.textContent).toContain("Código TOTP inválido.");
+    const input = codeInput("Código de la app de autenticación");
+    expect(input.ariaInvalid).toBe("true");
+    expect(descriptionOf(input)).toContain("Código TOTP inválido.");
     expect(container.textContent).not.toContain("Raw English error");
   });
 
@@ -106,7 +124,7 @@ describe("two-factor verification screens", () => {
         .querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!
         .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
     });
-    const input = container.querySelector("input")!;
+    const input = codeInput("Código de recuperación");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
         input,
@@ -121,6 +139,8 @@ describe("two-factor verification screens", () => {
     );
     expect(mocks.verifyBackupCode).toHaveBeenCalled();
     expect(container.textContent).toContain("Código de recuperación inválido.");
+    expect(input.ariaInvalid).toBe("true");
+    expect(descriptionOf(input)).toContain("Código de recuperación inválido.");
     expect(container.textContent).not.toContain("Raw English error");
   });
 

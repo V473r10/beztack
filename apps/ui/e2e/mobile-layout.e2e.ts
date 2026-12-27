@@ -7,6 +7,8 @@ import { mockApi } from "./mock-api";
 /** Where the UI remembers an explicit language choice (`LANGUAGE_STORAGE_KEY` in `create-i18n.ts`). */
 const LANGUAGE_STORAGE_KEY = "i18nextLng";
 const SETTLE_TIMEOUT_MS = 15_000;
+/** `XXXXX-XXXXX`, the dash included. */
+const BACKUP_CODE_SLOTS = 11;
 
 /** First-run state of a returning visitor: the onboarding tours would otherwise cover the page. */
 const RETURNING_VISITOR_STORAGE = {
@@ -25,16 +27,45 @@ type AuditedRoute = {
   reach?: (page: Page) => Promise<void>;
 };
 
+/** Wider than a phone: the confirmation that names it has to wrap it. */
+const LONG_EMAIL =
+  "maximiliana.fernandez-etcheverry.facturacion@administracion.empresa-de-ejemplo.com.ar";
+
 /** "Check your email" replaces the magic link form once a link is sent. */
 async function requestMagicLink(page: Page): Promise<void> {
   const email = page.locator('input[type="email"]');
-  await email.fill("ada@example.com");
+  await email.fill(LONG_EMAIL);
   await email.press("Enter");
   await expect(email).toHaveCount(0);
 }
 
+/** The demo panel is closed on phones; its test cards only take space once it is open. */
+async function openDemoPanel(page: Page): Promise<void> {
+  await page.locator("summary").click();
+  await expect(page.locator("details code").first()).toBeVisible();
+}
+
+/** The backup code is the widest input of the auth pages: 10 characters and a dash on one line. */
+async function openBackupCodeTab(page: Page): Promise<void> {
+  await page.getByRole("tab").nth(1).click();
+  await expect(page.locator("[data-slot=input-otp-slot]")).toHaveCount(BACKUP_CODE_SLOTS);
+}
+
 const ROUTES: AuditedRoute[] = [
   { name: "sign-in", path: "/auth/sign-in", signedIn: false },
+  {
+    name: "sign-in, demo panel open",
+    path: "/auth/sign-in",
+    signedIn: false,
+    reach: openDemoPanel,
+  },
+  { name: "two-factor", path: "/auth/sign-in/two-factor", signedIn: false },
+  {
+    name: "two-factor backup code",
+    path: "/auth/sign-in/two-factor",
+    signedIn: false,
+    reach: openBackupCodeTab,
+  },
   { name: "sign-up", path: "/auth/sign-up", signedIn: false },
   { name: "magic-link", path: "/auth/magic-link", signedIn: false },
   {
