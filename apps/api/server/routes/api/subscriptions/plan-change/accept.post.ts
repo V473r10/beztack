@@ -46,6 +46,15 @@ const planChangeAcceptSchema = z.object({
   targetTierId: z.enum(TIER_IDS).optional(),
   targetBillingCadence: z.enum(["monthly", "yearly"]),
   organizationId: z.string().min(1).optional(),
+  /** What the preview showed. When sent, a different price is refused with 409. */
+  confirmedPrice: z
+    .object({
+      direction: z.enum(["upgrade", "downgrade", "cadence_change"]),
+      amount: z.number().int().nonnegative(),
+      fullAmount: z.number().int().nonnegative(),
+      currency: z.string().min(1),
+    })
+    .optional(),
 });
 
 type PlanChangeAcceptRequest = z.infer<typeof planChangeAcceptSchema>;
@@ -309,6 +318,7 @@ export default defineEventHandler(async (event) => {
         billingCadence: body.targetBillingCadence,
       },
       store: createPlanChangeStore({ auth, provider }),
+      confirmedPrice: body.confirmedPrice,
     });
 
     return {

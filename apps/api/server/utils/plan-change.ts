@@ -143,6 +143,12 @@ export type PlanChangePreview = {
   };
 };
 
+/** The part of a Plan change preview the person confirmed. */
+export type PlanChangeConfirmedPrice = Pick<
+  PlanChangePreview["firstPayment"],
+  "amount" | "currency" | "fullAmount"
+> & { direction: PlanChangeDirection };
+
 /**
  * What an App admin's Plan change does: an Admin tier override. It takes
  * effect immediately, charges nothing and leaves real Subscriptions untouched,
@@ -376,7 +382,9 @@ export type PlanChangeErrorCode =
   | "not_a_plan_change"
   | "not_retryable"
   | "payment_integration_mismatch"
+  | "price_changed"
   | "provider_did_not_apply"
+  | "upgrade_unavailable"
   | "unsupported_billing_cadence"
   | "unsupported_cadence_change"
   | "unauthorized_plan_change";
@@ -720,7 +728,7 @@ function measureCurrentPeriod(
 }
 
 /**
- * The value of the unused part of the current period. It is based on what was
+ * The credit for `daysRemaining` unused days of the current period. It is based on what was
  * actually charged for the period, falling back to the catalog price only when
  * the provider does not report the charge.
  */
@@ -728,6 +736,7 @@ function calculateUpgradeCredit(input: {
   currentPeriod: PlanChangePreview["currentPeriod"];
   currentPlan: PlanChangeCatalogPlan;
   currentSubscription: PlanChangeCurrentSubscription;
+  daysRemaining: number;
 }): number {
   if (!input.currentPeriod) {
     return 0;
@@ -736,7 +745,8 @@ function calculateUpgradeCredit(input: {
   const charged = input.currentSubscription.currentPeriodChargedAmount;
   const periodAmount =
     typeof charged === "number" && charged > 0 ? charged : input.currentPlan.price.amount;
-  const { daysRemaining, totalDays } = input.currentPeriod;
+  const { totalDays } = input.currentPeriod;
+  const daysRemaining = Math.min(input.daysRemaining, totalDays);
 
   // Integers only. Rounding: nearest minor unit, ties away from zero, the same
   // rule the payment adapters and the preview share (ADR 0007).
@@ -777,13 +787,16 @@ export async function previewPlanChange(
     };
   }
 
-  return priceSubscriptionPlanChange(input);
+  const { preview } = await priceSubscriptionPlanChange(input);
+  return preview;
 }
 
 /** Prices a real Plan change against the Current Subscription. */
-async function priceSubscriptionPlanChange(
-  input: PreviewPlanChangeInput,
-): Promise<PlanChangePreview> {
+async function priceSubscriptionPlanChange(input: PreviewPlanChangeInput): Promise<{
+  preview: PlanChangePreview;
+  /** The first Payment a preview showed while the period had one more day left. */
+  amountOneDayEarlier: number;
+}> {
   const [currentSubscription, catalogPlans] = await Promise.all([
     input.store.findCurrentSubscription({
       membershipTarget: input.membershipTarget,
@@ -820,15 +833,22 @@ async function priceSubscriptionPlanChange(
   const direction = classifyPlanChange(currentPlan, targetPlan);
   const currentPeriod = measureCurrentPeriod(currentSubscription, input.now?.() ?? new Date());
   // The credit can never exceed the first Payment it discounts.
-  const credit =
+  const creditWith = (daysRemaining: number) =>
     direction === "upgrade"
       ? Math.min(
-          calculateUpgradeCredit({ currentPeriod, currentPlan, currentSubscription }),
+          calculateUpgradeCredit({
+            currentPeriod,
+            currentPlan,
+            currentSubscription,
+            daysRemaining,
+          }),
           targetPlan.price.amount,
         )
       : 0;
+  const daysRemaining = currentPeriod?.daysRemaining ?? 0;
+  const credit = creditWith(daysRemaining);
 
-  return {
+  const preview: PlanChangePreview = {
     kind: "plan-change-preview",
     direction,
     membershipTarget: input.membershipTarget,
@@ -845,6 +865,37 @@ async function priceSubscriptionPlanChange(
       fullAmount: targetPlan.price.amount,
     },
   };
+  return {
+    preview,
+    amountOneDayEarlier: targetPlan.price.amount - creditWith(daysRemaining + 1),
+  };
+}
+
+/**
+ * Refuses to accept a price other than the one the person confirmed. The plan
+ * price, the currency and the direction must be the same. With those equal,
+ * time alone moves the first Payment only in steps of one day of credit, so
+ * the amount must be today's or the one from a day earlier, to the minor unit:
+ * a preview confirmed just after the day turned still goes through, and any
+ * other difference is a real change to review.
+ */
+function assertConfirmedPrice(
+  priced: { preview: PlanChangePreview; amountOneDayEarlier: number },
+  confirmed: PlanChangeConfirmedPrice,
+): void {
+  const { direction, firstPayment } = priced.preview;
+  const isSamePrice =
+    confirmed.direction === direction &&
+    confirmed.currency === firstPayment.currency &&
+    confirmed.fullAmount === firstPayment.fullAmount &&
+    (confirmed.amount === firstPayment.amount || confirmed.amount === priced.amountOneDayEarlier);
+  if (!isSamePrice) {
+    fail(
+      "price_changed",
+      "The price of this Plan change is no longer the one that was confirmed",
+      HTTP_CONFLICT,
+    );
+  }
 }
 
 function assertPaymentAdapterMatches(input: {
@@ -870,6 +921,8 @@ function assertPaymentAdapterMatches(input: {
 export async function acceptPlanChange(
   input: PreviewPlanChangeInput & {
     paymentAdapter: PlanChangePaymentAdapter;
+    /** What the preview showed. Without it, the change is accepted at today's price. */
+    confirmedPrice?: PlanChangeConfirmedPrice;
   },
 ): Promise<PlanChangeAcceptance> {
   assertPaymentAdapterMatches({
@@ -880,7 +933,11 @@ export async function acceptPlanChange(
 
   // Accepting always changes the real Subscription. App admins reach the
   // Admin tier override through the route, never through this function.
-  const preview = await priceSubscriptionPlanChange(input);
+  const priced = await priceSubscriptionPlanChange(input);
+  const { preview } = priced;
+  if (input.confirmedPrice) {
+    assertConfirmedPrice(priced, input.confirmedPrice);
+  }
   if (preview.direction === "upgrade") {
     const confirmation = await input.paymentAdapter.confirmUpgrade({
       actor: input.actor,

@@ -1,8 +1,9 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { replaceTextFile } from "./disk.js";
 import type { TemplateManifest } from "./types.js";
 
-const MANIFEST_FILE = "beztack.template.json";
+export const MANIFEST_FILE = "beztack.template.json";
 
 const DEFAULT_MANIFEST: TemplateManifest = {
   templateId: "beztack-core",
@@ -44,9 +45,11 @@ export async function writeManifest(
   workspaceRoot: string,
   manifest: TemplateManifest,
 ): Promise<void> {
-  const manifestPath = getManifestPath(workspaceRoot);
-  const normalized = normalizeManifest(manifest);
-  await writeFile(manifestPath, `${JSON.stringify(normalized, null, 2)}\n`, "utf-8");
+  await replaceTextFile(getManifestPath(workspaceRoot), serializeManifest(manifest));
+}
+
+export function serializeManifest(manifest: TemplateManifest): string {
+  return `${JSON.stringify(normalizeManifest(manifest), null, 2)}\n`;
 }
 
 function normalizeManifest(input: Partial<TemplateManifest>): TemplateManifest {

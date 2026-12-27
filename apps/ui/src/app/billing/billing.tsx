@@ -50,6 +50,7 @@ export default function Billing() {
     currentTier,
     tierConfig,
     isLoading,
+    isChangingPlan,
     error,
     upgradeToTier,
     openBillingPortal,
@@ -80,7 +81,9 @@ export default function Billing() {
     );
   }
 
-  if (isLoading || !tierConfig) {
+  // The dashboard stays while a Plan change is accepted: its dialog is open, and
+  // has to be there to show a price that changed.
+  if ((isLoading && !isChangingPlan) || !tierConfig) {
     return (
       <div className="container mx-auto px-4 py-8">
         <BillingHeader />
@@ -136,7 +139,7 @@ export default function Billing() {
     try {
       await upgradeToTier(tierId, billingPeriod);
     } catch {
-      // Error is handled by the upgradeToTier function's internal error handling
+      // The Membership context reports checkout errors.
     }
   };
 

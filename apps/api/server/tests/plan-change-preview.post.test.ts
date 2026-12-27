@@ -63,6 +63,7 @@ describe("POST /api/subscriptions/plan-change/preview", () => {
     mocks.env.SUBSCRIPTION_MODE = "user";
     mocks.ensurePaymentProvider.mockResolvedValue({
       provider: "mercadopago",
+      capabilities: { planUpgrade: true },
       listSubscriptions: vi.fn(),
     });
     mocks.requireAuth.mockResolvedValue({
@@ -71,6 +72,34 @@ describe("POST /api/subscriptions/plan-change/preview", () => {
         email: "billing@example.com",
       },
       session: {},
+    });
+  });
+
+  describe("while the provider's Upgrades are closed", () => {
+    const request = async (direction: string) => {
+      mocks.ensurePaymentProvider.mockResolvedValue({
+        provider: "mercadopago",
+        capabilities: { planUpgrade: false },
+        listSubscriptions: vi.fn(),
+      });
+      mocks.previewPlanChange.mockResolvedValue({ kind: "plan-change-preview", direction });
+      mocks.readBody.mockResolvedValue({ targetTierId: "pro", targetBillingCadence: "monthly" });
+      const handler = (await import("../routes/api/subscriptions/plan-change/preview.post"))
+        .default as (event: unknown) => Promise<unknown>;
+      return handler({});
+    };
+
+    it("refuses to preview an Upgrade nobody could accept", async () => {
+      await expect(request("upgrade")).rejects.toMatchObject({
+        data: { code: "upgrade_unavailable" },
+        statusCode: 409,
+      });
+    });
+
+    it("still previews a Downgrade", async () => {
+      await expect(request("downgrade")).resolves.toMatchObject({
+        planChangePreview: { direction: "downgrade" },
+      });
     });
   });
 

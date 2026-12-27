@@ -3,6 +3,8 @@ import { ApiError } from "./api-client";
 
 const ORGANIZATION_REQUIRED = "organization_required";
 const GENERIC_REQUEST_FAILED = "Request failed";
+const PRICE_CHANGED = "price_changed";
+const UPGRADE_UNAVAILABLE = "upgrade_unavailable";
 const CONFLICT = 409;
 const TOO_MANY_REQUESTS = 429;
 const CLIENT_ERROR_MIN = 400;
@@ -28,6 +30,16 @@ export function isOrganizationRequiredError(error: unknown): boolean {
     error.statusCode === CONFLICT &&
     readErrorCode(error) === ORGANIZATION_REQUIRED
   );
+}
+
+/** The API refused a Plan change whose price is no longer the one confirmed. */
+export function isPriceChangedError(error: unknown): boolean {
+  return readErrorCode(error) === PRICE_CHANGED;
+}
+
+/** The API refused an Upgrade because the Payment provider's Upgrades are closed. */
+export function isUpgradeUnavailableError(error: unknown): boolean {
+  return readErrorCode(error) === UPGRADE_UNAVAILABLE;
 }
 
 /** The API answered 429: the Payment provider (or the API itself) is rate-limiting. */

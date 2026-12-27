@@ -6,7 +6,7 @@ CLI to create and configure Beztack monorepo projects.
 
 - 🚀 **Project scaffolding**: Create new Beztack projects from template
 - 🎯 **Optional modules**: Select only the modules you need
-- �️ **Interactive UI**: Beautiful CLI interface with `@clack/prompts`
+- 🖥️ **Interactive UI**: Beautiful CLI interface with `@clack/prompts`
 - 🧹 **Auto cleanup**: Removes unused dependencies, files, and code
 - 🔄 **Codemods**: Automatically updates imports and references
 - 📦 **Smart install**: Single `pnpm install` at the end
@@ -57,6 +57,20 @@ pnpm dlx beztack template apply --dry-run
 pnpm dlx beztack template rollback --snapshot <id>
 pnpm dlx beztack template inspect --port 3434
 ```
+
+`apps/api/file-kinds.ts` and `apps/ui/src/theme.css` belong to your project: `apply`
+creates each one when it is missing and never overwrites it. This needs `beztack` 0.2.0 or
+later; 0.1.0 can overwrite them without reporting a conflict.
+
+`apply` deletes a file only when the Template removed it, `.beztack/origin.json` lists it, and
+your project has not changed it since. If you changed it, it is kept and reported as a conflict.
+Other files only your project has are kept and listed in the report. 0.1.0 deletes them.
+
+Without a readable `.beztack/origin.json`, `apply` deletes nothing, but replaces every file that
+differs from the Template's. Mark the paths you changed `custom-owned` in `beztack.template.json`.
+
+`rollback` removes only files that `apply` added and you did not change. It keeps and lists what you
+created since, and exits with an error if it could not restore a file.
 
 Template cache flags:
 
