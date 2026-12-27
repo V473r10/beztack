@@ -60,6 +60,14 @@ The prototype writes these files in your workspace:
 `apply` takes a snapshot first and restores it if applying fails. Paths marked `custom-owned`
 are reported as conflicts and need a manual review.
 
+`apply` also deletes files that only your project has, unless Git ignores them. Read the `[delete]`
+lines in `beztack-sync-report.md` after `plan`, and mark your own folders `custom-owned` in
+`beztack.template.json` before you apply:
+
+```json
+{ "strategyByPath": { "**": "mixed", "apps/ui/src/features/my-feature/**": "custom-owned" } }
+```
+
 Two files belong to your project whatever the manifest says. The Template ships a first copy, and
 `apply` creates it when it is missing but never overwrites it:
 
@@ -71,8 +79,9 @@ Two files belong to your project whatever the manifest says. The Template ships 
 
 Before a project's first update with its own `theme.css`:
 
-- Use a CLI version that protects these files. `beztack` 0.1.0 on npm does not know about them and
-  can overwrite `theme.css` without reporting a conflict. Until a newer version is published, run
-  Template Sync from the Beztack repository.
+- Use `beztack` 0.2.0 or later. Version 0.1.0 does not know about these files and can overwrite
+  `theme.css` without reporting a conflict. Name the version, as in
+  `pnpm dlx beztack@0.2.0 template plan`: without one, pnpm can run an older copy for a while
+  after a release.
 - After the update, check that `apps/ui/package.json` still has the font packages your `theme.css`
   imports. An update can replace that file, and the UI build then fails with `Can't resolve`.

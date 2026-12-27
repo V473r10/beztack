@@ -1,7 +1,10 @@
 name: Release
 
 permissions:
-  contents: write
+  contents: read
+  # npm trusted publishing. pnpm falls back to NPM_TOKEN when a package has no
+  # trusted publisher on npmjs.com.
+  id-token: write
 
 on:
   push:
@@ -13,19 +16,24 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+
+      - name: Check that the tag matches the CLI version
+        run: |
+          version="v$(node -p 'require("./packages/cli/package.json").version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match packages/cli, which is at $version"
+            exit 1
+          fi
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 11
 
       - name: Set node
         uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: 22
           cache: "pnpm"
           registry-url: "https://registry.npmjs.org"
 
