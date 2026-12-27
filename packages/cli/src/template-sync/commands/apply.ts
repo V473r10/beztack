@@ -8,7 +8,7 @@ import { ensureTemplateRoot, resolveTemplateRoot } from "../core/post-checks.js"
 import { writePlanReport } from "../core/report.js";
 import { createSnapshot, rollbackSnapshot } from "../core/snapshot.js";
 import { readTemplateVersion } from "../core/template-version.js";
-import { describeFailedRollback } from "./rollback.js";
+import { describeFailedRollback, describeKept } from "./rollback.js";
 
 interface ApplyOptions {
   workspaceRoot: string;
@@ -87,11 +87,19 @@ export async function runApply(options: ApplyOptions): Promise<void> {
       throw error;
     }
     const message = error instanceof Error ? error.message : String(error);
-    const rollback = await rollbackSnapshot(options.workspaceRoot, snapshotId);
+    const rollback = await rollbackSnapshot(options.workspaceRoot, snapshotId).catch(
+      (rollbackError: unknown) => {
+        const reason = rollbackError instanceof Error ? rollbackError.message : rollbackError;
+        throw new Error(`Apply failed: ${message}\nNothing was restored: ${reason}`, {
+          cause: error,
+        });
+      },
+    );
+    process.stdout.write(describeKept(rollback));
     throw new Error(
       rollback.failed.length > 0
         ? `Apply failed: ${message}\n${describeFailedRollback(snapshotId, rollback)}`
-        : `Apply failed: ${message}\nEverything was restored from snapshot ${snapshotId}.`,
+        : `Apply failed: ${message}\nEverything it changed was restored from snapshot ${snapshotId}.`,
       { cause: error },
     );
   }

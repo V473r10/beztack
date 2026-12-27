@@ -6,6 +6,7 @@ import { replaceTextFile } from "./disk.js";
 export const ORIGIN_FILE = ".beztack/origin.json";
 
 export interface OriginFileEntry {
+  /** Empty when the file is the project's own and only happened to match the Template's. */
   projectHash: string;
   templateHash: string;
 }
@@ -33,6 +34,11 @@ export function hashContent(content: string | Buffer): string {
 
 export function isProvenOrigin(origin: Origin): boolean {
   return origin.version === ORIGIN_VERSION;
+}
+
+/** The hash to record for a file that `apply` found or updated, not one it added. */
+export function recordedProjectHash(entry: OriginFileEntry | undefined, hash: string): string {
+  return entry?.projectHash ? hash : "";
 }
 
 /** Returns null when there is no record, or none this version can read. */

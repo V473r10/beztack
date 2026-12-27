@@ -58,6 +58,13 @@ function planChange(change: PlannedChange): PlannedChange {
     return { ...change, conflictReason: "custom-owned path must be reviewed manually" };
   }
 
+  if (change.templateLink !== undefined) {
+    return {
+      ...change,
+      conflictReason: `the Template now has a symbolic link at ${change.templateLink}, which an update never copies, so the file was kept`,
+    };
+  }
+
   if (change.type === "delete" && change.userModified) {
     return {
       ...change,

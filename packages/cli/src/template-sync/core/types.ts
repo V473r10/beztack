@@ -26,6 +26,8 @@ export interface FileChange {
   userModified?: boolean;
   /** Delete only: the origin record does not show that the file came from the Template. */
   projectOnly?: boolean;
+  /** Delete only: the Template has a symbolic link here, or in place of this parent folder. */
+  templateLink?: string;
   /** Add only: what sits at the path, or in place of one of its parent folders. */
   blocker?: PathBlocker;
 }

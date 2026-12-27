@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createProject } from "../../create.js";
@@ -112,6 +112,38 @@ describe("files the Template does not have", () => {
     expect(printed()).toContain("Conflicts: 0");
     expect(report).toMatch(/## Kept project-only files\n\n- mine\.ts\n/);
     expect(report).not.toContain("[delete]");
+  });
+
+  it("keeps the project's own file after the Template shipped the same one for a while", async () => {
+    const workspace = await tree({ "same.ts": "same\n", ...originOf({}) });
+    await apply(workspace, await tree({ "same.ts": "same\n" }));
+    await apply(workspace, await tree({ "same.ts": "same\n", "b.ts": "b\n" }));
+
+    const { report } = await apply(workspace, await tree({ "b.ts": "b\n" }));
+
+    expect(await readFile(join(workspace, "same.ts"), "utf-8")).toBe("same\n");
+    expect(report).toMatch(/## Kept project-only files\n\n- same\.ts\n/);
+  });
+
+  it("keeps that file too when the Template changed it in between", async () => {
+    const workspace = await tree({ "same.ts": "same\n", ...originOf({}) });
+    await apply(workspace, await tree({ "same.ts": "same\n" }));
+    await apply(workspace, await tree({ "same.ts": "v2\n" }));
+
+    await apply(workspace, await tree({ "b.ts": "b\n" }));
+
+    expect(existsSync(join(workspace, "same.ts"))).toBe(true);
+  });
+
+  it("does not take a file the Template turned into a symbolic link for a removed one", async () => {
+    const workspace = await tree({ "a.ts": "a\n", ...originOf({ "a.ts": "a\n" }) });
+    const template = await tree({ "b.ts": "a\n" });
+    await symlink("b.ts", join(template, "a.ts"));
+
+    const { report } = await apply(workspace, template);
+
+    expect(existsSync(join(workspace, "a.ts"))).toBe(true);
+    expect(report).toMatch(/## Conflicts\n\n- a\.ts: .*symbolic link/);
   });
 
   it("leaves custom-owned paths as conflicts, even untouched ones", async () => {

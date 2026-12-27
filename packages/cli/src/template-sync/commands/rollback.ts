@@ -19,15 +19,11 @@ export async function runRollback(options: RollbackOptions): Promise<void> {
   if (result.isOldSnapshot) {
     process.stdout.write(
       `Snapshot ${snapshotId} was taken by beztack 0.1.0, which did not record whether it finished ` +
-        "or which files it added. No file was removed, and .beztack/origin.json was not restored: " +
+        "or which files it added. No file was removed, files Git ignores were left as they are, and .beztack/origin.json was not restored: " +
         "bring that file back from Git.\n",
     );
   }
-  if (result.kept.length > 0) {
-    process.stdout.write(
-      `Kept ${result.kept.length} files created or changed since the snapshot:\n${toList(result.kept)}`,
-    );
-  }
+  process.stdout.write(describeKept(result));
   if (result.failed.length > 0) {
     throw new Error(describeFailedRollback(snapshotId, result));
   }
@@ -44,6 +40,13 @@ export function describeFailedRollback(snapshotId: string, result: RollbackResul
     `Rollback from snapshot ${snapshotId} is not complete. Everything else was restored. ` +
     `Fix these paths and run it again:\n${toList(result.failed.map(({ path, reason }) => `${path}: ${reason}`))}`
   );
+}
+
+/** Empty when nothing was kept. */
+export function describeKept({ kept }: RollbackResult): string {
+  return kept.length > 0
+    ? `Kept ${kept.length} files created or changed since the snapshot:\n${toList(kept)}`
+    : "";
 }
 
 function toList(lines: string[]): string {

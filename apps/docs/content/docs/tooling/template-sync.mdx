@@ -59,8 +59,8 @@ The prototype writes these files in your workspace:
 
 `apply` takes a snapshot first and restores it if applying fails. Paths marked `custom-owned`
 are reported as conflicts and need a manual review. `apply` also leaves these alone and reports a
-conflict: symbolic links and anything behind one, files Git ignores that differ from the Template's,
-and files with a protected zone the Template dropped.
+conflict: symbolic links and anything behind one, in your project or in the Template, files Git
+ignores that differ from the Template's, and files with a protected zone the Template dropped.
 
 `rollback` puts back every file in the snapshot and removes only the files that `apply` added and you
 did not change. Files you created since are kept and listed, and files Git ignores are not touched.
@@ -70,8 +70,9 @@ snapshot taken by version 0.1.0 can be restored too, but nothing is removed and
 
 From `beztack` 0.2.0, `apply` deletes a file only when the Template removed it, `.beztack/origin.json`
 shows it came from the Template, and your project has not changed it since. If you changed it, it is
-kept and reported as a conflict. Files the record does not list are kept too, and
-`beztack-sync-report.md` lists them under "Kept project-only files". Version 0.1.0 deletes them.
+kept and reported as a conflict. Files the record does not list are kept too, even if the Template
+once shipped the same file, and `beztack-sync-report.md` lists them under "Kept project-only files".
+Version 0.1.0 deletes them.
 
 Commit `.beztack/origin.json`: `apply` updates it, and `rollback` restores it. A record written by
 version 0.1.0 also lists files that never came from the Template, so the first `apply` with it

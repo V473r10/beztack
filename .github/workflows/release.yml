@@ -74,6 +74,7 @@ jobs:
 
       - name: Publish the versions npm does not have yet
         run: |
+          set -o pipefail
           for tarball in ./beztack-*.tgz ./create-beztack-*.tgz; do
             path=$(tar -xzOf "$tarball" package/package.json | jq -r '"\(.name)/\(.version)"')
             status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$path")

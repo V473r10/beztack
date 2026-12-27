@@ -75,6 +75,35 @@ describe("which snapshots rollback accepts", () => {
 });
 
 describe("what rollback removes and keeps", () => {
+  it("leaves files Git ignores alone in a 0.1.0 snapshot, which copied them", async () => {
+    const workspace = await tree({ ...V2, ".gitignore": ".env\n", ".env": "S=2\n" });
+    gitInit(workspace);
+    await symlink(await tree({ "x.ts": "outside\n" }), join(workspace, "linked"));
+    await write(join(workspace, ".beztack/snapshots/old"), {
+      ...V1,
+      ".env": "S=1\n",
+      "linked/x.ts": "old\n",
+    });
+
+    await expect(rollback(workspace, "old")).rejects.toThrow(/linked is a symbolic link/);
+
+    expect(await read(workspace, ".env")).toBe("S=2\n");
+    expect(await read(workspace, "a.ts")).toBe("v1\n");
+  });
+
+  it("lists a file the update added and its new .gitignore ignores", async () => {
+    const workspace = await tree({ ...V1, ...originOf(V1) });
+    gitInit(workspace);
+    const template = await tree({ ...V2, ".gitignore": "gen.ts\n", "gen.ts": "t\n" });
+    const { snapshot } = await apply(workspace, template);
+    expect(await read(workspace, "gen.ts")).toBe("t\n");
+
+    await rollback(workspace, snapshot);
+
+    expect(await read(workspace, "gen.ts")).toBe("t\n");
+    expect(printed()).toMatch(/Kept 1 [\s\S]*gen\.ts/);
+  });
+
   it("removes what apply added, and keeps and lists what the project created since", async () => {
     const { workspace, snapshot } = await updated(
       {},
@@ -173,11 +202,12 @@ describe("rollback when something is in the way", () => {
       "ro/c.ts": "v1\n",
       ...originOf({ ...V1, "ro/c.ts": "v1\n" }),
     });
-    await chmod(join(workspace, "ro/c.ts"), 0o444);
+    await chmod(join(workspace, "ro"), 0o555);
 
     await expect(
       apply(workspace, await tree({ ...V2, "added.ts": "t\n", "ro/c.ts": "v2\n" })),
     ).rejects.toThrow(/snapshot \d{4}-/i);
+    await chmod(join(workspace, "ro"), 0o755);
 
     expect(await read(workspace, "a.ts")).toBe("v1\n");
     expect(existsSync(join(workspace, "added.ts"))).toBe(false);

@@ -1,7 +1,7 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { findPathBlocker, removeEmptyFolders } from "./disk.js";
-import { hashContent, writeOrigin } from "./origin.js";
+import { chmod, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { findPathBlocker, removeEmptyFolders, replaceFile } from "./disk.js";
+import { hashContent, recordedProjectHash, writeOrigin } from "./origin.js";
 import type { PlannedChange, UpdatePlan } from "./types.js";
 
 interface ApplyInput {
@@ -42,7 +42,9 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
         // The Template's content on both sides: a file that kept a protected zone
         // of the project then counts as changed, and is never deleted as untouched.
         const hash = hashContent(templateContentOf(change));
-        files[change.path] = { projectHash: hash, templateHash: hash };
+        const projectHash =
+          change.type === "add" ? hash : recordedProjectHash(files[change.path], hash);
+        files[change.path] = { projectHash, templateHash: hash };
       }
       await writeOrigin(workspaceRoot, { ...plan.nextOrigin, files });
     }
@@ -74,8 +76,12 @@ async function writeChange(workspaceRoot: string, change: PlannedChange): Promis
     throw new Error(`Cannot write ${change.path}: ${blocker.path} is in the way`);
   }
 
-  await mkdir(dirname(destination), { recursive: true });
-  await writeFile(destination, change.mergedContent ?? templateContentOf(change));
+  await replaceFile(destination, async (temporaryPath) => {
+    await writeFile(temporaryPath, change.mergedContent ?? templateContentOf(change));
+    if (change.type === "modify") {
+      await chmod(temporaryPath, (await stat(destination)).mode);
+    }
+  });
 }
 
 function templateContentOf(change: PlannedChange): string | Buffer {

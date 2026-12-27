@@ -4,7 +4,14 @@ import { isTemplateExcludedPath } from "../../template-excludes.js";
 import { isBinaryFileContent } from "../../utils/file-content.js";
 import { findPathBlocker } from "./disk.js";
 import { filterGitIgnoredFiles } from "./git-ignored.js";
-import { hashContent, isProvenOrigin, ORIGIN_VERSION, type Origin, readOrigin } from "./origin.js";
+import {
+  hashContent,
+  isProvenOrigin,
+  ORIGIN_VERSION,
+  type Origin,
+  readOrigin,
+  recordedProjectHash,
+} from "./origin.js";
 import type { FileChange } from "./types.js";
 
 const EXCLUDED_SEGMENTS = new Set([
@@ -73,10 +80,12 @@ export async function computeDiff(
 
     if (currentFile !== undefined && templateFile === undefined) {
       const projectHash = proven ? origin.files[path]?.projectHash : undefined;
+      const inTemplate = await findPathBlocker(templateRoot, path);
       changes.push({
         ...createDeleteChange(path, currentFile),
-        projectOnly: typeof projectHash !== "string",
-        userModified: typeof projectHash === "string" && projectHash !== currentFile.rawHash,
+        projectOnly: !projectHash,
+        userModified: Boolean(projectHash) && projectHash !== currentFile.rawHash,
+        templateLink: inTemplate?.kind === "symlink" ? inTemplate.path : undefined,
       });
       continue;
     }
@@ -91,7 +100,8 @@ export async function computeDiff(
 
     if (!hasChanged) {
       if (nextOrigin) {
-        nextOrigin.files[path] = { projectHash: currentFile.rawHash, templateHash };
+        const projectHash = recordedProjectHash(nextOrigin.files[path], currentFile.rawHash);
+        nextOrigin.files[path] = { projectHash, templateHash };
       }
       continue;
     }

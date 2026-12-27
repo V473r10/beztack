@@ -19,7 +19,7 @@ interface SnapshotRecord {
 }
 
 export interface RollbackResult {
-  /** Files created since the snapshot, other than by the apply that took it. */
+  /** Files created since the snapshot that rollback did not remove, with the reason if not obvious. */
   kept: string[];
   failed: { path: string; reason: string }[];
   /** Taken by 0.1.0, which recorded neither what it added nor whether it finished. */
@@ -34,6 +34,14 @@ export async function createSnapshot(
   workspaceRoot: string,
   added: Record<string, string> = {},
 ): Promise<string> {
+  const blocker = await findPathBlocker(workspaceRoot, SNAPSHOT_DIR);
+  if (blocker && blocker.kind !== "folder") {
+    const what = blocker.kind === "symlink" ? "a symbolic link" : "a file";
+    throw new Error(
+      `${blocker.path} is ${what}, not a folder, so no snapshot can be kept there. Nothing was changed.`,
+    );
+  }
+
   const id = new Date().toISOString().replaceAll(":", "-");
   const files = await listProjectFiles(workspaceRoot);
   // `apply` updates the origin record, so a rollback must bring it back too.
@@ -91,7 +99,17 @@ export async function rollbackSnapshot(
     }
   }
 
-  for (const path of files) {
+  const listed = new Set(present);
+  for (const path of Object.keys(record?.added ?? {})) {
+    const isHidden = !inSnapshot.has(path) && !listed.has(path);
+    if (isHidden && (await findPathBlocker(workspaceRoot, path))?.kind === "file") {
+      kept.push(`${path} (added by the update, but Git ignores it now)`);
+    }
+  }
+
+  // 0.1.0 also copied files Git ignores, such as .env. Those are never touched.
+  const toRestore = record ? files : await withoutGitIgnored(workspaceRoot, files);
+  for (const path of toRestore) {
     try {
       await restoreFile(workspaceRoot, snapshotRoot, path);
     } catch (error) {
@@ -188,6 +206,21 @@ async function restoreFile(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Git cannot answer for a path beyond a symbolic link, so those stay in: restoring refuses them. */
+async function withoutGitIgnored(workspaceRoot: string, paths: string[]): Promise<string[]> {
+  const kept: string[] = [];
+  const askable: string[] = [];
+  for (const path of paths) {
+    const isBeyondLink = (await findPathBlocker(workspaceRoot, path))?.kind === "symlink";
+    (isBeyondLink ? kept : askable).push(path);
+  }
+  const absolute = askable.map((path) => join(workspaceRoot, path));
+  for (const path of await filterGitIgnoredFiles(workspaceRoot, absolute)) {
+    kept.push(relative(workspaceRoot, path).replaceAll("\\", "/"));
+  }
+  return kept;
 }
 
 async function listProjectFiles(
