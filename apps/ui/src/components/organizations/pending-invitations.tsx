@@ -104,7 +104,7 @@ export function PendingInvitations({
         return <Crown className="h-4 w-4 text-green-500" />;
       case "rejected":
         return <X className="h-4 w-4 text-red-500" />;
-      case "cancelled":
+      case "canceled":
         return <X className="h-4 w-4 text-gray-500" />;
       default:
         return <Mail className="h-4 w-4" />;
@@ -127,7 +127,7 @@ export function PendingInvitations({
         return (
           <Badge variant="destructive">{t("organizations.invitations.status.rejected")}</Badge>
         );
-      case "cancelled":
+      case "canceled":
         return <Badge variant="outline">{t("organizations.invitations.status.cancelled")}</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;

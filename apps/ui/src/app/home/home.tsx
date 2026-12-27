@@ -111,14 +111,14 @@ function PlanUnavailable({ onRetry }: { onRetry: () => void }) {
 
 function MemberRow({ member }: { member: OrganizationMember }) {
   const { t } = useTranslation();
-  const name = member.user?.name || member.user?.email || member.email;
-  const email = member.user?.email ?? member.email;
+  const { email, image } = member.user;
+  const name = member.user.name || email;
 
   return (
     <li className="flex min-w-0 items-center gap-3">
       <Avatar className="size-8">
-        <AvatarImage alt="" src={member.user?.image} />
-        <AvatarFallback>{getInitials({ name: member.user?.name, email })}</AvatarFallback>
+        <AvatarImage alt="" src={image ?? undefined} />
+        <AvatarFallback>{getInitials(member.user)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium text-sm">{name}</p>
