@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runRollback } from "../commands/rollback.js";
 import {
   apply,
@@ -35,6 +35,20 @@ async function updated(extra: Record<string, string> = {}, template: Record<stri
   const { snapshot } = await apply(workspace, await tree(template));
   return { workspace, snapshot };
 }
+
+describe("two applies at the same instant", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("keep a snapshot each", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+    const { workspace, snapshot } = await updated();
+    const second = await apply(workspace, await tree({ "a.ts": "v3\n", "b.ts": "v2\n" }));
+
+    expect(second.snapshot).not.toBe(snapshot);
+    await rollback(workspace, second.snapshot);
+    expect(await read(workspace, "a.ts")).toBe("v2\n");
+  });
+});
 
 describe("which snapshots rollback accepts", () => {
   it.each(["typo", ".", "..", "", "../snapshots", "file.txt", "empty", "x.partial", "link"])(

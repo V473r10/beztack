@@ -42,7 +42,7 @@ export async function createSnapshot(
     );
   }
 
-  const id = new Date().toISOString().replaceAll(":", "-");
+  const id = await unusedSnapshotId(workspaceRoot);
   const files = await listProjectFiles(workspaceRoot);
   // `apply` updates the origin record, so a rollback must bring it back too.
   if ((await findPathBlocker(workspaceRoot, ORIGIN_FILE))?.kind === "file") {
@@ -66,6 +66,22 @@ export async function createSnapshot(
   }
 
   return id;
+}
+
+/** The current time, with a number after it if another snapshot has that name. */
+async function unusedSnapshotId(workspaceRoot: string): Promise<string> {
+  const time = new Date().toISOString().replaceAll(":", "-");
+  let id = time;
+  for (let count = 2; ; count += 1) {
+    const path = `${SNAPSHOT_DIR}/${id}`;
+    const isTaken =
+      (await findPathBlocker(workspaceRoot, path)) ??
+      (await findPathBlocker(workspaceRoot, `${path}${PARTIAL_SUFFIX}`));
+    if (!isTaken) {
+      return id;
+    }
+    id = `${time}-${count}`;
+  }
 }
 
 /**
