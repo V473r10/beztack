@@ -7,7 +7,7 @@ Beyond checkout and webhooks, the API in `apps/api` implements how a subscriber
 moves between plans. The flows are provider-neutral: they run on the
 `PaymentProviderAdapter` interface from [Payments Core](/docs/payments/payments-core), so
 they work with [Mercado Pago](/docs/payments/mercado-pago) and [Polar](/docs/payments/polar).
-The one provider difference is billing cadence changes (see below).
+The providers differ in upgrades and billing cadence changes (see below).
 
 The logic lives in `apps/api/server/utils/plan-change.ts`, the ledger in
 `apps/api/server/utils/pending-plan-change-ledger.ts`, and the routes in
@@ -41,11 +41,22 @@ first payment. Downgrades and cadence changes report when they will take effect.
 `POST /api/subscriptions/plan-change/accept` takes the same body.
 
 - An **upgrade** creates the first payment with the provider and moves the Membership once the
-  payment is confirmed.
+  payment is confirmed. When the customer has to pay on a provider page, the response includes
+  `redirectUrl` and the UI sends them there.
+- Upgrades are closed with Mercado Pago for now: preview and accept answer `409 upgrade_unavailable`.
+  Downgrades and first checkouts work. The adapter exposes this as `capabilities.planUpgrade`.
 - A **downgrade** or **cadence change** is stored as a pending plan change and applied at renewal.
 - Mercado Pago cannot change the frequency of an existing subscription, so a `cadence_change`
   is refused there. Polar supports it. The adapter exposes this as
   `capabilities.cadenceChange` and the API checks the flag, not the provider name.
+
+The body can also take `confirmedPrice`, with the `direction` of the preview and the `amount`,
+`fullAmount` and `currency` of its `firstPayment`. If the price is no longer that one, nothing is
+charged and the answer is `409 price_changed`. The only difference allowed is one day of credit,
+which passes when a day ends between the preview and the confirmation.
+
+In `apps/ui`, `/pricing`, `/billing` and `/checkout-confirm` all open `MembershipPlanChangeDialog`,
+which shows the preview and calls this route only after the subscriber confirms.
 
 ## Pending plan change ledger
 

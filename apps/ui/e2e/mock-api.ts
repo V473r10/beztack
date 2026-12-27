@@ -6,9 +6,11 @@ import {
   membershipStatusWithOverride,
   metrics,
   organization,
+  planChangePreview,
   products,
   session,
   storageUsage,
+  subscriberUser,
   subscriptions,
   syncStatus,
   users,
@@ -20,10 +22,16 @@ type Handler = (url: URL) => unknown;
 const JSON_HEADERS = { "content-type": "application/json" };
 
 /** `METHOD /path` -> response body. Paths are matched exactly, query strings ignored. */
-function buildRoutes(isSignedIn: () => boolean, tierOverride: boolean): Record<string, Handler> {
+function buildRoutes(
+  isSignedIn: () => boolean,
+  tierOverride: boolean,
+  appAdmin: boolean,
+): Record<string, Handler> {
+  const user = appAdmin ? adminUser : subscriberUser;
+  const status = tierOverride ? membershipStatusWithOverride : membershipStatus;
   return {
     // better-auth client
-    "GET /api/auth/get-session": () => (isSignedIn() ? { session, user: adminUser } : null),
+    "GET /api/auth/get-session": () => (isSignedIn() ? { session, user } : null),
     "GET /api/auth/organization/list": () => (isSignedIn() ? [organization] : []),
     "GET /api/auth/organization/get-full-organization": () => (isSignedIn() ? organization : null),
     "GET /api/auth/organization/list-members": () => ({
@@ -41,11 +49,17 @@ function buildRoutes(isSignedIn: () => boolean, tierOverride: boolean): Record<s
     }),
 
     // subscriptions and membership
-    "GET /api/membership/status": () =>
-      tierOverride ? membershipStatusWithOverride : membershipStatus,
+    "GET /api/membership/status": () => ({
+      ...status,
+      data: { ...status.data, isAppAdmin: appAdmin },
+    }),
     "GET /api/subscriptions/products": () => products,
     "GET /api/subscriptions": () => subscriptions,
     "GET /api/subscriptions/plan-change/pending": () => ({ pendingPlanChange: null }),
+    "POST /api/subscriptions/plan-change/preview": () => ({ planChangePreview }),
+    "POST /api/subscriptions/plan-change/accept": () => ({
+      planChangeAcceptance: { kind: "plan-change-acceptance", direction: "upgrade" },
+    }),
     "GET /api/invitations/me": () => [],
 
     // Files
@@ -65,6 +79,7 @@ export type UnmockedRequest = `${Method} ${string}`;
 /**
  * Answer every `/api/*` request of `page` from fixtures. No request reaches a network.
  * Pass `signedIn` as a function when the session starts or ends during the test.
+ * The person is an App admin unless `appAdmin` is false: then, a subscriber who owns the organization.
  * Returns the list of requests that had no fixture (they get a 404).
  */
 export async function mockApi(
@@ -72,11 +87,13 @@ export async function mockApi(
   {
     signedIn,
     tierOverride = false,
-  }: { signedIn: boolean | (() => boolean); tierOverride?: boolean },
+    appAdmin = true,
+  }: { signedIn: boolean | (() => boolean); tierOverride?: boolean; appAdmin?: boolean },
 ): Promise<UnmockedRequest[]> {
   const routes = buildRoutes(
     typeof signedIn === "function" ? signedIn : () => signedIn,
     tierOverride,
+    appAdmin,
   );
   const unmocked: UnmockedRequest[] = [];
 

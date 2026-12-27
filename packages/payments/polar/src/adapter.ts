@@ -226,7 +226,7 @@ export function createPolarAdapter(config: PolarAdapterConfig): PaymentProviderA
 
   return {
     provider: "polar",
-    capabilities: { cadenceChange: true, proratedUpgrade: true },
+    capabilities: { cadenceChange: true, planUpgrade: true, proratedUpgrade: true },
 
     async listProducts(): Promise<Product[]> {
       // Polar answers 10 products per page by default: walk every page, or the

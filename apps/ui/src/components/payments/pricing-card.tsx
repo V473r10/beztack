@@ -128,10 +128,11 @@ export function PricingCard({
     }
 
     // A subscriber changes plan in the dialog; anyone else checks out the
-    // product of the chosen Billing period.
+    // product of the chosen Billing period. Without `onPlanChange` a subscriber's
+    // click does nothing: it never falls back to `onSelect`.
     const action = resolvePricingAction({
       billingPeriod,
-      changesPlan: hasActiveSubscription && Boolean(onPlanChange),
+      changesPlan: hasActiveSubscription,
       tier,
     });
     if (action.kind === "plan-change") {
