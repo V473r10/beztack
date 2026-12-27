@@ -52,13 +52,41 @@ The prototype writes these files in your workspace:
 
 - `beztack.template.json`: manifest with current version and migration history
 - `beztack-sync-report.md`: generated plan/apply report
-- `.beztack/origin.json`: file hashes recorded when the project was created
+- `.beztack/origin.json`: hashes of the Template files, recorded by `create` and by each `apply`
 - `.beztack/snapshots/*`: rollback snapshots taken before `apply`
 - `.beztack/inspect/*`: local inspect viewer files
 - `.beztack/template-cache/*`: cached copy of the template
 
 `apply` takes a snapshot first and restores it if applying fails. Paths marked `custom-owned`
-are reported as conflicts and need a manual review.
+are reported as conflicts and need a manual review. `apply` also leaves these alone and reports a
+conflict: symbolic links and anything behind one, in your project or in the Template, files Git
+ignores that differ from the Template's, and files with a protected zone the Template dropped.
+
+`rollback` puts back every file in the snapshot and removes only the files that `apply` added and you
+did not change. Files you created since are kept and listed, and files Git ignores are not touched.
+If a file cannot be restored, it restores the rest, lists that file and exits with an error. A
+snapshot taken by version 0.1.0 can be restored too, but nothing is removed and
+`.beztack/origin.json` has to come back from Git.
+
+From `beztack` 0.2.0, `apply` deletes a file only when the Template removed it, `.beztack/origin.json`
+shows it came from the Template, and your project has not changed it since. If you changed it, it is
+kept and reported as a conflict. Files the record does not list are kept too, even if the Template
+once shipped the same file, and `beztack-sync-report.md` lists them under "Kept project-only files".
+Version 0.1.0 deletes them.
+
+Commit `.beztack/origin.json`: `apply` updates it, and `rollback` restores it. A record written by
+version 0.1.0 also lists files that never came from the Template, so the first `apply` with it
+deletes nothing and then upgrades the record.
+
+Your edits to Template files are not protected in the same way. When the Template changes a file you
+also changed, `apply` replaces it with the Template's version and reports no conflict. Without a
+readable `.beztack/origin.json`, `apply` cannot tell what you changed: it deletes nothing, replaces
+**every** file that differs from the Template's, even where only you changed it, and does not create
+the record. To keep your version, mark the path `custom-owned` in `beztack.template.json` before you apply:
+
+```json
+{ "strategyByPath": { "**": "mixed", "apps/ui/src/app/home/**": "custom-owned" } }
+```
 
 Two files belong to your project whatever the manifest says. The Template ships a first copy, and
 `apply` creates it when it is missing but never overwrites it:
@@ -71,8 +99,9 @@ Two files belong to your project whatever the manifest says. The Template ships 
 
 Before a project's first update with its own `theme.css`:
 
-- Use a CLI version that protects these files. `beztack` 0.1.0 on npm does not know about them and
-  can overwrite `theme.css` without reporting a conflict. Until a newer version is published, run
-  Template Sync from the Beztack repository.
+- Use `beztack` 0.2.0 or later. Version 0.1.0 does not know about these files and can overwrite
+  `theme.css` without reporting a conflict. Name the version, as in
+  `pnpm dlx beztack@0.2.0 template plan`: without one, pnpm can run an older copy for a while
+  after a release.
 - After the update, check that `apps/ui/package.json` still has the font packages your `theme.css`
   imports. An update can replace that file, and the UI build then fails with `Can't resolve`.

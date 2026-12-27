@@ -119,6 +119,14 @@ export type StoredPlanTerms = {
   price: { amount: number; currency: string };
 };
 
+/** The Subscription a Membership currently comes from, as last projected. */
+export type ProjectedMembershipSubscription = {
+  id: string;
+  /** Null when the Subscription itself was never projected. */
+  status: string | null;
+  metadata: Record<string, unknown> | null;
+};
+
 export type SubscriptionProjectionStore = {
   /** Who a stored Subscription belongs to. Null when Beztack never stored it. */
   findSubscriptionOwner(
@@ -141,6 +149,11 @@ export type SubscriptionProjectionStore = {
   upsertSubscription(input: StoredProjectionSubscription): Promise<void>;
   upsertPayment(input: StoredProjectionPayment): Promise<void>;
   findUserIdByEmail(email: string): Promise<string | null>;
+  /** Null when the Membership comes from no Subscription. */
+  findMembershipSubscription(target: {
+    type: MembershipTargetType;
+    id: string;
+  }): Promise<ProjectedMembershipSubscription | null>;
   userExists(userId: string): Promise<boolean>;
   organizationExists(organizationId: string): Promise<boolean>;
   updateUserMembership(userId: string, updates: MembershipCacheUpdates): Promise<void>;
@@ -530,6 +543,38 @@ async function activatePendingPlanChangeFromProjection(options: {
   };
 }
 
+/**
+ * Several Subscriptions can name the same Membership target: the ones an
+ * Upgrade replaced (Mercado Pago pays an Upgrade through a new Subscription),
+ * or one that ended before a new checkout. Their events can arrive in any
+ * order, and only the Subscription in force decides Membership:
+ * - one that is not in force never replaces another that is, so an unpaid
+ *   Upgrade or the late cancellation of any older Subscription changes nothing;
+ * - an unpaid Upgrade decides nothing even when no other is in force;
+ * - the Subscription an Upgrade replaced decides nothing while both are in force.
+ */
+async function isOutrankedByAnotherSubscription(options: {
+  store: SubscriptionProjectionStore;
+  target: MembershipTarget;
+  subscription: ProjectionSubscription;
+}): Promise<boolean> {
+  const { subscription } = options;
+  const current = await options.store.findMembershipSubscription(options.target);
+  if (current?.id === subscription.id) {
+    return false;
+  }
+
+  const isInForce = (status: string) => ACTIVE_PROVIDER_STATUSES.has(normalizeRawStatus(status));
+  const isCurrentInForce = Boolean(current?.status && isInForce(current.status));
+  if (!isInForce(subscription.rawStatus)) {
+    return isCurrentInForce || Boolean(readString(subscription.metadata, "previousSubscriptionId"));
+  }
+
+  return (
+    isCurrentInForce && readString(current?.metadata, "previousSubscriptionId") === subscription.id
+  );
+}
+
 async function projectMembershipCache(options: {
   store: SubscriptionProjectionStore;
   target: MembershipTarget | null;
@@ -539,6 +584,15 @@ async function projectMembershipCache(options: {
 }): Promise<string[]> {
   if (!options.target) {
     return [`Membership target could not be resolved for Subscription ${options.subscription.id}`];
+  }
+
+  const isOutranked = await isOutrankedByAnotherSubscription({
+    store: options.store,
+    target: options.target,
+    subscription: options.subscription,
+  });
+  if (isOutranked) {
+    return [];
   }
 
   const updates = {
@@ -1344,6 +1398,35 @@ export async function createDbSubscriptionProjectionStore(): Promise<Subscriptio
         .limit(1);
 
       return matchedUser?.id ?? null;
+    },
+    async findMembershipSubscription(target) {
+      const [membership] =
+        target.type === "organization"
+          ? await db
+              .select({ subscriptionId: schema.organization.subscriptionId })
+              .from(schema.organization)
+              .where(eq(schema.organization.id, target.id))
+              .limit(1)
+          : await db
+              .select({ subscriptionId: schema.user.subscriptionId })
+              .from(schema.user)
+              .where(eq(schema.user.id, target.id))
+              .limit(1);
+      if (!membership?.subscriptionId) {
+        return null;
+      }
+
+      const [stored] = await db
+        .select({ status: schema.subscription.status, metadata: schema.subscription.metadata })
+        .from(schema.subscription)
+        .where(eq(schema.subscription.id, membership.subscriptionId))
+        .limit(1);
+
+      return {
+        id: membership.subscriptionId,
+        status: stored?.status ?? null,
+        metadata: (stored?.metadata as Record<string, unknown> | null | undefined) ?? null,
+      };
     },
     async userExists(userId) {
       const [matchedUser] = await db

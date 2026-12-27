@@ -36,6 +36,7 @@ Every provider must implement this interface (defined in `packages/payments/core
 | `getCustomerByEmail(email)`                  | Look up a customer by email                                                      |
 | `parseWebhook(rawBody, signature)`           | Parse and validate a webhook payload                                             |
 | `createPortalSession?(id, returnUrl)`        | Create a customer portal session (optional)                                      |
+| `capabilities.planUpgrade`                   | Whether upgrades are open (Polar: yes, Mercado Pago: closed for now)             |
 | `capabilities.cadenceChange`                 | Whether a subscription can change billing cadence (Polar: yes, Mercado Pago: no) |
 
 ## Core types

@@ -1,6 +1,6 @@
 {
   "name": "@beztack/auth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shared role parsing, Organization role ranking and safe redirects for the Beztack API and UI",
   "license": "MIT",
   "type": "module",

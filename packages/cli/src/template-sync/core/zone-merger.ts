@@ -28,7 +28,7 @@ export function mergeWithProtectedZones(
       continue;
     }
 
-    merged = merged.replace(templateBlock, block);
+    merged = merged.replace(templateBlock, () => block);
   }
 
   return {

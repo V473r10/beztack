@@ -52,7 +52,7 @@ export function useActiveOrganization() {
 export function useOrganizationMembers(organizationId?: string) {
   return useQuery({
     queryKey: queryKeys.organizations.members(organizationId),
-    queryFn: async () => {
+    queryFn: async (): Promise<OrganizationMember[]> => {
       if (!organizationId) {
         return [];
       }
@@ -64,11 +64,8 @@ export function useOrganizationMembers(organizationId?: string) {
       if (!response.data) {
         throw new Error(translate("organizations.errors.fetchMembers"));
       }
-      // Handle the actual API response structure
-      const apiData = response.data as Record<string, unknown>;
-      return (
-        (apiData.members as OrganizationMember[]) || (apiData as unknown as OrganizationMember[])
-      );
+      // No cast: the compiler checks our type against better-auth's.
+      return response.data.members;
     },
     enabled: !!organizationId,
   });
@@ -77,7 +74,7 @@ export function useOrganizationMembers(organizationId?: string) {
 export function useOrganizationInvitations(organizationId?: string) {
   return useQuery({
     queryKey: queryKeys.organizations.invitations(organizationId),
-    queryFn: async () => {
+    queryFn: async (): Promise<OrganizationInvitation[]> => {
       if (!organizationId) {
         return [];
       }
@@ -89,13 +86,7 @@ export function useOrganizationInvitations(organizationId?: string) {
       if (!response.data) {
         throw new Error(translate("organizations.errors.fetchInvitations"));
       }
-      // Map API response to our interface
-      const apiData = response.data as Record<string, unknown>[];
-      return apiData.map((inv) => ({
-        ...inv,
-        invitedBy: (inv.inviterId as string) || "",
-        createdAt: (inv.createdAt as Date) || new Date(),
-      })) as OrganizationInvitation[];
+      return response.data;
     },
     enabled: !!organizationId,
   });

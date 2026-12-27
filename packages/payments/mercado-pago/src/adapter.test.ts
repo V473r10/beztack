@@ -69,6 +69,10 @@ function createAdapter() {
   });
 }
 
+it("keeps Upgrades closed until BZ-202 is fixed", () => {
+  expect(createAdapter().capabilities.planUpgrade).toBe(false);
+});
+
 function plan(
   id: string,
   applicationId: string | number | null = APPLICATION_ID,

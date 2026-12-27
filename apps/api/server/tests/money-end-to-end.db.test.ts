@@ -252,7 +252,8 @@ describe.skipIf(!TEST_DATABASE_URL)("Money from catalog row to UI string", () =>
     const PRO = 79_000; // $ 790,00
     const CREDIT = 19_500; // half of the unused basic period
 
-    function useMercadoPago(subscriptions: Subscription[]) {
+    /** Upgrades are closed at Mercado Pago (BZ-202); their amounts are tested open. */
+    function useMercadoPago(subscriptions: Subscription[], planUpgrade = true) {
       const adapter = modules.createMercadoPagoAdapter({
         accessToken: "access-token",
         applicationId: MP_APPLICATION_ID,
@@ -261,6 +262,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Money from catalog row to UI string", () =>
       });
       mocks.provider.current = {
         ...adapter,
+        capabilities: { ...adapter.capabilities, planUpgrade },
         listSubscriptions: () => Promise.resolve(subscriptions),
       } satisfies PaymentProviderAdapter;
       mocks.env.PAYMENT_PROVIDER = "mercadopago";
@@ -347,6 +349,27 @@ describe.skipIf(!TEST_DATABASE_URL)("Money from catalog row to UI string", () =>
         { auto_recurring: { transaction_amount: number; currency_id: string } },
       ];
       expect(body.auto_recurring).toMatchObject({ transaction_amount: 595, currency_id: "UYU" });
+    });
+
+    it("refuses to preview or accept an upgrade while they are closed, with no provider call", async () => {
+      useMercadoPago(
+        [
+          currentSubscription({
+            id: "mp_sub_1",
+            productId: "mercadopago_basic",
+            tier: "basic",
+            integrationId: MP_APPLICATION_ID,
+          }),
+        ],
+        false,
+      );
+      mocks.body.current = { targetTierId: "pro", targetBillingCadence: "monthly" };
+      const refusal = { statusCode: 409, data: { code: "upgrade_unavailable" } };
+
+      await expect(modules.previewRoute({})).rejects.toMatchObject(refusal);
+      await expect(modules.acceptRoute({})).rejects.toMatchObject(refusal);
+
+      expect(mocks.mpClient.subscriptions.create).not.toHaveBeenCalled();
     });
 
     it("stores a downgrade snapshot in minor units and reads the same amount back", async () => {

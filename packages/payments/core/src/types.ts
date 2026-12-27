@@ -234,6 +234,13 @@ export type MembershipUpdate = {
  */
 export type PaymentProviderCapabilities = {
   /**
+   * Whether a subscriber can change to a higher tier. `false` closes Upgrades
+   * at preview and at acceptance; Downgrades and checkouts are not affected.
+   * Closed for Mercado Pago until its second Subscription can never charge
+   * twice or leave the customer without a plan (BZ-202).
+   */
+  readonly planUpgrade: boolean;
+  /**
    * Whether an Upgrade can be applied to the existing Subscription itself:
    * `updateSubscription({ productId, prorationBehavior: "invoice" })` moves it
    * to the higher Product now and the provider charges the prorated difference

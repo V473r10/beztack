@@ -21,6 +21,9 @@ export const adminUser = {
   updatedAt: NOW,
 };
 
+/** The same person without the App role that makes them an App admin. */
+export const subscriberUser = { ...adminUser, role: "user" };
+
 export const session = {
   id: "session_1",
   userId: adminUser.id,
@@ -170,6 +173,28 @@ export const products = {
       },
     })),
   ),
+};
+
+/** `POST /api/subscriptions/plan-change/preview`: an Upgrade from Pro to Ultimate, mid-period. */
+export const planChangePreview = {
+  kind: "plan-change-preview",
+  direction: "upgrade",
+  currentPlan: {
+    id: "polar_pro_month",
+    canonicalTierId: "pro",
+    billingCadence: "monthly",
+    price: { amount: 2900, currency: "USD" },
+  },
+  targetPlan: {
+    id: "polar_ultimate_month",
+    canonicalTierId: "ultimate",
+    billingCadence: "monthly",
+    price: { amount: 9900, currency: "USD" },
+  },
+  effectiveAt: RENEWAL,
+  effectiveTiming: "after_first_payment",
+  currentPeriod: { daysRemaining: 15, totalDays: 30 },
+  firstPayment: { amount: 8450, credit: 1450, currency: "USD", fullAmount: 9900 },
 };
 
 export const subscriptions = {

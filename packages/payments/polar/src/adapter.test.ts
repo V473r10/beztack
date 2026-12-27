@@ -58,6 +58,10 @@ describe("createPolarAdapter", () => {
     expect(createAdapter().capabilities.proratedUpgrade).toBe(true);
   });
 
+  it("declares that its Upgrades are open", () => {
+    expect(createAdapter().capabilities.planUpgrade).toBe(true);
+  });
+
   describe("products", () => {
     it("maps a recurring Polar product keeping the minor-unit amount untouched", async () => {
       client.products.get.mockResolvedValueOnce({

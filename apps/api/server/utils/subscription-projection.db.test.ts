@@ -1,13 +1,15 @@
 /**
- * What an approved Payment may change, against a real Postgres: the owner of a
- * stored Subscription and the terms of a catalog plan come from SQL.
+ * What the Subscription projection reads from a real Postgres: which
+ * Subscription a Membership comes from, who owns a stored Subscription, and the
+ * terms of a catalog plan. `subscription-projection.test.ts` proves the rules on
+ * an in-memory store; this proves the production store answers them.
  *
  * Runs when TEST_DATABASE_URL names a throwaway database whose name ends in
  * `_test` (the schema is dropped and rebuilt from the real migrations);
  * skipped otherwise, except on CI, where it must run.
  */
 import { resolve } from "node:path";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SubscriptionProjectionProviderAdapter } from "./subscription-projection";
 
@@ -32,7 +34,7 @@ function assertThrowawayDatabase(url: string): void {
   }
 }
 
-describe.skipIf(!TEST_DATABASE_URL)("approved Payment follow-ups on Postgres", () => {
+describe.skipIf(!TEST_DATABASE_URL)("Subscription projection on Postgres", () => {
   let modules: Modules;
 
   beforeAll(async () => {
@@ -165,5 +167,34 @@ describe.skipIf(!TEST_DATABASE_URL)("approved Payment follow-ups on Postgres", (
     expect(outcome.warnings).toHaveLength(2);
     expect(provider.cancelSubscription).not.toHaveBeenCalled();
     expect(provider.adjustSubscriptionAmount).not.toHaveBeenCalled();
+  });
+
+  it("finds the Subscription a user's or an organization's Membership comes from", async () => {
+    const { db, organization, subscription, user } = modules.dbModule;
+    const store = await modules.projection.createDbSubscriptionProjectionStore();
+    const metadata = { tier: "ultimate", previousSubscriptionId: "sub_old" };
+    await db.update(user).set({ subscriptionId: "sub_new" }).where(eq(user.id, "user_1"));
+    await db
+      .update(organization)
+      .set({ subscriptionId: "sub_unknown" })
+      .where(eq(organization.id, "org_1"));
+    await db.insert(subscription).values({
+      id: "sub_new",
+      provider: "mercadopago",
+      status: "authorized",
+      userId: "user_1",
+      metadata,
+    });
+
+    await expect(store.findMembershipSubscription({ type: "user", id: "user_1" })).resolves.toEqual(
+      { id: "sub_new", status: "authorized", metadata },
+    );
+    await expect(
+      store.findMembershipSubscription({ type: "organization", id: "org_1" }),
+    ).resolves.toEqual({ id: "sub_unknown", status: null, metadata: null });
+    // user_2 never had a Subscription.
+    await expect(
+      store.findMembershipSubscription({ type: "user", id: "user_2" }),
+    ).resolves.toBeNull();
   });
 });

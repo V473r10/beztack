@@ -39,6 +39,7 @@ import {
 } from "@/hooks/use-organizations";
 import { type OrganizationMember, roleLabel } from "@/lib/organization-types";
 import { formatDate as formatProjectDate } from "@/lib/format";
+import { getInitials } from "@/lib/initials";
 
 // Simple date formatting utility
 const formatDate = (date: Date | string) => {
@@ -235,16 +236,14 @@ export function MemberList({
                     <TableCell>
                       <div className="flex items-center space-x-3">
                         <Avatar className="h-8 w-8">
-                          <AvatarImage src={member.user?.image} />
-                          <AvatarFallback>
-                            {member.user?.name?.charAt(0) || member.email.charAt(0)}
-                          </AvatarFallback>
+                          <AvatarImage src={member.user.image ?? undefined} />
+                          <AvatarFallback>{getInitials(member.user)}</AvatarFallback>
                         </Avatar>
                         <div>
                           <div className="font-medium">
-                            {member.user?.name || t("organizations.members.invitedUser")}
+                            {member.user.name?.trim() || t("organizations.members.invitedUser")}
                           </div>
-                          <div className="text-muted-foreground text-sm">{member.email}</div>
+                          <div className="text-muted-foreground text-sm">{member.user.email}</div>
                         </div>
                       </div>
                     </TableCell>
@@ -333,7 +332,7 @@ export function MemberList({
             <AlertDialogTitle>{t("organizations.members.remove")}</AlertDialogTitle>
             <AlertDialogDescription>
               {t("organizations.members.removeConfirm", {
-                member: memberToRemove?.user?.name || memberToRemove?.email,
+                member: memberToRemove?.user.name || memberToRemove?.user.email,
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -360,7 +359,7 @@ export function MemberList({
             <AlertDialogTitle>{t("organizations.members.updateRoleTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
               {t("organizations.members.updateRoleConfirm", {
-                member: memberToUpdate?.member.user?.name || memberToUpdate?.member.email,
+                member: memberToUpdate?.member.user.name || memberToUpdate?.member.user.email,
                 from: roleLabel(t, memberToUpdate?.member.role ?? ""),
                 to: roleLabel(t, memberToUpdate?.newRole ?? ""),
               })}

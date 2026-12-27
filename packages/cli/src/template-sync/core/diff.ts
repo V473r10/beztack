@@ -1,14 +1,18 @@
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { promisify } from "node:util";
 import { isTemplateExcludedPath } from "../../template-excludes.js";
 import { isBinaryFileContent } from "../../utils/file-content.js";
-import { hashContent, readOrigin } from "./origin.js";
+import { findPathBlocker } from "./disk.js";
+import { filterGitIgnoredFiles } from "./git-ignored.js";
+import {
+  hashContent,
+  isProvenOrigin,
+  ORIGIN_VERSION,
+  type Origin,
+  readOrigin,
+  recordedProjectHash,
+} from "./origin.js";
 import type { FileChange } from "./types.js";
-
-const execFileAsync = promisify(execFile);
 
 const EXCLUDED_SEGMENTS = new Set([
   ".git",
@@ -25,9 +29,15 @@ const EXCLUDED_SEGMENTS = new Set([
 interface DiffComputationResult {
   changes: FileChange[];
   skippedUnchangedTemplateFiles: number;
+  /** The project's origin record as read, null without a readable one. */
+  origin: Origin | null;
+  /** The record `apply` starts from: only proven entries, with files in sync refreshed. */
+  nextOrigin: Origin | null;
 }
 
 interface FileMapEntry {
+  /** Hash of the bytes on disk, as `create` records `projectHash`. */
+  rawHash: string;
   isBinary: boolean;
   textContent?: string;
   binaryContent?: Buffer;
@@ -49,6 +59,8 @@ export async function computeDiff(
   const currentFiles = await loadFileMap(workspaceRoot);
   const templateFiles = await loadFileMap(templateRoot);
   const origin = await readOrigin(workspaceRoot);
+  const proven = origin !== null && isProvenOrigin(origin);
+  const nextOrigin = origin && startNextOrigin(origin, templateFiles);
   const allPaths = new Set([...currentFiles.keys(), ...templateFiles.keys()]);
   const changes: FileChange[] = [];
   let skippedUnchangedTemplateFiles = 0;
@@ -58,12 +70,23 @@ export async function computeDiff(
     const templateFile = templateFiles.get(path);
 
     if (currentFile === undefined && templateFile !== undefined) {
-      changes.push(createAddChange(path, templateFile));
+      const blocker = await findPathBlocker(workspaceRoot, path);
+      if (blocker?.kind === "file" && (await hasSameContent(workspaceRoot, path, templateFile))) {
+        continue;
+      }
+      changes.push({ ...createAddChange(path, templateFile), blocker: blocker ?? undefined });
       continue;
     }
 
     if (currentFile !== undefined && templateFile === undefined) {
-      changes.push(createDeleteChange(path, currentFile));
+      const projectHash = proven ? origin.files[path]?.projectHash : undefined;
+      const inTemplate = await findPathBlocker(templateRoot, path);
+      changes.push({
+        ...createDeleteChange(path, currentFile),
+        projectOnly: !projectHash,
+        userModified: Boolean(projectHash) && projectHash !== currentFile.rawHash,
+        templateLink: inTemplate?.kind === "symlink" ? inTemplate.path : undefined,
+      });
       continue;
     }
 
@@ -76,6 +99,10 @@ export async function computeDiff(
     const hasChanged = currentHash !== templateHash;
 
     if (!hasChanged) {
+      if (nextOrigin) {
+        const projectHash = recordedProjectHash(nextOrigin.files[path], currentFile.rawHash);
+        nextOrigin.files[path] = { projectHash, templateHash };
+      }
       continue;
     }
 
@@ -89,7 +116,7 @@ export async function computeDiff(
         continue;
       }
 
-      const userModified = currentHash !== originEntry.projectHash;
+      const userModified = currentFile.rawHash !== originEntry.projectHash;
 
       changes.push(createModifyChange(path, currentFile, templateFile, userModified));
       continue;
@@ -101,7 +128,29 @@ export async function computeDiff(
   return {
     changes: changes.sort((a, b) => a.path.localeCompare(b.path)),
     skippedUnchangedTemplateFiles,
+    origin,
+    nextOrigin,
   };
+}
+
+/**
+ * `create` 0.1.0 also listed files that never came from the Template. Its
+ * entries are trusted only for paths the Template ships now.
+ */
+function startNextOrigin(origin: Origin, templateFiles: Map<string, FileMapEntry>): Origin {
+  const files = Object.entries(origin.files).filter(
+    ([path]) => isProvenOrigin(origin) || templateFiles.has(path),
+  );
+  return { ...origin, version: ORIGIN_VERSION, files: Object.fromEntries(files) };
+}
+
+/** For a file on disk that the project's file list left out because Git ignores it. */
+async function hasSameContent(
+  workspaceRoot: string,
+  path: string,
+  templateFile: FileMapEntry,
+): Promise<boolean> {
+  return hashContent(await readFile(join(workspaceRoot, path))) === templateFile.rawHash;
 }
 
 async function loadFileMap(root: string): Promise<Map<string, FileMapEntry>> {
@@ -114,6 +163,7 @@ async function loadFileMap(root: string): Promise<Map<string, FileMapEntry>> {
     const isBinary = isBinaryFileContent(rel, content);
     if (isBinary) {
       map.set(rel, {
+        rawHash: hashContent(content),
         isBinary: true,
         binaryContent: content,
       });
@@ -121,6 +171,7 @@ async function loadFileMap(root: string): Promise<Map<string, FileMapEntry>> {
     }
 
     map.set(rel, {
+      rawHash: hashContent(content),
       isBinary: false,
       textContent: content.toString("utf-8"),
     });
@@ -245,70 +296,6 @@ async function listFiles(root: string): Promise<string[]> {
   }
 
   return filterGitIgnoredFiles(root, collected);
-}
-
-async function filterGitIgnoredFiles(root: string, absolutePaths: string[]): Promise<string[]> {
-  if (absolutePaths.length === 0) {
-    return absolutePaths;
-  }
-
-  if (!existsSync(join(root, ".git"))) {
-    return absolutePaths;
-  }
-
-  const relativePaths = absolutePaths.map((absolutePath) =>
-    normalizePath(relative(root, absolutePath)),
-  );
-  const ignored = await findGitIgnoredPaths(root, relativePaths);
-
-  return absolutePaths.filter((absolutePath) => {
-    const rel = normalizePath(relative(root, absolutePath));
-    return !ignored.has(rel);
-  });
-}
-
-async function findGitIgnoredPaths(root: string, relativePaths: string[]): Promise<Set<string>> {
-  const ignored = new Set<string>();
-
-  const chunkSize = 200;
-  for (let index = 0; index < relativePaths.length; index += chunkSize) {
-    const chunk = relativePaths.slice(index, index + chunkSize);
-    try {
-      const { stdout } = await execFileAsync("git", [
-        "-C",
-        root,
-        "check-ignore",
-        "--no-index",
-        "--",
-        ...chunk,
-      ]);
-
-      const lines = stdout
-        .split("\n")
-        .map((line) => normalizePath(line.trim()))
-        .filter((line) => line.length > 0);
-
-      for (const line of lines) {
-        ignored.add(line);
-      }
-    } catch (error) {
-      if (isNoIgnoredMatchError(error)) {
-        continue;
-      }
-
-      return ignored;
-    }
-  }
-
-  return ignored;
-}
-
-function isNoIgnoredMatchError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return false;
-  }
-
-  return error.code === 1;
 }
 
 function shouldExclude(relativePath: string): boolean {
