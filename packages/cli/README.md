@@ -62,6 +62,10 @@ pnpm dlx beztack template inspect --port 3434
 creates each one when it is missing and never overwrites it. This needs `beztack` 0.2.0 or
 later; 0.1.0 can overwrite them without reporting a conflict.
 
+`apply` deletes a file only when the Template removed it, `.beztack/origin.json` lists it, and
+your project has not changed it since. If you changed it, it is kept and reported as a conflict.
+Other files only your project has are kept and listed in the report. 0.1.0 deletes them.
+
 Template cache flags:
 
 - `--refresh`: force refresh of local template cache

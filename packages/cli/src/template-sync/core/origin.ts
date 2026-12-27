@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-const ORIGIN_FILE = ".beztack/origin.json";
+export const ORIGIN_FILE = ".beztack/origin.json";
 
 export interface OriginFileEntry {
   projectHash: string;

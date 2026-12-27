@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { ORIGIN_FILE } from "./origin.js";
 
 const SNAPSHOT_DIR = ".beztack/snapshots";
 
@@ -9,6 +11,11 @@ export async function createSnapshot(workspaceRoot: string): Promise<string> {
     includeBeztackInternal: false,
   });
   const snapshotRoot = join(workspaceRoot, SNAPSHOT_DIR, id);
+
+  // `apply` updates the origin record, so a rollback must bring it back too.
+  if (existsSync(join(workspaceRoot, ORIGIN_FILE))) {
+    sourceFiles.push(join(workspaceRoot, ORIGIN_FILE));
+  }
 
   for (const absPath of sourceFiles) {
     const relPath = relative(workspaceRoot, absPath);

@@ -52,7 +52,7 @@ The prototype writes these files in your workspace:
 
 - `beztack.template.json`: manifest with current version and migration history
 - `beztack-sync-report.md`: generated plan/apply report
-- `.beztack/origin.json`: file hashes recorded when the project was created
+- `.beztack/origin.json`: hashes of the Template files, recorded by `create` and by each `apply`
 - `.beztack/snapshots/*`: rollback snapshots taken before `apply`
 - `.beztack/inspect/*`: local inspect viewer files
 - `.beztack/template-cache/*`: cached copy of the template
@@ -60,12 +60,19 @@ The prototype writes these files in your workspace:
 `apply` takes a snapshot first and restores it if applying fails. Paths marked `custom-owned`
 are reported as conflicts and need a manual review.
 
-`apply` also deletes files that only your project has, unless Git ignores them. Read the `[delete]`
-lines in `beztack-sync-report.md` after `plan`, and mark your own folders `custom-owned` in
-`beztack.template.json` before you apply:
+From `beztack` 0.2.0, `apply` deletes a file only when the Template removed it, `.beztack/origin.json`
+shows it came from the Template, and your project has not changed it since. If you changed it, it is
+kept and reported as a conflict. Files the record does not list are kept too, and
+`beztack-sync-report.md` lists them under "Kept project-only files". Version 0.1.0 deletes them.
+
+Commit `.beztack/origin.json`: `apply` updates it, and `rollback` restores it.
+
+Your edits to Template files are not protected in the same way. When the Template changes a file you
+also changed, `apply` replaces it with the Template's version and reports no conflict. To keep your
+version, mark the path `custom-owned` in `beztack.template.json` before you apply:
 
 ```json
-{ "strategyByPath": { "**": "mixed", "apps/ui/src/features/my-feature/**": "custom-owned" } }
+{ "strategyByPath": { "**": "mixed", "apps/ui/src/app/home/**": "custom-owned" } }
 ```
 
 Two files belong to your project whatever the manifest says. The Template ships a first copy, and

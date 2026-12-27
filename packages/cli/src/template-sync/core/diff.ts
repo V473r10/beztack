@@ -28,6 +28,8 @@ interface DiffComputationResult {
 }
 
 interface FileMapEntry {
+  /** Hash of the bytes on disk, as `create` records `projectHash`. */
+  rawHash: string;
   isBinary: boolean;
   textContent?: string;
   binaryContent?: Buffer;
@@ -63,7 +65,12 @@ export async function computeDiff(
     }
 
     if (currentFile !== undefined && templateFile === undefined) {
-      changes.push(createDeleteChange(path, currentFile));
+      const projectHash = origin?.files[path]?.projectHash;
+      changes.push({
+        ...createDeleteChange(path, currentFile),
+        projectOnly: typeof projectHash !== "string",
+        userModified: typeof projectHash === "string" && projectHash !== currentFile.rawHash,
+      });
       continue;
     }
 
@@ -89,7 +96,7 @@ export async function computeDiff(
         continue;
       }
 
-      const userModified = currentHash !== originEntry.projectHash;
+      const userModified = currentFile.rawHash !== originEntry.projectHash;
 
       changes.push(createModifyChange(path, currentFile, templateFile, userModified));
       continue;
@@ -114,6 +121,7 @@ async function loadFileMap(root: string): Promise<Map<string, FileMapEntry>> {
     const isBinary = isBinaryFileContent(rel, content);
     if (isBinary) {
       map.set(rel, {
+        rawHash: hashContent(content),
         isBinary: true,
         binaryContent: content,
       });
@@ -121,6 +129,7 @@ async function loadFileMap(root: string): Promise<Map<string, FileMapEntry>> {
     }
 
     map.set(rel, {
+      rawHash: hashContent(content),
       isBinary: false,
       textContent: content.toString("utf-8"),
     });

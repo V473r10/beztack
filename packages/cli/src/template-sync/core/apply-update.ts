@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { UpdatePlan } from "./types.js";
-import { isMissingCustomOwnedTemplateFile } from "./ownership.js";
+import { hashContent, readOrigin, writeOrigin } from "./origin.js";
 import { mergeWithProtectedZones } from "./zone-merger.js";
 
 interface ApplyInput {
@@ -20,9 +20,10 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
   let applied = 0;
   let skipped = 0;
   const conflicts: string[] = [];
+  const origin = input.dryRun ? null : await readOrigin(input.workspaceRoot);
 
   for (const change of input.plan.changes) {
-    if (change.ownership === "custom-owned" && !isMissingCustomOwnedTemplateFile(change)) {
+    if (change.conflictReason !== undefined) {
       skipped += 1;
       conflicts.push(`${change.path}: ${change.conflictReason}`);
       continue;
@@ -31,6 +32,9 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
     if (change.type === "delete") {
       if (!input.dryRun) {
         await rm(join(input.workspaceRoot, change.path), { force: true });
+      }
+      if (origin) {
+        delete origin.files[change.path];
       }
       applied += 1;
       continue;
@@ -58,7 +62,21 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
       }
     }
 
+    if (origin) {
+      // The Template's content on both sides: a file that kept a protected zone
+      // of the project then counts as changed, and is never deleted as untouched.
+      const hash = hashContent(
+        isBinary ? (change.templateBinaryContent ?? Buffer.alloc(0)) : templateContent,
+      );
+      origin.files[change.path] = { projectHash: hash, templateHash: hash };
+    }
+
     applied += 1;
+  }
+
+  // Without a readable record there is nothing to extend: leave it as it is.
+  if (origin) {
+    await writeOrigin(input.workspaceRoot, origin);
   }
 
   return {

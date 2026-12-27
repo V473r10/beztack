@@ -9,6 +9,7 @@ export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): 
     "",
     `- Total changes: ${plan.changes.length}`,
     `- Conflicts: ${plan.conflicts.length}`,
+    `- Kept project-only files: ${plan.projectOnlyFiles.length}`,
     `- Skipped unchanged template files: ${plan.skippedUnchangedTemplateFiles}`,
     "",
     "## Changes",
@@ -19,7 +20,8 @@ export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): 
     lines.push("No changes detected.");
   } else {
     for (const change of plan.changes) {
-      lines.push(`- [${change.type}] ${change.path} (${change.ownership})`);
+      const outcome = change.conflictReason === undefined ? "" : ", kept as is";
+      lines.push(`- [${change.type}] ${change.path} (${change.ownership}${outcome})`);
     }
   }
 
@@ -31,6 +33,11 @@ export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): 
     for (const conflict of plan.conflicts) {
       lines.push(`- ${conflict.path}: ${conflict.conflictReason || "unknown conflict"}`);
     }
+  }
+
+  if (plan.projectOnlyFiles.length > 0) {
+    lines.push("", "## Kept project-only files", "");
+    lines.push(...plan.projectOnlyFiles.map((path) => `- ${path}`));
   }
 
   await writeFile(reportPath, `${lines.join("\n")}\n`, "utf-8");

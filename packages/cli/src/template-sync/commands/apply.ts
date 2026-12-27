@@ -71,6 +71,7 @@ export async function runApply(options: ApplyOptions): Promise<void> {
         `- Skipped: ${result.skipped}\n` +
         `- Skipped unchanged template files: ${plan.skippedUnchangedTemplateFiles}\n` +
         `- Conflicts: ${result.conflicts.length}\n` +
+        `- Kept project-only files: ${plan.projectOnlyFiles.length}\n` +
         `- Report: ${reportPath}\n`,
     );
   } catch (error) {

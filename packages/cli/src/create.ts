@@ -516,12 +516,12 @@ async function generateOrigin(
         continue;
       }
 
-      if (entry.isFile()) {
+      // Only files that came from the Template: an update may delete a listed
+      // file, so tool output or anything already in the folder stays out.
+      const templateHash = templateHashes.get(relPath);
+      if (entry.isFile() && templateHash !== undefined) {
         const content = await readFile(absPath);
-        files[relPath] = {
-          projectHash: hashContent(content),
-          templateHash: templateHashes.get(relPath) ?? hashContent(content),
-        };
+        files[relPath] = { projectHash: hashContent(content), templateHash };
       }
     }
   }
