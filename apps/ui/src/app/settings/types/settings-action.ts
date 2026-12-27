@@ -1,7 +1,7 @@
 export type SettingsAction =
   | {
       type: "SET_USER_DATA";
-      payload: { username: string; email: string; twoFactorEnabled: boolean };
+      payload: { username: string; email: string };
     }
   | { type: "SET_PROFILE_FIELD"; field: "username" | "email"; value: string }
   | {

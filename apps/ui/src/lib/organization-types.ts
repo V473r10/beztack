@@ -16,19 +16,19 @@ export type Organization = {
   updatedAt: Date;
 };
 
+/** A member as better-auth's `list-members` returns it: name and email are only inside `user`. */
 export type OrganizationMember = {
   id: string;
   organizationId: string;
   userId: string;
-  email: string;
   role: string;
   createdAt: Date;
-  invitedBy: string;
-  user?: {
+  user: {
     id: string;
+    /** Empty for people who signed up with a magic link. */
     name: string;
     email: string;
-    image?: string;
+    image?: string | null;
   };
 };
 
@@ -37,11 +37,12 @@ export type OrganizationInvitation = {
   organizationId: string;
   email: string;
   role: string;
-  status: "pending" | "accepted" | "rejected" | "cancelled";
+  status: "pending" | "accepted" | "rejected" | "canceled";
   expiresAt: Date;
-  invitedBy: string;
+  inviterId: string;
   createdAt: Date;
-  organization?: Organization;
+  /** Only in `GET /api/invitations/me`. */
+  organization?: { id: string; name: string | null; slug: string | null; logo: string | null };
 };
 
 export type Team = {

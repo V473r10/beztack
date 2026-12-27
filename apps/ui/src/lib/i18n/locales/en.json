@@ -233,8 +233,6 @@
       "changePlanAnswer": "Yes. Upgrades take effect right away, with a credit for the unused part of your current period. Downgrades take effect at your next renewal.",
       "downgradeDataQuestion": "What happens to my data if I downgrade?",
       "downgradeDataAnswer": "Your data remains safe. If you exceed the limits of a lower plan, you'll have read-only access to the excess data until you upgrade again or reduce usage.",
-      "refundsQuestion": "Do you offer refunds?",
-      "refundsAnswer": "We offer a 30-day money-back guarantee for annual plans. Monthly subscriptions can be canceled anytime without penalty.",
       "setupFeeQuestion": "Is there a setup fee?",
       "setupFeeAnswer": "No, there are no setup fees or hidden charges. You only pay for the plan you choose.",
       "teamsQuestion": "How does billing work for teams?",
@@ -244,7 +242,7 @@
     },
     "cta": {
       "title": "Ready to get started?",
-      "description": "Join thousands of teams already using Beztack to secure and scale their applications.",
+      "description": "Pick a plan now and change it whenever you need to.",
       "getStartedPro": "Get Started with Pro",
       "viewDocs": "View Docs"
     },
