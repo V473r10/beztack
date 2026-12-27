@@ -189,10 +189,11 @@ function createMembershipContext() {
   return createContext<MembershipContextValue | null>(null);
 }
 
+// `data` is missing on the `import.meta.hot` that Vitest gives jsdom tests.
 const MembershipContext: ReturnType<typeof createMembershipContext> =
-  import.meta.hot?.data.membershipContext ?? createMembershipContext();
+  import.meta.hot?.data?.membershipContext ?? createMembershipContext();
 
-if (import.meta.hot) {
+if (import.meta.hot?.data) {
   import.meta.hot.data.membershipContext = MembershipContext;
 }
 
@@ -261,13 +262,28 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   // Set while the "create organization" dialog is open on behalf of a billing
   // action that found the user without an organization.
   const [organizationPrompt, setOrganizationPrompt] = useState<OrganizationPrompt | null>(null);
-  const { data: activeOrganization } = useActiveOrganization();
+  const {
+    data: activeOrganization,
+    failureCount: organizationFailures,
+    isFetched: isOrganizationFetched,
+  } = useActiveOrganization();
   // The pricing page is public and mounts this provider too: without a session
   // Membership status can only answer 401.
   const { data: session } = authClient.useSession();
   const isSignedIn = Boolean(session);
   const isOrganizationSubscriptionMode = env.VITE_SUBSCRIPTION_MODE === "organization";
   const activeOrganizationId = isOrganizationSubscriptionMode ? activeOrganization?.id : undefined;
+
+  // Until the Active organization request has answered or failed, a missing id does not mean there
+  // is no organization: a status asked now would be for another scope, and replacing it with the
+  // right one would unmount every gated page. `isFetched`, not `isPending`: a page that mounts after
+  // a failure asks again, which makes the query pending again and would unmount that page in a loop.
+  // The first failed try ends the wait: its retries take seconds, and the page would only spin.
+  const isWaitingForOrganization =
+    isSignedIn &&
+    isOrganizationSubscriptionMode &&
+    !isOrganizationFetched &&
+    organizationFailures === 0;
 
   const productsQuery = useQuery(productsQueryOptions());
 
@@ -278,7 +294,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
         `/api/membership/status${organizationQueryString(activeOrganizationId)}`,
       ),
     staleTime: SUBSCRIPTIONS_STALE_TIME,
-    enabled: isSignedIn,
+    enabled: isSignedIn && !isWaitingForOrganization,
     retry: shouldRetryBillingQuery,
   });
 
@@ -526,7 +542,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   const billingCadence = membershipStatusQuery.data?.data.billingCadence ?? null;
   const canChangeBillingCadence =
     membershipStatusQuery.data?.data.paymentCapabilities?.cadenceChange === true;
-  const isAccessLoading = membershipStatusQuery.isLoading;
+  const isAccessLoading = isWaitingForOrganization || membershipStatusQuery.isLoading;
   // A failed refresh keeps the last answer (react-query holds on to `data`), so
   // the tier is only unknown when no answer ever arrived.
   const isTierUnknown =
@@ -537,7 +553,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   const isLoading =
     productsQuery.isLoading ||
     subscriptionsQuery.isLoading ||
-    membershipStatusQuery.isLoading ||
+    isAccessLoading ||
     checkoutMutation.isPending ||
     planChangeMutation.isPending ||
     billingPortalMutation.isPending ||
