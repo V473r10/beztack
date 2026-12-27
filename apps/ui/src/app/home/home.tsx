@@ -112,7 +112,7 @@ function PlanUnavailable({ onRetry }: { onRetry: () => void }) {
 function MemberRow({ member }: { member: OrganizationMember }) {
   const { t } = useTranslation();
   const { email, image } = member.user;
-  const name = member.user.name || email;
+  const name = member.user.name?.trim() || email;
 
   return (
     <li className="flex min-w-0 items-center gap-3">

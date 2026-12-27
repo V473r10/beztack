@@ -241,7 +241,7 @@ export function MemberList({
                         </Avatar>
                         <div>
                           <div className="font-medium">
-                            {member.user.name || t("organizations.members.invitedUser")}
+                            {member.user.name?.trim() || t("organizations.members.invitedUser")}
                           </div>
                           <div className="text-muted-foreground text-sm">{member.user.email}</div>
                         </div>

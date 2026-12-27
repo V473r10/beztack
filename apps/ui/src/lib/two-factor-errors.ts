@@ -8,6 +8,7 @@ const ERROR_KEYS = new Map<string, string>([
   ["TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE", "tooManyAttempts"],
   ["ACCOUNT_TEMPORARILY_LOCKED", "accountLocked"],
   ["INVALID_TWO_FACTOR_COOKIE", "invalidCookie"],
+  ["UNAUTHORIZED", "invalidCookie"],
   ["OTP_NOT_ENABLED", "otpNotEnabled"],
   ["OTP_NOT_CONFIGURED", "otpNotConfigured"],
   ["TOTP_NOT_ENABLED", "totpNotEnabled"],

@@ -79,6 +79,7 @@ test("turning two-factor on needs the right password and the saved backup codes"
   await confirm(page);
   await expect(page.getByText(WRONG_PASSWORD)).toBeVisible();
   await expect(dialogPassword(page)).toHaveValue("");
+  await expect(dialogPassword(page)).toBeFocused();
 
   await dialogPassword(page).fill(PASSWORD);
   await confirm(page);
@@ -107,11 +108,13 @@ test("turning two-factor off survives a wrong code and a wrong password, and sta
   await confirm(page);
   await expect(page.getByText(WRONG_CODE)).toBeVisible();
   await expect(dialogCode(page)).toHaveValue("");
+  await expect(dialogCode(page)).toBeFocused();
 
   await dialogCode(page).pressSequentially(CODE);
   await confirm(page);
   await expect(page.getByText(WRONG_PASSWORD)).toBeVisible();
   await expect(dialogPassword(page)).toHaveValue("");
+  await expect(dialogPassword(page)).toBeFocused();
 
   await dialogPassword(page).fill(PASSWORD);
   await confirm(page);
@@ -129,6 +132,7 @@ test("regenerating the backup codes survives a wrong password", async ({ page })
   await confirm(page);
   await expect(page.getByText(WRONG_PASSWORD)).toBeVisible();
   await expect(dialogPassword(page)).toHaveValue("");
+  await expect(dialogPassword(page)).toBeFocused();
 
   await dialogPassword(page).fill(PASSWORD);
   await confirm(page);
