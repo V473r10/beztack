@@ -18,6 +18,8 @@ Each page must also have exactly one `<h1>`.
 
 `auth.e2e.ts` covers what the audit cannot see on the auth pages (BZ-184): a wrong two-factor code marks its input and explains it right below, the active code slot shows focus, Tab reaches the show/hide password button, and axe passes at 1280px, where the brand column shows.
 
+`post-sign-in.e2e.ts` covers where a person lands once the session starts (BZ-195): password sign-in, sign-up and both two-factor codes go straight to `?next=`, or home, also with a slow or failing session request. Its mocked session is empty until the sign-in request succeeds.
+
 The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 
 ## Run it

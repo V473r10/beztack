@@ -8,3 +8,16 @@
 export function redirectToExternalUrl(url: string): void {
   window.location.href = url;
 }
+
+/**
+ * Open an in-app page with a full page load, dropping what the app holds in
+ * memory. `path` must already be a safe in-app path (`lib/auth-redirect.ts`).
+ */
+export function loadPage(path: string): void {
+  window.location.replace(path);
+}
+
+/** The path open right now, for code that runs after a wait and outside React. */
+export function currentPath(): string {
+  return window.location.pathname;
+}

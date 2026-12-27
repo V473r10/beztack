@@ -20,12 +20,12 @@ type Handler = (url: URL) => unknown;
 const JSON_HEADERS = { "content-type": "application/json" };
 
 /** `METHOD /path` -> response body. Paths are matched exactly, query strings ignored. */
-function buildRoutes(signedIn: boolean, tierOverride: boolean): Record<string, Handler> {
+function buildRoutes(isSignedIn: () => boolean, tierOverride: boolean): Record<string, Handler> {
   return {
     // better-auth client
-    "GET /api/auth/get-session": () => (signedIn ? { session, user: adminUser } : null),
-    "GET /api/auth/organization/list": () => (signedIn ? [organization] : []),
-    "GET /api/auth/organization/get-full-organization": () => (signedIn ? organization : null),
+    "GET /api/auth/get-session": () => (isSignedIn() ? { session, user: adminUser } : null),
+    "GET /api/auth/organization/list": () => (isSignedIn() ? [organization] : []),
+    "GET /api/auth/organization/get-full-organization": () => (isSignedIn() ? organization : null),
     "GET /api/auth/organization/list-members": () => ({
       members: organization.members,
       total: organization.members.length,
@@ -64,13 +64,20 @@ export type UnmockedRequest = `${Method} ${string}`;
 
 /**
  * Answer every `/api/*` request of `page` from fixtures. No request reaches a network.
+ * Pass `signedIn` as a function when the session starts or ends during the test.
  * Returns the list of requests that had no fixture (they get a 404).
  */
 export async function mockApi(
   page: Page,
-  { signedIn, tierOverride = false }: { signedIn: boolean; tierOverride?: boolean },
+  {
+    signedIn,
+    tierOverride = false,
+  }: { signedIn: boolean | (() => boolean); tierOverride?: boolean },
 ): Promise<UnmockedRequest[]> {
-  const routes = buildRoutes(signedIn, tierOverride);
+  const routes = buildRoutes(
+    typeof signedIn === "function" ? signedIn : () => signedIn,
+    tierOverride,
+  );
   const unmocked: UnmockedRequest[] = [];
 
   await page.route(
