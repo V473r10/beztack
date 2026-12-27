@@ -113,7 +113,20 @@ export type MembershipCacheUpdates = {
   subscriptionValidUntil: Date | null;
 };
 
+export type StoredPlanTerms = {
+  tier: string;
+  /** Integer minor units of `currency` (ADR 0007). */
+  price: { amount: number; currency: string };
+};
+
 export type SubscriptionProjectionStore = {
+  /** Who a stored Subscription belongs to. Null when Beztack never stored it. */
+  findSubscriptionOwner(
+    provider: string,
+    subscriptionId: string,
+  ): Promise<{ userId: string | null; organizationId: string | null } | null>;
+  /** A catalog plan by its own id or the provider's, hidden or not. */
+  findPlanTerms(provider: string, planId: string): Promise<StoredPlanTerms | null>;
   findWebhookLogByEventKey(eventKey: string): Promise<WebhookLogRecord | null>;
   createWebhookLog(input: {
     provider: string;
@@ -708,32 +721,94 @@ async function projectApprovedPaymentSubscription(options: {
   };
 }
 
+/** Whether the catalog plan the Payment names sells its tier at this price. */
+async function isCatalogPrice(options: {
+  provider: string;
+  store: SubscriptionProjectionStore;
+  payment: ProjectionPayment;
+  fullAmount: number;
+}): Promise<boolean> {
+  const planId = readString(options.payment.metadata, "targetPlanId");
+  const plan = planId ? await options.store.findPlanTerms(options.provider, planId) : null;
+
+  return (
+    plan !== null &&
+    plan.tier === readString(options.payment.metadata, "tier") &&
+    plan.price.amount === options.fullAmount &&
+    plan.price.currency === options.payment.currency
+  );
+}
+
+async function isStoredSubscriptionOf(options: {
+  provider: string;
+  store: SubscriptionProjectionStore;
+  subscriptionId: string;
+  target: MembershipTarget | null;
+}): Promise<boolean> {
+  if (!options.target) {
+    return false;
+  }
+
+  const owner = await options.store.findSubscriptionOwner(options.provider, options.subscriptionId);
+  const ownerId = options.target.type === "organization" ? owner?.organizationId : owner?.userId;
+  return ownerId === options.target.id;
+}
+
+/**
+ * Finishes an Upgrade once its first Payment is approved: the new Subscription
+ * renews at the full price and the previous one is canceled. Payment metadata
+ * only asks for this; Beztack's own records decide. A request they do not back
+ * is skipped with a warning instead of an error, because a redelivery would
+ * not change the answer.
+ */
 async function applyApprovedPaymentFollowUps(options: {
   provider: SubscriptionProjectionProviderAdapter;
+  store: SubscriptionProjectionStore;
   payment: ProjectionPayment;
+  target: MembershipTarget | null;
   subscriptionVerified: boolean;
-}): Promise<SubscriptionProjectionOutcome["touched"]> {
-  if (options.payment.status !== "approved" || !options.subscriptionVerified) {
-    return {};
-  }
-
+}): Promise<{ touched: SubscriptionProjectionOutcome["touched"]; warnings: string[] }> {
+  const { payment, provider, store, target } = options;
   const touched: SubscriptionProjectionOutcome["touched"] = {};
-  const fullAmount = readNumber(options.payment.metadata, "fullAmount");
-  if (fullAmount && options.payment.subscriptionId) {
-    await options.provider.adjustSubscriptionAmount(
-      options.payment.subscriptionId,
-      fullAmount,
-      options.payment.currency,
-    );
+  const warnings: string[] = [];
+  if (payment.status !== "approved" || !options.subscriptionVerified) {
+    return { touched, warnings };
   }
 
-  const previousSubscriptionId = readString(options.payment.metadata, "previousSubscriptionId");
+  const fullAmount = readNumber(payment.metadata, "fullAmount");
+  if (fullAmount && payment.subscriptionId) {
+    if (await isCatalogPrice({ provider: provider.provider, store, payment, fullAmount })) {
+      await provider.adjustSubscriptionAmount(payment.subscriptionId, fullAmount, payment.currency);
+    } else {
+      warnings.push(
+        `Renewal price of Subscription ${payment.subscriptionId} was not changed: Payment ${payment.id} names an amount the Pricing catalog does not confirm`,
+      );
+    }
+  }
+
+  const previousSubscriptionId = readString(payment.metadata, "previousSubscriptionId");
   if (previousSubscriptionId) {
-    await options.provider.cancelSubscription(previousSubscriptionId, true);
-    touched.canceledSubscriptionId = previousSubscriptionId;
+    if (
+      await isStoredSubscriptionOf({
+        provider: provider.provider,
+        store,
+        subscriptionId: previousSubscriptionId,
+        target,
+      })
+    ) {
+      await provider.cancelSubscription(previousSubscriptionId, true);
+      touched.canceledSubscriptionId = previousSubscriptionId;
+    } else {
+      warnings.push(
+        `Previous Subscription named by Payment ${payment.id} of Subscription ${payment.subscriptionId} was not canceled: it is not stored for the same customer`,
+      );
+    }
   }
 
-  return touched;
+  for (const warning of warnings) {
+    console.warn(`[subscription-projection] ${warning}`);
+  }
+  return { touched, warnings };
 }
 
 async function projectPaymentResource(options: {
@@ -790,16 +865,18 @@ async function projectPaymentResource(options: {
     touched.organizationId = target.id;
   }
 
-  const followUpTouched = await applyApprovedPaymentFollowUps({
+  const followUps = await applyApprovedPaymentFollowUps({
     provider: options.provider,
+    store: options.store,
     payment,
+    target,
     subscriptionVerified: subscriptionProjection.subscriptionPersisted,
   });
 
   return {
     status: "processed",
-    warnings: subscriptionProjection.warnings,
-    touched: { ...touched, ...followUpTouched },
+    warnings: [...subscriptionProjection.warnings, ...followUps.warnings],
+    touched: { ...touched, ...followUps.touched },
   };
 }
 
@@ -1118,7 +1195,7 @@ export async function createDbPendingPlanChangeActivationStore(): Promise<PlanCh
 }
 
 export async function createDbSubscriptionProjectionStore(): Promise<SubscriptionProjectionStore> {
-  const [{ db, schema }, { eq }] = await Promise.all([
+  const [{ db, schema }, { and, eq, or }] = await Promise.all([
     import("@beztack/db"),
     import("drizzle-orm"),
   ]);
@@ -1137,6 +1214,43 @@ export async function createDbSubscriptionProjectionStore(): Promise<Subscriptio
   };
 
   return {
+    async findSubscriptionOwner(provider, subscriptionId) {
+      const [owner] = await db
+        .select({
+          userId: schema.subscription.userId,
+          organizationId: schema.subscription.organizationId,
+        })
+        .from(schema.subscription)
+        .where(
+          and(
+            eq(schema.subscription.provider, provider),
+            eq(schema.subscription.id, subscriptionId),
+          ),
+        )
+        .limit(1);
+
+      return owner ?? null;
+    },
+    async findPlanTerms(provider, planId) {
+      const [plan] = await db
+        .select({
+          tier: schema.plan.canonicalTierId,
+          amount: schema.plan.price,
+          currency: schema.plan.currency,
+        })
+        .from(schema.plan)
+        .where(
+          and(
+            eq(schema.plan.provider, provider),
+            or(eq(schema.plan.id, planId), eq(schema.plan.providerPlanId, planId)),
+          ),
+        )
+        .limit(1);
+
+      return plan
+        ? { tier: plan.tier, price: { amount: plan.amount, currency: plan.currency } }
+        : null;
+    },
     findWebhookLogByEventKey,
     async createWebhookLog(input) {
       const [inserted] = await db

@@ -72,6 +72,11 @@ const data = await response.json();
 window.location.href = data.checkoutUrl;
 ```
 
+The server decides the metadata sent to the provider (user, organization and the
+tier of the product being charged). A `metadata` object in the request is ignored.
+This route is the only checkout: the Better Auth plugin does not add its own, so
+`authClient.checkout()` answers 404.
+
 ### 3) Subscription management
 
 - `GET /api/subscriptions` — List subscriptions for the current user.

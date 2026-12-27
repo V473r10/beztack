@@ -21,6 +21,11 @@ import { ensureProviderCustomer } from "@/server/utils/provider-customer";
 
 const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
 
+/**
+ * Keys that are not listed are dropped, not rejected: clients already in use
+ * send a `metadata` object, and billing metadata is the server's to decide
+ * (`buildCheckoutMetadata`).
+ */
 const checkoutSchema = z.object({
   productId: z.string().min(1).optional(),
   planId: z.enum(TIER_IDS).optional(),
@@ -28,7 +33,6 @@ const checkoutSchema = z.object({
   successUrl: z.string().url().optional(),
   cancelUrl: z.string().url().optional(),
   organizationId: z.string().optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
   upgrade: z.boolean().optional(),
 });
 
@@ -97,20 +101,33 @@ async function resolveProducts(provider: PaymentProviderAdapter): Promise<Produc
   return Promise.all(providerProducts.map(enrichProductWithCatalog));
 }
 
-function buildCheckoutMetadata(
-  parsed: CheckoutInput,
-  userId: string,
-  organizationId: string | undefined,
-  productTierId: string | undefined,
-): Record<string, unknown> {
+function readProductTier(product: Product): string | undefined {
+  const { tier, planId } = product.metadata ?? {};
+  if (typeof tier === "string") {
+    return tier;
+  }
+  return typeof planId === "string" ? planId : undefined;
+}
+
+/** The tier the product being charged sells, from the product or the Pricing catalog. */
+async function resolveProductTier(product: Product): Promise<string | undefined> {
+  return readProductTier(product) ?? readProductTier(await enrichProductWithCatalog(product));
+}
+
+/**
+ * Everything the provider will echo back to the Subscription projection. It
+ * comes from the session, the billing gate and the product being charged,
+ * never from the request.
+ */
+function buildCheckoutMetadata(input: {
+  userId: string;
+  organizationId: string | undefined;
+  tier: string | undefined;
+}): Record<string, string> {
   return {
-    ...parsed.metadata,
-    userId,
-    ...(organizationId ? { organizationId } : {}),
-    tier:
-      parsed.planId ??
-      productTierId ??
-      (typeof parsed.metadata?.tier === "string" ? parsed.metadata.tier : undefined),
+    userId: input.userId,
+    ...(input.organizationId ? { organizationId: input.organizationId } : {}),
+    ...(input.tier ? { tier: input.tier } : {}),
   };
 }
 
@@ -215,18 +232,6 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    const productTierId =
-      typeof selectedProduct.metadata?.tier === "string"
-        ? selectedProduct.metadata.tier
-        : undefined;
-
-    const checkoutMetadata = buildCheckoutMetadata(
-      parsed,
-      auth.user.id,
-      organizationId,
-      productTierId,
-    );
-
     if (parsed.upgrade) {
       throw createError({
         statusCode: 410,
@@ -246,7 +251,11 @@ export default defineEventHandler(async (event) => {
       customerId: auth.user.id,
       successUrl: checkoutUrls.successUrl,
       cancelUrl: checkoutUrls.cancelUrl,
-      metadata: checkoutMetadata,
+      metadata: buildCheckoutMetadata({
+        userId: auth.user.id,
+        organizationId,
+        tier: await resolveProductTier(selectedProduct),
+      }),
     });
 
     return {

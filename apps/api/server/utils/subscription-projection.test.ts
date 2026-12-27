@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   PendingPlanChangeRecord,
   PlanChangeCatalogPlan,
@@ -20,6 +20,15 @@ type StoredPayment = Parameters<SubscriptionProjectionStore["upsertPayment"]>[0]
 const FIRST_WEBHOOK_LOG_ID = 1;
 const PRORATED_UPGRADE_AMOUNT = 250;
 const FULL_UPGRADE_AMOUNT = 1000;
+const ULTIMATE_PLAN: PlanChangeCatalogPlan = {
+  id: "mercadopago_ultimate_month",
+  paymentProvider: "mercadopago",
+  providerPlanId: "provider_ultimate_month",
+  canonicalTierId: "ultimate",
+  tierRank: 3,
+  billingCadence: "monthly",
+  price: { amount: FULL_UPGRADE_AMOUNT, currency: "UYU" },
+};
 const PLAN_CHANGE_EFFECTIVE_AT = new Date("2026-06-01T00:00:00.000Z");
 
 function catalogPlan(overrides: Partial<PlanChangeCatalogPlan> = {}): PlanChangeCatalogPlan {
@@ -184,6 +193,18 @@ function createStore(options?: {
       }
       return Promise.resolve();
     },
+    findSubscriptionOwner(provider, subscriptionId) {
+      const row = subscriptions.get(subscriptionId);
+      return Promise.resolve(row?.provider === provider ? row : null);
+    },
+    findPlanTerms(provider, planId) {
+      const plan = (options?.plans ?? [catalogPlan()]).find(
+        (candidate) =>
+          candidate.paymentProvider === provider &&
+          (candidate.id === planId || candidate.providerPlanId === planId),
+      );
+      return Promise.resolve(plan ? { tier: plan.canonicalTierId, price: plan.price } : null);
+    },
     upsertSubscription(input) {
       subscriptions.set(input.id, input);
       return Promise.resolve();
@@ -263,6 +284,24 @@ function createProvider(options: {
     adjustSubscriptionAmount: vi.fn(() => Promise.resolve()),
     applyPlanChange: vi.fn(() => Promise.resolve({ applied: true as const })),
     cancelSubscription: vi.fn(() => Promise.resolve()),
+  };
+}
+
+function storedSubscription(overrides: Partial<StoredSubscription> = {}): StoredSubscription {
+  return {
+    id: "sub_old",
+    provider: "mercadopago",
+    providerSubscriptionId: "sub_old",
+    userId: "user_1",
+    organizationId: null,
+    planId: null,
+    status: "authorized",
+    externalReference: null,
+    currentPeriodStart: null,
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: null,
+    metadata: null,
+    ...overrides,
   };
 }
 
@@ -369,7 +408,8 @@ describe("projectSubscriptionProviderEvent", () => {
   });
 
   it("handles approved prorated upgrade payments once", async () => {
-    const store = createStore({ users: ["user_1"] });
+    const store = createStore({ users: ["user_1"], plans: [ULTIMATE_PLAN] });
+    await store.upsertSubscription(storedSubscription());
     const provider = createProvider({
       subscriptions: {
         sub_new: {
@@ -398,6 +438,7 @@ describe("projectSubscriptionProviderEvent", () => {
             tier: "ultimate",
             fullAmount: FULL_UPGRADE_AMOUNT,
             previousSubscriptionId: "sub_old",
+            targetPlanId: ULTIMATE_PLAN.id,
           },
         },
       },
@@ -472,7 +513,8 @@ describe("projectSubscriptionProviderEvent", () => {
   });
 
   it("returns duplicate without repeating provider follow-up writes", async () => {
-    const store = createStore({ users: ["user_1"] });
+    const store = createStore({ users: ["user_1"], plans: [ULTIMATE_PLAN] });
+    await store.upsertSubscription(storedSubscription());
     const provider = createProvider({
       subscriptions: {
         sub_new: {
@@ -500,6 +542,7 @@ describe("projectSubscriptionProviderEvent", () => {
             tier: "ultimate",
             fullAmount: FULL_UPGRADE_AMOUNT,
             previousSubscriptionId: "sub_old",
+            targetPlanId: ULTIMATE_PLAN.id,
           },
         },
       },
@@ -1053,5 +1096,169 @@ describe("projectSubscriptionProviderEvent", () => {
       subscriptionStatus: "active",
       subscriptionTier: "pro",
     });
+  });
+});
+
+describe("follow-ups of an approved Payment", () => {
+  type Mode = "user" | "organization";
+
+  function setup(mode: Mode, paymentMetadata: Record<string, unknown> = {}) {
+    const owner = mode === "user" ? { userId: "user_1" } : { organizationId: "org_1" };
+    const metadata = { ...owner, tier: "ultimate" };
+    const store = createStore({
+      users: ["user_1", "user_2"],
+      organizations: ["org_1", "org_2"],
+      plans: [ULTIMATE_PLAN],
+    });
+    const provider = createProvider({
+      subscriptions: { sub_new: { id: "sub_new", rawStatus: "authorized", metadata } },
+      payments: {
+        pay_1: {
+          id: "pay_1",
+          status: "approved",
+          amount: PRORATED_UPGRADE_AMOUNT,
+          currency: "UYU",
+          subscriptionId: "sub_new",
+          metadata: {
+            ...metadata,
+            fullAmount: FULL_UPGRADE_AMOUNT,
+            previousSubscriptionId: "sub_old",
+            targetPlanId: ULTIMATE_PLAN.id,
+            ...paymentMetadata,
+          },
+        },
+      },
+    });
+    const project = () =>
+      projectSubscriptionProviderEvent(paymentEnvelope(), {
+        store,
+        provider,
+        subscriptionMode: mode,
+      });
+    return { project, provider, store };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const OWNERS = {
+    user: {
+      same: { userId: "user_1", organizationId: null },
+      other: { userId: "user_2", organizationId: null },
+    },
+    organization: {
+      same: { userId: null, organizationId: "org_1" },
+      other: { userId: null, organizationId: "org_2" },
+    },
+  };
+
+  for (const mode of ["user", "organization"] as const) {
+    it(`cancels the previous Subscription of the same ${mode}`, async () => {
+      const { project, provider, store } = setup(mode);
+      await store.upsertSubscription(storedSubscription(OWNERS[mode].same));
+
+      const outcome = await project();
+
+      expect(provider.cancelSubscription).toHaveBeenCalledWith("sub_old", true);
+      expect(outcome).toMatchObject({
+        status: "processed",
+        touched: { canceledSubscriptionId: "sub_old" },
+        warnings: [],
+      });
+    });
+
+    it(`keeps a previous Subscription of another ${mode}, and settles the event`, async () => {
+      const { project, provider, store } = setup(mode);
+      await store.upsertSubscription(storedSubscription(OWNERS[mode].other));
+
+      const outcome = await project();
+
+      expect(provider.cancelSubscription).not.toHaveBeenCalled();
+      expect(outcome.status).toBe("processed");
+      expect(outcome.touched.canceledSubscriptionId).toBeUndefined();
+      expect(outcome.warnings).toHaveLength(1);
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect((await project()).status).toBe("duplicate");
+    });
+  }
+
+  it.each([
+    ["is not stored", null],
+    ["has no stored owner", storedSubscription({ userId: null })],
+    ["belongs to another Payment provider", storedSubscription({ provider: "polar" })],
+  ])("keeps a previous Subscription that %s", async (_case, stored) => {
+    const { project, provider, store } = setup("user");
+    if (stored) {
+      await store.upsertSubscription(stored);
+    }
+
+    const outcome = await project();
+
+    expect(provider.cancelSubscription).not.toHaveBeenCalled();
+    expect(outcome.status).toBe("processed");
+  });
+
+  it.each([
+    ["the plan's own id", ULTIMATE_PLAN.id],
+    ["the provider's plan id", ULTIMATE_PLAN.providerPlanId],
+  ])("sets the renewal price of the catalog plan named by %s", async (_case, targetPlanId) => {
+    const { project, provider } = setup("user", {
+      previousSubscriptionId: undefined,
+      targetPlanId,
+    });
+
+    const outcome = await project();
+
+    expect(provider.adjustSubscriptionAmount).toHaveBeenCalledWith(
+      "sub_new",
+      FULL_UPGRADE_AMOUNT,
+      "UYU",
+    );
+    expect(outcome.warnings).toEqual([]);
+  });
+
+  it.each([
+    ["differs from the catalog price", { fullAmount: 1 }],
+    ["is not a whole amount", { fullAmount: 0.5 }],
+    ["names no plan", { targetPlanId: undefined }],
+    ["names an unknown plan", { targetPlanId: "plan_missing" }],
+    ["names a plan of another tier", { tier: "basic" }],
+  ])("leaves the renewal price alone when the amount %s", async (_case, metadata) => {
+    const { project, provider, store } = setup("user", metadata);
+    await store.upsertSubscription(storedSubscription());
+
+    const outcome = await project();
+
+    expect(provider.adjustSubscriptionAmount).not.toHaveBeenCalled();
+    expect(provider.cancelSubscription).toHaveBeenCalledWith("sub_old", true);
+    expect(outcome.status).toBe("processed");
+    expect(outcome.warnings).toHaveLength(1);
+  });
+
+  it("leaves the renewal price alone when the Payment is in another currency", async () => {
+    const { project, provider, store } = setup("user");
+    const payment = await provider.getPayment("pay_1");
+    vi.mocked(provider.getPayment).mockResolvedValue(payment && { ...payment, currency: "USD" });
+    await store.upsertSubscription(storedSubscription());
+
+    await project();
+
+    expect(provider.adjustSubscriptionAmount).not.toHaveBeenCalled();
+  });
+
+  it("logs a refused follow-up without the customer or the ids the metadata named", async () => {
+    const { project, store } = setup("user", { fullAmount: 1 });
+    await store.upsertSubscription(storedSubscription(OWNERS.user.other));
+
+    await project();
+
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logged).toContain("sub_new");
+    expect(logged).not.toMatch(/user_|sub_old|@/);
   });
 });

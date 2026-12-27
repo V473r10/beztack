@@ -66,8 +66,6 @@ function setup() {
       createPolarAuthPlugin({
         accessToken: "polar_test_token",
         server: "sandbox",
-        products: [],
-        successUrl: "https://app.example.test/checkout/success",
         createCustomerOnSignUp: true,
       }),
     ],
@@ -188,5 +186,42 @@ describe("sign-up with the Polar plugin", () => {
     const output = logged.join("\n");
     expect(output).toMatch(/customer/i);
     expect(output).not.toContain(EMAIL);
+  });
+});
+
+describe("checkout with the Polar plugin", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is only offered by the subscriptions route, not by the auth routes", async () => {
+    const fetchMock = vi.fn(async (input: Request | URL | string) =>
+      String(input).startsWith("https://api.pwnedpasswords.com/range/")
+        ? new Response("ABCDE:0")
+        : jsonResponse(200, EMPTY_PAGE),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { auth } = setup();
+    const signUp = await auth.handler(signUpRequest(EMAIL));
+    const cookie = signUp.headers
+      .getSetCookie()
+      .map((entry) => entry.split(";")[0])
+      .join("; ");
+    fetchMock.mockClear();
+
+    const response = await auth.handler(
+      new Request("https://app.example.test/api/auth/checkout", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie,
+          origin: "https://app.example.test",
+        },
+        body: JSON.stringify({ products: ["prod_basic"], metadata: { tier: "pro" } }),
+      }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

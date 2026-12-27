@@ -335,4 +335,106 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(provider.createCheckout).not.toHaveBeenCalled();
     });
   });
+
+  describe("billing metadata", () => {
+    const BASIC = { id: "prod_basic_month", metadata: { planId: "basic", tier: "basic" } };
+    const UNLABELED = { id: "prod_unlabeled", metadata: {} };
+
+    function setupCheckout(providerName: "polar" | "mercadopago", body: Record<string, unknown>) {
+      const provider = {
+        provider: providerName,
+        listProducts: vi.fn().mockResolvedValue([BASIC, UNLABELED]),
+        getCustomerByEmail: vi.fn().mockResolvedValue({ id: "cus_1" }),
+        createCheckout: vi.fn().mockResolvedValue({ id: "chk_1", url: "https://pay.example/1" }),
+      };
+      mocks.env.PAYMENT_PROVIDER = providerName;
+      mocks.ensurePaymentProvider.mockResolvedValue(provider);
+      mocks.requireAuth.mockResolvedValue({
+        user: { id: "user_1", email: "visitor@example.com", name: "Visitor", role: "user" },
+        session: {},
+      });
+      mocks.readBody.mockResolvedValue(body);
+      mocks.isAppAdminActor.mockReturnValue(false);
+      mocks.canManageBilling.mockResolvedValue(true);
+      mocks.resolveCheckoutCallbackUrls.mockReturnValue({
+        successUrl: "https://app.example.com/ok",
+        cancelUrl: "https://app.example.com/cancel",
+      });
+      mocks.enrichProductWithCatalog.mockImplementation(async (product: unknown) => product);
+      return provider;
+    }
+
+    async function sentMetadata(provider: ReturnType<typeof setupCheckout>) {
+      const handler = (await import("../routes/api/subscriptions/checkout.post")).default as (
+        event: unknown,
+      ) => Promise<unknown>;
+      await handler({});
+      return provider.createCheckout.mock.calls[0]?.[0].metadata;
+    }
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    afterEach(() => {
+      mocks.env.SUBSCRIPTION_MODE = "user";
+    });
+
+    for (const providerName of ["polar", "mercadopago"] as const) {
+      it(`sends ${providerName} only metadata the server decided`, async () => {
+        const provider = setupCheckout(providerName, {
+          productId: BASIC.id,
+          metadata: {
+            billingPeriod: "monthly",
+            note: "from the client",
+            organizationId: "org_from_client",
+            tier: "tier_from_client",
+            userId: "user_from_client",
+          },
+        });
+
+        expect(await sentMetadata(provider)).toEqual({ userId: "user_1", tier: "basic" });
+      });
+
+      it(`names the tier of the ${providerName} product that is charged, whatever planId says`, async () => {
+        const provider = setupCheckout(providerName, {
+          productId: BASIC.id,
+          planId: "ultimate",
+        });
+
+        expect(await sentMetadata(provider)).toEqual({ userId: "user_1", tier: "basic" });
+      });
+    }
+
+    it("sends the organization the billing gate checked", async () => {
+      const provider = setupCheckout("polar", {
+        productId: BASIC.id,
+        organizationId: "org_1",
+        metadata: { organizationId: "org_other" },
+      });
+      mocks.env.SUBSCRIPTION_MODE = "organization";
+
+      expect(await sentMetadata(provider)).toEqual({
+        userId: "user_1",
+        organizationId: "org_1",
+        tier: "basic",
+      });
+    });
+
+    it("takes the tier from the Pricing catalog when the provider product has none", async () => {
+      const provider = setupCheckout("polar", { productId: UNLABELED.id, planId: "ultimate" });
+      mocks.enrichProductWithCatalog.mockResolvedValue({
+        ...UNLABELED,
+        metadata: { planId: "pro", tier: "pro" },
+      });
+
+      expect(await sentMetadata(provider)).toEqual({ userId: "user_1", tier: "pro" });
+    });
+
+    it("sends no tier when neither the product nor the catalog names one", async () => {
+      const provider = setupCheckout("polar", { productId: UNLABELED.id, planId: "ultimate" });
+
+      expect(await sentMetadata(provider)).toEqual({ userId: "user_1" });
+    });
+  });
 });
