@@ -63,6 +63,10 @@ type World = {
   status: Record<string, unknown>;
   acceptance: Record<string, unknown>;
   acceptStatus: number;
+  acceptErrorCode?: string;
+  /** What Pro -> Ultimate leaves to pay; the server decides it. */
+  upgradeCredit: number;
+  upgradesClosed: boolean;
 };
 let world: World;
 let requests: { key: string; body: Record<string, unknown> }[];
@@ -83,7 +87,7 @@ function preview(body: Record<string, unknown>) {
     };
   }
   const isUpgrade = body.targetTierId === "ultimate";
-  const credit = isUpgrade ? 1450 : 0;
+  const credit = isUpgrade ? world.upgradeCredit : 0;
   return {
     kind: "plan-change-preview",
     direction: isUpgrade ? "upgrade" : "downgrade",
@@ -143,11 +147,23 @@ async function respond(input: string | URL | Request, init?: RequestInit): Promi
     [ACCEPT]: { planChangeAcceptance: world.acceptance },
     [CHECKOUT]: { checkoutUrl: "https://checkout.example.test/c/1" },
   };
+  if (key === PREVIEW && world.upgradesClosed && body.targetTierId === "ultimate") {
+    return refusal(409, "Upgrades are closed", "upgrade_unavailable");
+  }
   const status = key === ACCEPT ? world.acceptStatus : 200;
   if (!(key in routes)) {
     throw new Error(`No answer for ${key}`);
   }
-  return new Response(JSON.stringify(status === 200 ? routes[key] : { message: "Declined" }), {
+  if (status !== 200) {
+    return refusal(status, "Declined", world.acceptErrorCode);
+  }
+  return new Response(JSON.stringify(routes[key]), {
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function refusal(status: number, message: string, code?: string): Response {
+  return new Response(JSON.stringify({ message, data: code ? { code } : undefined }), {
     status,
     headers: { "content-type": "application/json" },
   });
@@ -174,6 +190,8 @@ beforeEach(() => {
     },
     acceptance: { kind: "plan-change-acceptance", direction: "upgrade" },
     acceptStatus: 200,
+    upgradeCredit: 1450,
+    upgradesClosed: false,
   };
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(respond));
@@ -273,6 +291,12 @@ describe.each(PAGES)("changing plan from $path", ({ choose, reopen }) => {
 
     expect(sent(ACCEPT)).toEqual([
       {
+        confirmedPrice: {
+          amount: 8450,
+          currency: "USD",
+          direction: "upgrade",
+          fullAmount: 9900,
+        },
         organizationId: "org_1",
         targetBillingCadence: "monthly",
         targetPricingCatalogPlanId: "prod_ultimate_month",
@@ -337,6 +361,46 @@ describe.each(PAGES)("changing plan from $path", ({ choose, reopen }) => {
       "https://pay.example.test/preapproval/1",
     );
     expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith("Redirecting to checkout...");
+  });
+
+  it("shows the new price to review when it changed since the preview", async () => {
+    await choose("ultimate", "Upgrade");
+    await enabledButton("Confirm Upgrade");
+    world.acceptStatus = 409;
+    world.acceptErrorCode = "price_changed";
+    world.upgradeCredit = 900;
+    await click("Confirm Upgrade");
+
+    await act(async () =>
+      vi.waitFor(() => {
+        expect(document.body.textContent).toContain("$90.00");
+      }),
+    );
+    expect(mocks.toast.error).toHaveBeenCalledWith(
+      "The price changed, so your plan was not changed. Review the new price and confirm again.",
+    );
+    expect(document.body.textContent).not.toContain("$84.50");
+    expect(sent(PREVIEW)).toHaveLength(2);
+    expect(sent(ACCEPT)).toHaveLength(1);
+
+    world.acceptStatus = 200;
+    await click("Confirm Upgrade");
+    expect(sent(ACCEPT)[1]).toMatchObject({ confirmedPrice: { amount: 9000 } });
+  });
+
+  it("says Upgrades are not available yet, and offers nothing to confirm", async () => {
+    world.upgradesClosed = true;
+    await choose("ultimate", "Upgrade");
+
+    await act(async () =>
+      vi.waitFor(() => {
+        expect(document.querySelector("[role=dialog] [role=alert]")?.textContent).toBe(
+          "Changing to a higher plan isn't available yet. Your current plan stays as it is.",
+        );
+      }),
+    );
+    expect(buttons("Confirm Upgrade").at(-1)?.disabled).toBe(true);
+    expect(sent(ACCEPT)).toEqual([]);
   });
 
   it("says why when the acceptance fails", async () => {

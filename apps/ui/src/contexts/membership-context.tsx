@@ -14,6 +14,7 @@ import { requestJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import {
   getBillingErrorMessage,
+  isPriceChangedError,
   isOrganizationRequiredError,
   runWithOrganization,
   shouldRetryBillingQuery,
@@ -127,10 +128,21 @@ type ChangePlanOptions = {
   organizationId?: string;
 };
 
+/** The price the server must still agree with; an Admin tier override has none. */
+function readConfirmedPrice(preview: AnyPlanChangePreview) {
+  if (preview.kind === "admin-tier-override-preview") {
+    return;
+  }
+  const { amount, currency, fullAmount } = preview.firstPayment;
+  return { amount, currency, direction: preview.direction, fullAmount };
+}
+
 export type MembershipContextValue = {
   currentTier: MembershipTier;
   tierConfig: MembershipTierConfig | null;
   isLoading: boolean;
+  /** A confirmed Plan change is being accepted. It also counts as `isLoading`. */
+  isChangingPlan: boolean;
   error: Error | null;
   subscriptions: Subscription[];
   activeSubscription: Subscription | null;
@@ -385,6 +397,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   const planChangeMutation = useMutation({
     mutationFn: async (params: {
       billingPeriod: "monthly" | "yearly";
+      confirmedPreview: AnyPlanChangePreview;
       organizationId?: string;
       productId: string;
     }): Promise<PlanChangeResult> => {
@@ -399,6 +412,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
             targetPricingCatalogPlanId: params.productId,
             targetBillingCadence: params.billingPeriod,
             organizationId: params.organizationId,
+            confirmedPrice: readConfirmedPrice(params.confirmedPreview),
           }),
         },
       );
@@ -463,6 +477,10 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
     onError: (mutationError: Error) => {
       if (isOrganizationRequiredError(mutationError)) {
         return;
+      }
+      if (isPriceChangedError(mutationError)) {
+        // Drops the old price at once, so it cannot be confirmed again.
+        queryClient.resetQueries({ queryKey: queryKeys.subscriptions.planChangePreviews() });
       }
       toast.error(getBillingErrorMessage(t, mutationError, t("billing.toast.planChangeFailed")));
     },
@@ -648,6 +666,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
         (planChangeOrganizationId) =>
           planChangeRef.current({
             billingPeriod: options.billingPeriod,
+            confirmedPreview: options.confirmedPreview,
             organizationId: planChangeOrganizationId,
             productId,
           }),
@@ -750,6 +769,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
       currentTier,
       tierConfig,
       isLoading,
+      isChangingPlan: planChangeMutation.isPending,
       error,
       subscriptions,
       activeSubscription,
@@ -782,6 +802,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
       currentTier,
       tierConfig,
       isLoading,
+      planChangeMutation.isPending,
       error,
       subscriptions,
       activeSubscription,

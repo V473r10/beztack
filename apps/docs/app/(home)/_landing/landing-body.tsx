@@ -139,6 +139,7 @@ const ADAPTER_FILE = "packages/payments/core/src/types.ts";
 
 // Copied from the files above. Doc comments and the other adapter methods are left out.
 const ADAPTER_SNIPPET = `export type PaymentProviderCapabilities = {
+  readonly planUpgrade: boolean;
   readonly proratedUpgrade: boolean;
   readonly cadenceChange: boolean;
 };
@@ -155,10 +156,10 @@ export type PaymentProviderAdapter = {
 };`;
 
 const PROVIDER_SNIPPET = `// Mercado Pago
-capabilities: { cadenceChange: false, proratedUpgrade: false },
+capabilities: { cadenceChange: false, planUpgrade: false, proratedUpgrade: false },
 
 // Polar
-capabilities: { cadenceChange: true, proratedUpgrade: true },`;
+capabilities: { cadenceChange: true, planUpgrade: true, proratedUpgrade: true },`;
 
 // Copied from packages/db/src/schema.ts. Columns after `interval` are left out.
 const SCHEMA_SNIPPET = `export const plan = pgTable("plan", {

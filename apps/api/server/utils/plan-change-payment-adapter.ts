@@ -1,6 +1,7 @@
 import {
   isSubscriptionUpdateNotAppliedError,
   type PaymentProviderAdapter,
+  type PaymentProviderCapabilities,
 } from "@beztack/payments";
 import {
   type PlanChangeBillingCadence,
@@ -15,6 +16,19 @@ function billingCadenceToInterval(cadence: PlanChangeBillingCadence) {
   return cadence === "yearly" ? "year" : "month";
 }
 
+/** Refuses an Upgrade while the Payment provider's Upgrades are closed. */
+export function assertUpgradeAvailable(
+  capabilities: Pick<PaymentProviderCapabilities, "planUpgrade">,
+): void {
+  if (!capabilities.planUpgrade) {
+    throw new PlanChangeError(
+      "upgrade_unavailable",
+      "Changing to a higher plan is not available yet",
+      HTTP_CONFLICT,
+    );
+  }
+}
+
 export function createPlanChangePaymentAdapter(
   provider: PaymentProviderAdapter,
   paymentIntegrationId?: string,
@@ -24,6 +38,8 @@ export function createPlanChangePaymentAdapter(
     paymentIntegrationId,
     capabilities: provider.capabilities,
     async confirmUpgrade(input) {
+      assertUpgradeAvailable(provider.capabilities);
+
       if (provider.capabilities.proratedUpgrade) {
         // The provider moves the Subscription to the higher Product itself and
         // invoices the prorated difference right away, so there is no second

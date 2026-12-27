@@ -449,6 +449,8 @@
       "payment_provider_unavailable": "El proveedor de pagos no está disponible. Probá de nuevo en un momento.",
       "provider_rate_limited": "El proveedor de pagos está ocupado en este momento. Reintentá en unos segundos.",
       "organization_required": "Primero creá una organización: esta acción se cobra a una organización.",
+      "upgrade_unavailable": "Todavía no se puede cambiar a un plan superior. Tu plan actual queda como está.",
+      "price_changed": "El precio cambió, así que tu plan no se modificó. Revisá el precio nuevo y volvé a confirmar.",
       "provider_did_not_apply": "El proveedor de pagos no aplicó el cambio de plan. No se cobró nada. Probá de nuevo en un momento.",
       "invalid_current_subscription": "La suscripción de este cambio de plan no es válida.",
       "invalid_target": "Ese plan no está disponible para un cambio de plan.",

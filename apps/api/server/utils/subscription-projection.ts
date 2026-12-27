@@ -531,15 +531,16 @@ async function activatePendingPlanChangeFromProjection(options: {
 }
 
 /**
- * An Upgrade can be paid through a second Subscription that names the one it
- * replaces (`previousSubscriptionId`). While both exist, only the one in force
- * decides Membership:
- * - the new one decides nothing until it is in force, so an Upgrade that is
- *   never paid leaves the paid Membership alone;
- * - the previous one decides nothing once the new one took over, so its own
- *   cancellation cannot undo a paid Upgrade.
+ * Several Subscriptions can name the same Membership target: the ones an
+ * Upgrade replaced (Mercado Pago pays an Upgrade through a new Subscription),
+ * or one that ended before a new checkout. Their events can arrive in any
+ * order, and only the Subscription in force decides Membership:
+ * - one that is not in force never replaces another that is, so an unpaid
+ *   Upgrade or the late cancellation of any older Subscription changes nothing;
+ * - an unpaid Upgrade decides nothing even when no other is in force;
+ * - the Subscription an Upgrade replaced decides nothing while both are in force.
  */
-async function isOutrankedByUpgradePair(options: {
+async function isOutrankedByAnotherSubscription(options: {
   store: SubscriptionProjectionStore;
   target: MembershipTarget;
   subscription: ProjectionSubscription;
@@ -551,17 +552,13 @@ async function isOutrankedByUpgradePair(options: {
   }
 
   const isInForce = (status: string) => ACTIVE_PROVIDER_STATUSES.has(normalizeRawStatus(status));
-  if (
-    readString(subscription.metadata, "previousSubscriptionId") &&
-    !isInForce(subscription.rawStatus)
-  ) {
-    return true;
+  const isCurrentInForce = Boolean(current?.status && isInForce(current.status));
+  if (!isInForce(subscription.rawStatus)) {
+    return isCurrentInForce || Boolean(readString(subscription.metadata, "previousSubscriptionId"));
   }
 
-  return Boolean(
-    current?.status &&
-    isInForce(current.status) &&
-    readString(current.metadata, "previousSubscriptionId") === subscription.id,
+  return (
+    isCurrentInForce && readString(current?.metadata, "previousSubscriptionId") === subscription.id
   );
 }
 
@@ -576,7 +573,7 @@ async function projectMembershipCache(options: {
     return [`Membership target could not be resolved for Subscription ${options.subscription.id}`];
   }
 
-  const isOutranked = await isOutrankedByUpgradePair({
+  const isOutranked = await isOutrankedByAnotherSubscription({
     store: options.store,
     target: options.target,
     subscription: options.subscription,

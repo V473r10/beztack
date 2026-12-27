@@ -449,6 +449,8 @@
       "payment_provider_unavailable": "The payment provider is unavailable. Try again in a moment.",
       "provider_rate_limited": "The payment provider is busy right now. Try again in a few seconds.",
       "organization_required": "Create an organization first: this action bills an organization.",
+      "upgrade_unavailable": "Changing to a higher plan isn't available yet. Your current plan stays as it is.",
+      "price_changed": "The price changed, so your plan was not changed. Review the new price and confirm again.",
       "provider_did_not_apply": "The payment provider did not apply the plan change. Nothing was charged. Try again in a moment.",
       "invalid_current_subscription": "The subscription for this plan change is not valid.",
       "invalid_target": "That plan is not available for a plan change.",

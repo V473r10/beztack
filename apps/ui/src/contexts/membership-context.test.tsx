@@ -321,6 +321,7 @@ describe("MembershipProvider", () => {
 
       expect(calls(PLAN_CHANGE)).toHaveBeenCalledWith({
         billingPeriod: "monthly",
+        confirmedPreview: CONFIRMED_PREVIEW,
         organizationId: "org_1",
         productId: "prod_pro_month",
       });

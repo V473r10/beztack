@@ -442,6 +442,73 @@ describe("projectSubscriptionProviderEvent", () => {
     });
   });
 
+  describe("a Subscription that is not the one in force", () => {
+    /** `current` is active and holds the Membership; `other` then reports `otherStatus`. */
+    async function membershipAfter(
+      current: ProjectionSubscription,
+      other: ProjectionSubscription,
+      between: ProjectionSubscription[] = [],
+    ) {
+      const store = createStore({ users: ["user_1"] });
+      const all = [current, ...between, other];
+      const provider = createProvider({
+        subscriptions: Object.fromEntries(all.map((entry) => [entry.id, entry])),
+      });
+      for (const [index, entry] of [...between, current, other].entries()) {
+        await projectSubscriptionProviderEvent(
+          subscriptionEnvelope({ eventId: `evt_${index}`, resourceId: entry.id }),
+          {
+            store,
+            provider,
+            subscriptionMode: "user",
+            now: () => new Date("2026-05-15T00:00:00.000Z"),
+          },
+        );
+      }
+      return store.userMemberships.get("user_1");
+    }
+
+    const sub = (
+      id: string,
+      rawStatus: string,
+      tier: string,
+      previousSubscriptionId?: string,
+    ): ProjectionSubscription => ({
+      id,
+      rawStatus,
+      customerEmail: "user@example.com",
+      currentPeriodEnd: new Date("2026-06-01T00:00:00.000Z"),
+      metadata: { userId: "user_1", tier, previousSubscriptionId },
+    });
+
+    it("cannot undo the last of several Upgrades (A, B, C) when A reports late", async () => {
+      const membership = await membershipAfter(
+        sub("sub_c", "authorized", "ultimate", "sub_b"),
+        sub("sub_a", "cancelled", "basic"),
+        [sub("sub_b", "authorized", "pro", "sub_a")],
+      );
+
+      expect(membership).toMatchObject({
+        subscriptionId: "sub_c",
+        subscriptionStatus: "active",
+        subscriptionTier: "ultimate",
+      });
+    });
+
+    it("cannot undo a newer checkout that names no previous Subscription (Polar)", async () => {
+      const membership = await membershipAfter(
+        sub("sub_new", "active", "pro"),
+        sub("sub_ended", "canceled", "basic"),
+      );
+
+      expect(membership).toMatchObject({
+        subscriptionId: "sub_new",
+        subscriptionStatus: "active",
+        subscriptionTier: "pro",
+      });
+    });
+  });
+
   describe("an Upgrade paid through a second Subscription", () => {
     const PERIOD_END = new Date("2026-06-01T00:00:00.000Z");
     const PAID_PRO = {

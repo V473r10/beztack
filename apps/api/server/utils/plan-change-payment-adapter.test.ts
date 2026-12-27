@@ -49,6 +49,8 @@ function subscription(overrides: Partial<Subscription> = {}): Subscription {
 }
 
 function provider(options: {
+  /** Open unless a test closes it: the flows behind it must keep working. */
+  planUpgrade?: boolean;
   proratedUpgrade: boolean;
   updateSubscription?: PaymentProviderAdapter["updateSubscription"];
 }) {
@@ -60,7 +62,11 @@ function provider(options: {
   return {
     adapter: {
       provider: options.proratedUpgrade ? "polar" : "mercadopago",
-      capabilities: { cadenceChange: true, proratedUpgrade: options.proratedUpgrade },
+      capabilities: {
+        cadenceChange: true,
+        planUpgrade: options.planUpgrade ?? true,
+        proratedUpgrade: options.proratedUpgrade,
+      },
       createSubscription,
       updateSubscription,
     } as unknown as PaymentProviderAdapter,
@@ -70,6 +76,22 @@ function provider(options: {
 }
 
 describe("createPlanChangePaymentAdapter confirmUpgrade", () => {
+  it.each([true, false])(
+    "refuses an Upgrade before any provider call while they are closed (proratedUpgrade: %s)",
+    async (proratedUpgrade) => {
+      const { adapter, createSubscription, updateSubscription } = provider({
+        planUpgrade: false,
+        proratedUpgrade,
+      });
+
+      await expect(
+        createPlanChangePaymentAdapter(adapter).confirmUpgrade(UPGRADE_INPUT),
+      ).rejects.toMatchObject({ code: "upgrade_unavailable", statusCode: 409 });
+      expect(createSubscription).not.toHaveBeenCalled();
+      expect(updateSubscription).not.toHaveBeenCalled();
+    },
+  );
+
   describe("when the provider upgrades in place (Polar)", () => {
     it("moves the current Subscription to the target product and lets the provider invoice the prorated difference", async () => {
       const { adapter, createSubscription, updateSubscription } = provider({

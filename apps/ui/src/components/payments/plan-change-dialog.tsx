@@ -37,6 +37,7 @@ import { Separator } from "@/components/ui/separator";
 import type { PlanChangeType } from "@/contexts/membership-context";
 import { type AnyPlanChangePreview, usePlanChangePreview } from "@/hooks/use-plan-change-preview";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
+import { getBillingErrorMessage, isUpgradeUnavailableError } from "@/lib/billing-errors";
 import { formatDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PricingTier } from "@/types/pricing";
@@ -138,8 +139,9 @@ export function PlanChangePreviewSummary({
         className="rounded-lg border border-destructive/50 p-4 text-destructive text-sm"
         role="alert"
       >
-        {t("billing.planChange.previewError", "We couldn't price this plan change.")}{" "}
-        {error.message}
+        {isUpgradeUnavailableError(error)
+          ? getBillingErrorMessage(t, error, error.message)
+          : `${t("billing.planChange.previewError", "We couldn't price this plan change.")} ${error.message}`}
       </div>
     );
   }
@@ -357,7 +359,10 @@ export function PlanChangeDialog({
     try {
       await onConfirm(productId, confirmedPreview);
     } catch {
-      // The Membership context reports the error; the dialog stays open to retry.
+      // The Membership context reports the error. The dialog stays open on the
+      // preview, which may have changed, with the Downgrade checkbox clear.
+      setConfirmDowngrade(false);
+      setShowDowngradeWarning(false);
       return;
     }
     handleOpenChange(false);
