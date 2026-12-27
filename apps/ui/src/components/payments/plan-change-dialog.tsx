@@ -37,6 +37,7 @@ import { Separator } from "@/components/ui/separator";
 import type { PlanChangeType } from "@/contexts/membership-context";
 import { type AnyPlanChangePreview, usePlanChangePreview } from "@/hooks/use-plan-change-preview";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
+import { getBillingErrorMessage, isUpgradeUnavailableError } from "@/lib/billing-errors";
 import { formatDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PricingTier } from "@/types/pricing";
@@ -138,8 +139,9 @@ export function PlanChangePreviewSummary({
         className="rounded-lg border border-destructive/50 p-4 text-destructive text-sm"
         role="alert"
       >
-        {t("billing.planChange.previewError", "We couldn't price this plan change.")}{" "}
-        {error.message}
+        {isUpgradeUnavailableError(error)
+          ? getBillingErrorMessage(t, error, error.message)
+          : `${t("billing.planChange.previewError", "We couldn't price this plan change.")} ${error.message}`}
       </div>
     );
   }
@@ -292,7 +294,8 @@ export type PlanChangeDialogProps = {
   changeType: PlanChangeType;
   billingPeriod: "monthly" | "yearly";
   onBillingPeriodChange: (period: "monthly" | "yearly") => void;
-  onConfirm: (productId: string) => Promise<void>;
+  /** Called with the preview the person saw, so nothing unpriced can be accepted. */
+  onConfirm: (productId: string, confirmedPreview: AnyPlanChangePreview) => Promise<void>;
   isLoading?: boolean;
 };
 
@@ -329,10 +332,21 @@ export function PlanChangeDialog({
 
   const productId = billingPeriod === "yearly" ? targetTier.yearly?.id : targetTier.monthly?.id;
   // Accepting is only offered for a change the server has priced.
-  const canConfirm = Boolean(productId && previewQuery.data) && !isLoading;
+  const confirmedPreview = previewQuery.data;
+  const canConfirm = Boolean(productId && confirmedPreview) && !isLoading;
+
+  // Every way out (Cancel, Escape, the overlay) starts the next change from its preview,
+  // with the Downgrade checkbox clear.
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setConfirmDowngrade(false);
+      setShowDowngradeWarning(false);
+    }
+    onOpenChange(nextOpen);
+  };
 
   const handleConfirm = async () => {
-    if (!(productId && canConfirm)) {
+    if (!(productId && confirmedPreview && canConfirm)) {
       return;
     }
 
@@ -342,22 +356,24 @@ export function PlanChangeDialog({
       return;
     }
 
-    await onConfirm(productId);
-    setConfirmDowngrade(false);
-    setShowDowngradeWarning(false);
-    onOpenChange(false);
+    try {
+      await onConfirm(productId, confirmedPreview);
+    } catch {
+      // The Membership context reports the error. The dialog stays open on the
+      // preview, which may have changed, with the Downgrade checkbox clear.
+      setConfirmDowngrade(false);
+      setShowDowngradeWarning(false);
+      return;
+    }
+    handleOpenChange(false);
   };
 
-  const handleCancel = () => {
-    setConfirmDowngrade(false);
-    setShowDowngradeWarning(false);
-    onOpenChange(false);
-  };
+  const handleCancel = () => handleOpenChange(false);
 
   // Downgrade warning dialog
   if (showDowngradeWarning && changeType === "downgrade") {
     return (
-      <AlertDialog onOpenChange={onOpenChange} open={open}>
+      <AlertDialog onOpenChange={handleOpenChange} open={open}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
@@ -440,7 +456,7 @@ export function PlanChangeDialog({
 
   // Main plan change dialog
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog onOpenChange={handleOpenChange} open={open}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           {(() => {

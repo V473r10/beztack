@@ -137,13 +137,15 @@ describe("catalog -> preview -> adapter -> webhook keeps every amount in minor u
           currency_id: currency,
         },
       });
+      const mercadoPago = createMercadoPagoAdapter({
+        accessToken: "token",
+        applicationId: "app_1",
+        successUrl: "https://example.com/success",
+        currency: "EUR",
+      });
+      // Upgrades are closed at Mercado Pago (BZ-202); their amounts are tested open.
       const adapter = createPlanChangePaymentAdapter(
-        createMercadoPagoAdapter({
-          accessToken: "token",
-          applicationId: "app_1",
-          successUrl: "https://example.com/success",
-          currency: "EUR",
-        }),
+        { ...mercadoPago, capabilities: { ...mercadoPago.capabilities, planUpgrade: true } },
         "app_1",
       );
       await adapter.confirmUpgrade({

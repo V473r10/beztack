@@ -122,6 +122,11 @@ export const ORGANIZATION_ROLES = {
 
 export type OrganizationRole = keyof typeof ORGANIZATION_ROLES;
 
+/** The roles someone with `userRole` may give, lowest first: better-auth lets only an owner name an owner. */
+export function assignableRoles(userRole: string): OrganizationRole[] {
+  return userRole === "owner" ? ["member", "admin", "owner"] : ["member", "admin"];
+}
+
 /** The role's name in the language the user chose; an unknown role is shown as it came. */
 export function roleLabel(t: TFunction, role: string): string {
   return t(`organizations.roles.${role}`, { defaultValue: role });

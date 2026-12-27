@@ -474,7 +474,8 @@ export function createMercadoPagoAdapter(config: MercadoPagoAdapterConfig): Paym
   return {
     provider: "mercadopago",
     // A preapproval's frequency cannot be changed (verified in the sandbox, #48).
-    capabilities: { cadenceChange: false, proratedUpgrade: false },
+    // Upgrades are closed on purpose until BZ-202 is fixed.
+    capabilities: { cadenceChange: false, planUpgrade: false, proratedUpgrade: false },
 
     async listProducts(status = "active"): Promise<Product[]> {
       const plans = await scanApplicationPages({

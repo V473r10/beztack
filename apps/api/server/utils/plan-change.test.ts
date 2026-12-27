@@ -874,6 +874,80 @@ describe("previewPlanChange", () => {
     ).resolves.toMatchObject({ code: "invalid_target" satisfies PlanChangeError["code"] });
   });
 
+  describe("the price the person confirmed", () => {
+    // Basic paid 2900 for 30 days; Pro costs 5000. 15 days left: 1450 of credit.
+    const NOW = new Date("2026-06-16T00:00:00.000Z");
+    const CONFIRMED = {
+      direction: "upgrade" as const,
+      amount: 3550,
+      fullAmount: 5000,
+      currency: "UYU",
+    };
+
+    async function accept(
+      confirmedPrice: Parameters<typeof acceptPlanChange>[0]["confirmedPrice"],
+      now = NOW,
+    ) {
+      const paymentAdapter = createPaymentAdapter("pending");
+      const outcome = await acceptPlanChange({
+        actor: AUTHORIZED_ACTOR,
+        membershipTarget: MEMBERSHIP_TARGET,
+        paymentAdapter,
+        paymentProvider: PAYMENT_PROVIDER,
+        paymentIntegrationId: PAYMENT_INTEGRATION_ID,
+        target: { tierId: "pro", billingCadence: "monthly" },
+        store: createStore({
+          currentSubscription: currentSubscription({
+            currentPeriodStart: PERIOD_START,
+            currentPeriodEnd: PERIOD_END,
+          }),
+          plans: [catalogPlan(), { ...PRO_MONTHLY_PLAN, price: { amount: 5000, currency: "UYU" } }],
+        }),
+        now: () => now,
+        confirmedPrice,
+      }).then(
+        () => "accepted",
+        (error: PlanChangeError) => `${error.statusCode} ${error.code}`,
+      );
+      return { outcome, upgrades: paymentAdapter.upgradeConfirmations.length };
+    }
+
+    it("accepts the price it was shown", async () => {
+      await expect(accept(CONFIRMED)).resolves.toEqual({ outcome: "accepted", upgrades: 1 });
+    });
+
+    it("accepts a preview whose credit lost one day since, the smallest step it can move", async () => {
+      const nextDay = new Date(NOW.getTime() + 1000);
+
+      await expect(accept(CONFIRMED, nextDay)).resolves.toEqual({
+        outcome: "accepted",
+        upgrades: 1,
+      });
+    });
+
+    it.each([
+      ["the plan price", { ...CONFIRMED, fullAmount: 4000, amount: 2550 }],
+      ["the credit", { ...CONFIRMED, amount: 3000 }],
+      ["a single minor unit", { ...CONFIRMED, amount: 3549 }],
+      ["the currency", { ...CONFIRMED, currency: "USD" }],
+      ["the direction", { ...CONFIRMED, direction: "downgrade" as const }],
+    ])("refuses with 409 before any charge when %s changed", async (_what, confirmedPrice) => {
+      await expect(accept(confirmedPrice)).resolves.toEqual({
+        outcome: "409 price_changed",
+        upgrades: 0,
+      });
+    });
+
+    it("refuses a preview more than one day old", async () => {
+      const twoDaysLater = new Date(NOW.getTime() + 2 * 86_400_000);
+
+      await expect(accept(CONFIRMED, twoDaysLater)).resolves.toEqual({
+        outcome: "409 price_changed",
+        upgrades: 0,
+      });
+    });
+  });
+
   it("accepts an Upgrade through a narrow Payment Adapter without moving Membership before Payment confirmation", async () => {
     const store = createStore({
       currentSubscription: currentSubscription(),

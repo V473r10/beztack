@@ -16,6 +16,7 @@ import {
 } from "@/server/utils/plan-change";
 import { readChargedAmount } from "@/server/utils/billing-amount-resolver";
 import { discoverSubscriptionsFromDb } from "@/server/utils/subscription-discovery";
+import { assertUpgradeAvailable } from "@/server/utils/plan-change-payment-adapter";
 import { organizationAccess } from "@/server/domain/organization-access";
 import { requireOrganizationBillingManagerAccess } from "@/server/utils/organization-access";
 import { organizationRequiredError } from "@/server/utils/organization-required";
@@ -267,6 +268,12 @@ export default defineEventHandler(async (event) => {
       },
       store: createPlanChangeStore({ auth, provider }),
     });
+
+    // Refused here too, so nobody confirms an Upgrade that would then fail. An
+    // App admin's preview has no provider and is never an Upgrade to charge.
+    if (provider && preview.kind === "plan-change-preview" && preview.direction === "upgrade") {
+      assertUpgradeAvailable(provider.capabilities);
+    }
 
     return {
       provider: paymentProvider,
