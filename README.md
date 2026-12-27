@@ -180,7 +180,7 @@ The CLI behind `pnpm create beztack`: `create`, `init` (choose optional modules)
 
 These are not implemented yet. Do not rely on them.
 
-- **Template sync.** Updating a project created from Beztack by receiving reviewed pull requests with template changes. The design is recorded in [ADR 0005](docs/adr/0005-template-sync-engine-requires-build-vs-adopt-gate.md) and [ADR 0006](docs/adr/0006-template-sync-uses-revisions-prs-and-trust-boundaries.md). The repo contains an untested prototype, `beztack template status|plan|apply|rollback|inspect`, that writes straight to your working tree. It is not the planned design.
+- **Template sync.** Updating a project created from Beztack by receiving reviewed pull requests with template changes. The design is recorded in [ADR 0005](docs/adr/0005-template-sync-engine-requires-build-vs-adopt-gate.md) and [ADR 0006](docs/adr/0006-template-sync-uses-revisions-prs-and-trust-boundaries.md). The repo contains a prototype, `beztack template status|plan|apply|accept|keep|rollback|inspect`, that writes straight to your working tree. It is not the planned design.
 - **More sign-in methods.** OAuth providers, magic link, passkeys, multi-session, API keys and a breached-password check are not configured (`socialProviders` is empty in `apps/api/server/utils/auth-config.ts`).
 - **More payment providers.** Stripe and others.
 

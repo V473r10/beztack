@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { replaceTextFile } from "./disk.js";
+import { parseExcludedModules } from "./left-out-modules.js";
 import type { TemplateManifest } from "./types.js";
 
 export const MANIFEST_FILE = "beztack.template.json";
@@ -68,6 +69,7 @@ function normalizeManifest(input: Partial<TemplateManifest>): TemplateManifest {
         ? input.strategyByPath
         : DEFAULT_MANIFEST.strategyByPath,
     customZones: input.customZones,
+    excludedModules: parseExcludedModules(input.excludedModules),
     appliedMigrations: Array.isArray(input.appliedMigrations)
       ? input.appliedMigrations.filter(
           (migration): migration is string => typeof migration === "string" && migration.length > 0,

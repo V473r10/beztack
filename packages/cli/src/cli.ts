@@ -220,6 +220,8 @@ ${pc.bold("Examples:")}
   beztack template status --offline
   beztack template plan --to 1.2.0
   beztack template apply --dry-run --refresh
+  beztack template accept apps/ui/src/app.tsx
+  beztack template keep apps/ui/src
   beztack template inspect --port 3434
 `);
 }

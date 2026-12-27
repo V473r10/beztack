@@ -897,7 +897,31 @@
       "createTeam": "Failed to create team",
       "deleteTeam": "Failed to delete team",
       "addTeamMember": "Failed to add team member",
-      "removeTeamMember": "Failed to remove team member"
+      "removeTeamMember": "Failed to remove team member",
+      "codes": {
+        "memberNotFound": "We could not find that member in the organization. Reload the page and try again.",
+        "membersOnly": "Only members of the organization can do this.",
+        "onlyOwner": "The organization needs an owner. Make someone else an owner first.",
+        "roleNotFound": "That role does not exist.",
+        "notAllowed": "Your role in the organization does not allow this.",
+        "organizationNotFound": "We could not find that organization. Reload the page and try again.",
+        "slugTaken": "Another organization already uses that slug. Choose a different one.",
+        "organizationLimit": "You have reached the maximum number of organizations.",
+        "memberLimit": "The organization has reached its maximum number of members.",
+        "alreadyMember": "That person is already a member of the organization.",
+        "alreadyInvited": "That person already has a pending invitation.",
+        "invitationLimit": "The organization has reached its maximum number of pending invitations.",
+        "invitationNotFound": "That invitation is no longer valid.",
+        "inviterLeft": "The person who invited you is no longer in the organization. Ask for a new invitation.",
+        "wrongRecipient": "That invitation is for another email. Sign in with the invited account.",
+        "verifyEmail": "Verify your email first, then try again.",
+        "teamExists": "A team with that name already exists.",
+        "teamNotFound": "We could not find that team. Reload the page and try again.",
+        "teamLimit": "The organization has reached its maximum number of teams.",
+        "lastTeam": "You cannot delete the only team.",
+        "teamMemberLimit": "The team has reached its maximum number of members.",
+        "notInTeam": "That person is not in the team."
+      }
     },
     "toasts": {
       "created": "Organization \"{{name}}\" created successfully",

@@ -62,12 +62,36 @@ pnpm dlx beztack template inspect --port 3434
 creates each one when it is missing and never overwrites it. This needs `beztack` 0.2.0 or
 later; 0.1.0 can overwrite them without reporting a conflict.
 
-`apply` deletes a file only when the Template removed it, `.beztack/origin.json` lists it, and
-your project has not changed it since. If you changed it, it is kept and reported as a conflict.
-Other files only your project has are kept and listed in the report. 0.1.0 deletes them.
+`apply` never replaces your edits. What it does with each file:
 
-Without a readable `.beztack/origin.json`, `apply` deletes nothing, but replaces every file that
-differs from the Template's. Mark the paths you changed `custom-owned` in `beztack.template.json`.
+| You changed it   | The Template changed it | Result                                              |
+| ---------------- | ----------------------- | --------------------------------------------------- |
+| No               | Yes                     | Updated, or deleted if the Template removed it      |
+| Yes              | No                      | Yours stays                                         |
+| Yes              | Yes                     | Yours stays, and it is reported as a conflict       |
+| Not known        | It differs              | Yours stays, and it is reported as a conflict       |
+| Only you have it |                         | Yours stays, listed in the report. 0.1.0 deletes it |
+
+"Not known" is a file `.beztack/origin.json` does not list. A project without that file gets one on
+its first `apply`.
+
+Settle conflicts by file or folder, after reading `beztack-sync-report.md`:
+
+```bash
+pnpm dlx beztack template accept apps/ui/src/app.tsx   # take the Template's version
+pnpm dlx beztack template keep apps/ui/src             # keep yours until the Template changes it again
+```
+
+`keep` on a folder leaves out files you did not change that `custom-owned` holds back.
+`accept` takes a snapshot first, as `apply` does. It leaves out `custom-owned` files unless you name
+each one.
+
+`package.json` files are merged value by value: your name and your own dependencies stay, the
+Template's changes arrive, and only values both of you changed are conflicts. Run `pnpm install`
+after it.
+
+Modules you left out at `create` are not added back, and no dependency you have is removed. They are listed in `excludedModules` in
+`beztack.template.json`. To bring one in, take it off that list and apply again.
 
 `rollback` removes only files that `apply` added and you did not change. It keeps and lists what you
 created since, and exits with an error if it could not restore a file.
@@ -79,20 +103,16 @@ Template cache flags:
 - `--host <host>`: host for `template inspect` local server
 - `--port <port>`: port for `template inspect` local server
 
-Template diff normalization ignores scaffold-only differences such as:
-
-- app name/APP_NAME substitutions
-- root `package.json` bootstrap fields (`name`, `description`)
-- `pnpm-lock.yaml` importer block for `scripts/create-beztack`
+`pnpm-lock.yaml` is never compared or changed.
 
 ## Commands
 
-| Command    | Description                                      |
-| ---------- | ------------------------------------------------ |
-| `create`   | Create a new Beztack project (default)           |
-| `init`     | Configure modules in an existing project         |
-| `template` | Run template status/plan/apply/rollback commands |
-| `help`     | Show help message                                |
+| Command    | Description                                                          |
+| ---------- | -------------------------------------------------------------------- |
+| `create`   | Create a new Beztack project (default)                               |
+| `init`     | Configure modules in an existing project                             |
+| `template` | Run template status/plan/apply/accept/keep/rollback/inspect commands |
+| `help`     | Show help message                                                    |
 
 ### `create` non-interactive flags
 
