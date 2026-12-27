@@ -97,7 +97,10 @@ describe("protected zones", () => {
   const zone = (body: string) => `// @beztack-zone:start x\n${body}\n// @beztack-zone:end x\n`;
 
   it("keeps the characters of a zone as they are", async () => {
-    const workspace = await tree({ "z.ts": zone("price('$&', '$1')") });
+    const workspace = await tree({
+      "z.ts": zone("price('$&', '$1')"),
+      ...originOf({ "z.ts": zone("t") }),
+    });
     await apply(workspace, await tree({ "z.ts": `${zone("t")}// v2\n` }));
     expect(await read(workspace, "z.ts")).toBe(`${zone("price('$&', '$1')")}// v2\n`);
   });

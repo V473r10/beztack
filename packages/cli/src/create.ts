@@ -28,13 +28,18 @@ import {
 } from "./regional-defaults.js";
 import { isTemplateExcludedPath } from "./template-excludes.js";
 import {
+  describeTemplateFile,
   hashContent,
   ORIGIN_VERSION,
   type Origin,
   type OriginFileEntry,
   writeOrigin,
 } from "./template-sync/core/origin.js";
+import { withoutExcludedDependencies } from "./template-sync/core/left-out-modules.js";
+import { readManifest } from "./template-sync/core/manifest.js";
 import { isBinaryFileContent } from "./utils/file-content.js";
+
+type TemplateFileRecord = Omit<OriginFileEntry, "projectHash">;
 
 const execAsyncBase = promisify(exec);
 const PROJECT_NAME_REGEX = /^[a-z0-9-]+$/;
@@ -98,7 +103,7 @@ export async function createProject(options: CreateProjectOptions = {}) {
   const config = await getProjectConfig(options);
   const projectDir = resolve(process.cwd(), config.name);
 
-  const templateHashes = await createProjectStructure(projectDir, config);
+  const templateFiles = await createProjectStructure(projectDir, config);
 
   if (config.installDependencies) {
     await installDependencies(projectDir);
@@ -112,7 +117,7 @@ export async function createProject(options: CreateProjectOptions = {}) {
     });
   }
 
-  await generateOrigin(projectDir, templateHashes);
+  await generateOrigin(projectDir, templateFiles);
 
   if (config.initializeGit) {
     await initializeGit(projectDir);
@@ -336,7 +341,7 @@ async function configureModules(
 async function createProjectStructure(
   projectDir: string,
   config: ProjectConfig,
-): Promise<Map<string, string>> {
+): Promise<Map<string, TemplateFileRecord>> {
   const templateRepoUrl = config.templateSource;
   let tempDir: string | undefined;
   const spin = spinner();
@@ -350,12 +355,12 @@ async function createProjectStructure(
     await execAsync(`git clone --depth 1 ${templateRepoUrl} ${tempDir}`);
     spin.message("Copying project files...");
 
-    const templateHashes = new Map<string, string>();
+    const templateFiles = new Map<string, TemplateFileRecord>();
     await copyDir({
       src: tempDir,
       dest: projectDir,
       config,
-      templateHashes,
+      templateFiles,
     });
 
     // Update package.json with project info
@@ -368,7 +373,7 @@ async function createProjectStructure(
     await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf-8");
 
     spin.stop("Project structure created");
-    return templateHashes;
+    return templateFiles;
   } catch (error) {
     spin.stop("Failed to create project structure");
     throw error;
@@ -384,11 +389,11 @@ interface CopyDirOptions {
   dest: string;
   config: ProjectConfig;
   relativePath?: string;
-  templateHashes: Map<string, string>;
+  templateFiles: Map<string, TemplateFileRecord>;
 }
 
 async function copyDir(options: CopyDirOptions) {
-  const { src, dest, config, relativePath = "", templateHashes } = options;
+  const { src, dest, config, relativePath = "", templateFiles } = options;
   const entries = await readdir(src, { withFileTypes: true });
 
   for (const entry of entries) {
@@ -408,20 +413,20 @@ async function copyDir(options: CopyDirOptions) {
         dest: destPath,
         config,
         relativePath: relativeEntryPath,
-        templateHashes,
+        templateFiles,
       });
     } else {
       const rawBuffer = await readFile(srcPath);
       const isBinary = isBinaryFileContent(normalizedRelPath, rawBuffer);
 
       if (isBinary) {
-        templateHashes.set(normalizedRelPath, hashContent(rawBuffer));
+        templateFiles.set(normalizedRelPath, describeTemplateFile(normalizedRelPath, rawBuffer));
         await writeFile(destPath, rawBuffer);
         continue;
       }
 
       const rawContent = rawBuffer.toString("utf-8");
-      templateHashes.set(normalizedRelPath, hashContent(rawContent));
+      templateFiles.set(normalizedRelPath, describeTemplateFile(normalizedRelPath, rawContent));
 
       let content = rawContent;
 
@@ -493,9 +498,10 @@ const ORIGIN_EXCLUDED_SEGMENTS = new Set([
 
 async function generateOrigin(
   projectDir: string,
-  templateHashes: Map<string, string>,
+  templateFiles: Map<string, TemplateFileRecord>,
 ): Promise<void> {
   const files: Record<string, OriginFileEntry> = {};
+  const { excludedModules = [] } = await readManifest(projectDir);
   const pending = [projectDir];
 
   while (pending.length > 0) {
@@ -519,10 +525,18 @@ async function generateOrigin(
 
       // Only files that came from the Template: an update may delete a listed
       // file, so tool output or anything already in the folder stays out.
-      const templateHash = templateHashes.get(relPath);
-      if (entry.isFile() && templateHash !== undefined) {
+      const templateFile = templateFiles.get(relPath);
+      if (entry.isFile() && templateFile !== undefined) {
         const content = await readFile(absPath);
-        files[relPath] = { projectHash: hashContent(content), templateHash };
+        files[relPath] = {
+          projectHash: hashContent(content),
+          ...(templateFile.base === undefined
+            ? templateFile
+            : describeTemplateFile(
+                relPath,
+                withoutExcludedDependencies(relPath, templateFile.base, excludedModules),
+              )),
+        };
       }
     }
   }

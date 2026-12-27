@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { replaceTextFile } from "./disk.js";
+import { isPackageJson } from "./package-json.js";
 
 export const ORIGIN_FILE = ".beztack/origin.json";
 
@@ -9,6 +10,8 @@ export interface OriginFileEntry {
   /** Empty when the file is the project's own and only happened to match the Template's. */
   projectHash: string;
   templateHash: string;
+  /** package.json only: the Template's text, to merge the next version value by value. */
+  base?: string;
 }
 
 /**
@@ -36,15 +39,32 @@ export function isProvenOrigin(origin: Origin): boolean {
   return origin.version === ORIGIN_VERSION;
 }
 
+/** What to record about the Template's version of a file. */
+export function describeTemplateFile(
+  path: string,
+  content: string | Buffer,
+): Omit<OriginFileEntry, "projectHash"> {
+  return {
+    templateHash: hashContent(content),
+    base: isPackageJson(path) ? content.toString() : undefined,
+  };
+}
+
 /** The hash to record for a file that `apply` found or updated, not one it added. */
 export function recordedProjectHash(entry: OriginFileEntry | undefined, hash: string): string {
   return entry?.projectHash ? hash : "";
 }
 
-/** Returns null when there is no record, or none this version can read. */
-export async function readOrigin(workspaceRoot: string): Promise<Origin | null> {
+/** Returns null when there is no record, and "unreadable" for one this version cannot use. */
+export async function readOrigin(workspaceRoot: string): Promise<Origin | "unreadable" | null> {
+  let raw: string;
   try {
-    const raw = await readFile(join(workspaceRoot, ORIGIN_FILE), "utf-8");
+    raw = await readFile(join(workspaceRoot, ORIGIN_FILE), "utf-8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "unreadable";
+  }
+
+  try {
     const parsed = JSON.parse(raw) as Partial<Origin>;
     if (
       typeof parsed.createdAt !== "string" ||
@@ -52,11 +72,11 @@ export async function readOrigin(workspaceRoot: string): Promise<Origin | null> 
       parsed.files === null ||
       (parsed.version !== undefined && parsed.version !== ORIGIN_VERSION)
     ) {
-      return null;
+      return "unreadable";
     }
     return parsed as Origin;
   } catch {
-    return null;
+    return "unreadable";
   }
 }
 

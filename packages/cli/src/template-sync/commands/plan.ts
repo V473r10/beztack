@@ -3,6 +3,7 @@ import { readManifest } from "../core/manifest.js";
 import { buildUpdatePlan } from "../core/planner.js";
 import { ensureTemplateRoot, resolveTemplateRoot } from "../core/post-checks.js";
 import { writePlanReport } from "../core/report.js";
+import { summarizePlan } from "../core/summary.js";
 import { readTemplateVersion } from "../core/template-version.js";
 
 interface PlanOptions {
@@ -30,17 +31,15 @@ export async function runPlan(options: PlanOptions): Promise<void> {
     workspaceRoot: options.workspaceRoot,
     templateRoot,
     manifest,
+    offline: options.offline,
   });
-  const reportPath = await writePlanReport(options.workspaceRoot, plan);
+  const reportPath = await writePlanReport(options.workspaceRoot, plan, templateRoot);
 
   process.stdout.write(
     `${pc.bold("Template update plan")}\n` +
       `- From: ${manifest.currentVersion}\n` +
       `- To: ${targetVersion}\n` +
       `- Changes: ${plan.changes.length}\n` +
-      `- Skipped unchanged template files: ${plan.skippedUnchangedTemplateFiles}\n` +
-      `- Conflicts: ${plan.conflicts.length}\n` +
-      `- Kept project-only files: ${plan.projectOnlyFiles.length}\n` +
-      `- Report: ${reportPath}\n`,
+      summarizePlan(plan, reportPath),
   );
 }

@@ -5,8 +5,9 @@ import { promisify } from "node:util";
 import { glob } from "glob";
 import { regenerateEntrypoints } from "./generate-entrypoints.js";
 import type { PaymentProvider } from "./modules.js";
-import { modules } from "./modules.js";
+import { modules, PAYMENT_PROVIDER_FILES } from "./modules.js";
 import { removeModule } from "./remove-module.js";
+import { readManifest, writeManifest } from "./template-sync/core/manifest.js";
 import { getWorkspaceRoot } from "./utils/workspace.js";
 
 const exec = promisify(execCb);
@@ -15,19 +16,6 @@ export interface InitProjectConfig {
   enabledModules: string[];
   paymentProvider?: PaymentProvider;
 }
-
-type ProviderPruneConfig = {
-  fileGlobs: string[];
-};
-
-const PROVIDER_PRUNE_CONFIG: Record<PaymentProvider, ProviderPruneConfig> = {
-  polar: {
-    fileGlobs: ["apps/api/server/routes/api/payments/mercado-pago/**/*"],
-  },
-  mercadopago: {
-    fileGlobs: ["apps/api/server/routes/api/polar/**/*"],
-  },
-};
 
 function normalizeConfig(input: string[] | InitProjectConfig): InitProjectConfig {
   if (Array.isArray(input)) {
@@ -68,8 +56,22 @@ async function removeFilesByGlob(fileGlobs: string[]): Promise<void> {
 }
 
 async function applyProviderPruning(paymentProvider: PaymentProvider): Promise<void> {
-  const pruneConfig = PROVIDER_PRUNE_CONFIG[paymentProvider];
-  await removeFilesByGlob(pruneConfig.fileGlobs);
+  for (const provider of getOtherProviders(paymentProvider)) {
+    await removeFilesByGlob(PAYMENT_PROVIDER_FILES[provider]);
+  }
+}
+
+function getOtherProviders(paymentProvider: PaymentProvider): PaymentProvider[] {
+  const providers = Object.keys(PAYMENT_PROVIDER_FILES) as PaymentProvider[];
+  return providers.filter((provider) => provider !== paymentProvider);
+}
+
+/** Keeps a later `template apply` from adding these files back. */
+async function recordExcludedModules(names: string[]): Promise<void> {
+  const workspaceRoot = getWorkspaceRoot();
+  const manifest = await readManifest(workspaceRoot);
+  const excludedModules = [...new Set([...(manifest.excludedModules ?? []), ...names])];
+  await writeManifest(workspaceRoot, { ...manifest, excludedModules });
 }
 
 async function updateProviderInEnvExamples(paymentProvider: PaymentProvider): Promise<void> {
@@ -97,13 +99,10 @@ export async function initProject(input: string[] | InitProjectConfig) {
 
   const allModules = modules;
   const enabledSet = new Set(enabledModuleNames);
-  const disabled = allModules.filter((m) => !enabledSet.has(m.name));
+  const disabled = allModules.filter((m) => !(m.required || enabledSet.has(m.name)));
 
   // 1. Remove disabled modules (skip pnpm install for each)
   for (const mod of disabled) {
-    if (mod.required) {
-      continue;
-    }
     await removeModule(mod.name, { skipInstall: true });
   }
 
@@ -112,6 +111,15 @@ export async function initProject(input: string[] | InitProjectConfig) {
     await applyProviderPruning(config.paymentProvider);
     await updateProviderInEnvExamples(config.paymentProvider);
   }
+
+  const otherProviders =
+    shouldEnablePayments(enabledModuleNames) && config.paymentProvider
+      ? getOtherProviders(config.paymentProvider)
+      : [];
+  await recordExcludedModules([
+    ...otherProviders.map((provider) => `payments:${provider}`),
+    ...disabled.map((mod) => mod.name),
+  ]);
 
   // 2. Regenerate entrypoints (routes, module index, etc.)
   await regenerateEntrypoints();

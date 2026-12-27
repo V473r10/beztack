@@ -5,6 +5,7 @@ import { isBinaryFileContent } from "../../utils/file-content.js";
 import { findPathBlocker } from "./disk.js";
 import { filterGitIgnoredFiles } from "./git-ignored.js";
 import {
+  describeTemplateFile,
   hashContent,
   isProvenOrigin,
   ORIGIN_VERSION,
@@ -12,6 +13,14 @@ import {
   readOrigin,
   recordedProjectHash,
 } from "./origin.js";
+import {
+  type DetectedModule,
+  detectModules,
+  findExcludedModule,
+  withoutExcludedDependencies,
+} from "./left-out-modules.js";
+import { isPackageJson } from "./package-json.js";
+import { readTemplateHistory } from "./template-history.js";
 import type { FileChange } from "./types.js";
 
 const EXCLUDED_SEGMENTS = new Set([
@@ -29,9 +38,16 @@ const EXCLUDED_SEGMENTS = new Set([
 interface DiffComputationResult {
   changes: FileChange[];
   skippedUnchangedTemplateFiles: number;
-  /** The project's origin record as read, null without a readable one. */
-  origin: Origin | null;
-  /** The record `apply` starts from: only proven entries, with files in sync refreshed. */
+  isHistoryMissing: boolean;
+  excludedModules: string[];
+  detectedModules: DetectedModule[];
+  excludedFileCounts: Record<string, number>;
+  /** The project's origin record is by 0.1.0. */
+  originIsUnproven: boolean;
+  /**
+   * The record `apply` starts from: only proven entries, with files in sync refreshed.
+   * Null when the project has one that cannot be read, which is left as it is.
+   */
   nextOrigin: Origin | null;
 }
 
@@ -43,24 +59,39 @@ interface FileMapEntry {
   binaryContent?: Buffer;
 }
 
-/**
- * Computes the difference between the file system of the workspace and the template.
- * It returns an array of FileChange objects, each representing a single file change.
- * The array is sorted by file path.
- *
- * @param {string} workspaceRoot - The root directory of the workspace.
- * @param {string} templateRoot - The root directory of the template.
- * @returns {Promise<FileChange[]>} A promise that resolves with an array of FileChange objects.
- */
-export async function computeDiff(
-  workspaceRoot: string,
-  templateRoot: string,
-): Promise<DiffComputationResult> {
+interface DiffInput {
+  workspaceRoot: string;
+  templateRoot: string;
+  /** From the manifest. Found out here when the project has no list yet. */
+  excludedModules?: string[];
+  offline?: boolean;
+}
+
+/** Compares every file of the project and the Template, sorted by path. */
+export async function computeDiff(input: DiffInput): Promise<DiffComputationResult> {
+  const { workspaceRoot, templateRoot } = input;
   const currentFiles = await loadFileMap(workspaceRoot);
   const templateFiles = await loadFileMap(templateRoot);
-  const origin = await readOrigin(workspaceRoot);
+  const recorded = await readOrigin(workspaceRoot);
+  const origin = recorded === "unreadable" ? null : recorded;
   const proven = origin !== null && isProvenOrigin(origin);
-  const nextOrigin = origin && startNextOrigin(origin, templateFiles);
+  const nextOrigin =
+    recorded === "unreadable" ? null : startNextOrigin(origin ?? newOrigin(), templateFiles);
+
+  const detectedModules = input.excludedModules
+    ? []
+    : detectModules({
+        templatePaths: [...templateFiles.keys()],
+        projectPaths: [...currentFiles.keys()],
+        givenPaths: Object.entries(origin?.files ?? {})
+          .filter(([, entry]) => entry.projectHash)
+          .map(([path]) => path),
+      });
+  const excludedModules =
+    input.excludedModules ??
+    detectedModules.filter((module) => !module.isPresent).map((module) => module.name);
+  const excludedFileCounts: Record<string, number> = {};
+  removeExcludedDependencies(templateFiles, currentFiles, excludedModules);
   const allPaths = new Set([...currentFiles.keys(), ...templateFiles.keys()]);
   const changes: FileChange[] = [];
   let skippedUnchangedTemplateFiles = 0;
@@ -69,22 +100,38 @@ export async function computeDiff(
     const currentFile = currentFiles.get(path);
     const templateFile = templateFiles.get(path);
 
+    const record = origin?.files[path];
+
     if (currentFile === undefined && templateFile !== undefined) {
+      const excludedModule = findExcludedModule(path, excludedModules);
+      if (excludedModule !== undefined) {
+        excludedFileCounts[excludedModule] = (excludedFileCounts[excludedModule] ?? 0) + 1;
+        continue;
+      }
+      // The project removed or declined the file, and the Template's is still the same.
+      if (record?.templateHash === hashEntryContent(templateFile)) {
+        skippedUnchangedTemplateFiles += 1;
+        continue;
+      }
       const blocker = await findPathBlocker(workspaceRoot, path);
       if (blocker?.kind === "file" && (await hasSameContent(workspaceRoot, path, templateFile))) {
         continue;
       }
-      changes.push({ ...createAddChange(path, templateFile), blocker: blocker ?? undefined });
+      changes.push({
+        ...createAddChange(path, templateFile),
+        blocker: blocker ?? undefined,
+        record,
+      });
       continue;
     }
 
     if (currentFile !== undefined && templateFile === undefined) {
-      const projectHash = proven ? origin.files[path]?.projectHash : undefined;
       const inTemplate = await findPathBlocker(templateRoot, path);
       changes.push({
         ...createDeleteChange(path, currentFile),
-        projectOnly: !projectHash,
-        userModified: Boolean(projectHash) && projectHash !== currentFile.rawHash,
+        projectOnly: !(proven && record?.projectHash),
+        currentHash: currentFile.rawHash,
+        record,
         templateLink: inTemplate?.kind === "symlink" ? inTemplate.path : undefined,
       });
       continue;
@@ -101,36 +148,105 @@ export async function computeDiff(
     if (!hasChanged) {
       if (nextOrigin) {
         const projectHash = recordedProjectHash(nextOrigin.files[path], currentFile.rawHash);
-        nextOrigin.files[path] = { projectHash, templateHash };
+        nextOrigin.files[path] = {
+          projectHash,
+          ...describeTemplateFile(path, toHashableContent(templateFile)),
+        };
       }
       continue;
     }
 
-    const originEntry = origin?.files[path];
-
-    if (originEntry) {
-      const templateChanged = templateHash !== originEntry.templateHash;
-
-      if (!templateChanged) {
-        skippedUnchangedTemplateFiles += 1;
-        continue;
-      }
-
-      const userModified = currentFile.rawHash !== originEntry.projectHash;
-
-      changes.push(createModifyChange(path, currentFile, templateFile, userModified));
+    const isTemplateUnchanged = record?.templateHash === templateHash;
+    const isComplete = record?.base === undefined || record.base === templateFile.textContent;
+    if (isTemplateUnchanged && isComplete) {
+      skippedUnchangedTemplateFiles += 1;
       continue;
     }
 
-    changes.push(createModifyChange(path, currentFile, templateFile));
+    changes.push({
+      ...createModifyChange(path, currentFile, templateFile),
+      currentHash,
+      record,
+      isTemplateUnchanged,
+    });
   }
+
+  const isHistoryMissing =
+    origin !== null &&
+    !proven &&
+    !(await verifyOldRecord(input, changes, currentFiles, nextOrigin));
 
   return {
     changes: changes.sort((a, b) => a.path.localeCompare(b.path)),
     skippedUnchangedTemplateFiles,
-    origin,
+    originIsUnproven: origin !== null && !proven,
     nextOrigin,
+    isHistoryMissing,
+    excludedModules,
+    detectedModules,
+    excludedFileCounts,
   };
+}
+
+/**
+ * `create` 0.1.0 recorded the project's own files like the Template's. Before an
+ * update replaces one that looks untouched, the Template's history must show it
+ * shipped that very content. Returns false when that history is not there.
+ */
+async function verifyOldRecord(
+  input: DiffInput,
+  changes: FileChange[],
+  currentFiles: Map<string, FileMapEntry>,
+  nextOrigin: Origin | null,
+): Promise<boolean> {
+  const doubtful = changes.filter(
+    ({ type, record, currentHash }) =>
+      type === "modify" &&
+      record?.templateHash === currentHash &&
+      record?.projectHash === currentHash,
+  );
+  if (doubtful.length === 0) {
+    return true;
+  }
+
+  const hasShipped = await readTemplateHistory({ ...input, offline: input.offline === true });
+  for (const change of doubtful) {
+    const file = currentFiles.get(change.path);
+    if (file && !hasShipped?.(change.path, toBuffer(file))) {
+      change.record = undefined;
+      change.isUnverified = true;
+      if (hasShipped && nextOrigin) {
+        delete nextOrigin.files[change.path];
+      }
+    }
+  }
+  if (!hasShipped && nextOrigin) {
+    // Still a record to verify, on an update that has the history.
+    nextOrigin.version = undefined;
+  }
+  return hasShipped !== null;
+}
+
+function removeExcludedDependencies(
+  templateFiles: Map<string, FileMapEntry>,
+  currentFiles: Map<string, FileMapEntry>,
+  excludedModules: string[],
+): void {
+  for (const [path, file] of templateFiles) {
+    if (isPackageJson(path) && file.textContent !== undefined) {
+      const content = withoutExcludedDependencies(
+        path,
+        file.textContent,
+        excludedModules,
+        currentFiles.get(path)?.textContent,
+      );
+      templateFiles.set(path, { ...file, textContent: content, rawHash: hashContent(content) });
+    }
+  }
+}
+
+function newOrigin(): Origin {
+  return { version: ORIGIN_VERSION, createdAt: new Date().toISOString(), files: {} };
 }
 
 /**
@@ -220,7 +336,6 @@ function createModifyChange(
   path: string,
   currentFile: FileMapEntry,
   templateFile: FileMapEntry,
-  userModified?: boolean,
 ): FileChange {
   const isBinary = currentFile.isBinary || templateFile.isBinary;
   if (isBinary) {
@@ -230,7 +345,6 @@ function createModifyChange(
       isBinary: true,
       currentBinaryContent: toBuffer(currentFile),
       templateBinaryContent: toBuffer(templateFile),
-      userModified,
     };
   }
 
@@ -240,7 +354,6 @@ function createModifyChange(
     isBinary: false,
     currentContent: currentFile.textContent,
     templateContent: templateFile.textContent,
-    userModified,
   };
 }
 
