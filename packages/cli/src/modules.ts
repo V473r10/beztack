@@ -1,3 +1,5 @@
+import type { CodemodName } from "./codemods/index.js";
+
 export type AppName = "api" | "ui" | "docs";
 export type PaymentProvider = "polar" | "mercadopago";
 
@@ -10,7 +12,7 @@ export interface ModuleDefinition {
   npmDeps?: string[]; // deps to remove from package.json
   nxProjects?: string[]; // Nx projects affected
   fileGlobs?: string[]; // files to delete when removing module
-  codemods?: string[]; // codemods to execute
+  codemods?: CodemodName[]; // codemods to execute
   hasApiModule?: boolean; // has apps/api/server/modules/{name}/
   hasUiFeature?: boolean; // has apps/ui/src/features/{name}/
 }

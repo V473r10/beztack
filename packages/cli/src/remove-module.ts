@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { glob } from "glob";
-import pc from "picocolors";
+import { type CodemodName, codemods } from "./codemods/index.js";
 import { modules } from "./modules.js";
 import { getNxProjectsRootsForModule } from "./utils/get-nx-project-roots.js";
 import { removeDepsFromPackageJson } from "./utils/remove-deps.js";
@@ -76,18 +76,16 @@ async function removeModuleFiles(workspaceRoot: string, fileGlobs?: string[]): P
   }
 }
 
-async function runCodemods(codemods?: string[]): Promise<void> {
-  if (!codemods?.length) {
-    return;
-  }
-
-  for (const codemod of codemods) {
+async function runCodemods(names: CodemodName[] = []): Promise<void> {
+  for (const name of names) {
     try {
-      const { run } = await import(`./codemods/${codemod}.js`);
-      await run();
+      await codemods[name]();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(pc.yellow(`Warning: Failed to run codemod ${codemod}: ${message}\n`));
+      throw new Error(
+        `Codemod ${name} failed, so the project still has code of a module it does not have: ${message}`,
+        { cause: error },
+      );
     }
   }
 }
