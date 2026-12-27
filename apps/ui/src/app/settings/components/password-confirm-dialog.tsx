@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +38,22 @@ export function PasswordConfirmDialog({
   onCancel,
 }: PasswordConfirmDialogProps) {
   const { t } = useTranslation();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const totpCodeRef = useRef<HTMLInputElement>(null);
+  const wasSubmitting = useRef(false);
+
+  // The fields are disabled while submitting, which drops the focus. If the dialog stays open
+  // after a failure, it goes to the field that was cleared.
+  useEffect(() => {
+    if (open && wasSubmitting.current && !isSubmitting) {
+      if (!password) {
+        passwordRef.current?.focus();
+      } else if (action === "disable" && !totpCode) {
+        totpCodeRef.current?.focus();
+      }
+    }
+    wasSubmitting.current = isSubmitting;
+  }, [open, isSubmitting, password, totpCode, action]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -76,6 +93,7 @@ export function PasswordConfirmDialog({
               id="password-confirm"
               onChange={(e) => onPasswordChange(e.target.value)}
               onKeyDown={handleKeyDown}
+              ref={passwordRef}
               type="password"
               value={password}
             />
@@ -92,6 +110,7 @@ export function PasswordConfirmDialog({
                 maxLength={TOTP_CODE_LENGTH}
                 onChange={(value) => onTotpCodeChange?.(value)}
                 onKeyDown={handleKeyDown}
+                ref={totpCodeRef}
                 value={totpCode}
               >
                 <InputOTPGroup>
