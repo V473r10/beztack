@@ -8,7 +8,10 @@
  * The Template's copy is "Two markets" (BZ-177, option A2 Balanced with Ruled surfaces).
  */
 
-/* Fonts: import each family you name in `--font-*` below. `@import` lines must stay first. */
+/*
+ * Fonts: import each family you name in `--font-*` below. `@import` lines must
+ * stay first, and one from a URL goes before the packages, or the build drops it without a warning.
+ */
 @import "@fontsource-variable/big-shoulders/opsz.css";
 @import "@fontsource-variable/hanken-grotesk/index.css";
 

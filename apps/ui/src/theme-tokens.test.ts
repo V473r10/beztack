@@ -50,7 +50,8 @@ function literalBrandValues(css: string): string[] {
 /** Only `:root` counts: `@theme` and the `tile` utility also set these names, from the tokens. */
 function rootTokens(css: string): string[] {
   return [...css.matchAll(ROOT_BLOCK)].flatMap(([, body]) =>
-    [...body.matchAll(DECLARATION)].map(([, name]) => name),
+    // The last declaration of a block may leave out its semicolon.
+    [...`${body};`.matchAll(DECLARATION)].map(([, name]) => name),
   );
 }
 
@@ -63,6 +64,10 @@ function missingTokens(indexCss: string, themeCss: string): string[] {
 describe("index.css and theme.css", () => {
   const indexCss = readCss("index.css");
   const themeCss = readCss("theme.css");
+
+  it("imports theme.css before everything else", () => {
+    expect(indexCss.trimStart()).toMatch(/^@import "\.\/theme\.css";/);
+  });
 
   it("keeps brand values out of index.css", () => {
     expect(literalBrandValues(indexCss)).toEqual([]);
@@ -97,5 +102,6 @@ describe("index.css and theme.css", () => {
     expect(missingTokens("a { color: var(--dark-only); }", theme)).toEqual(["--dark-only"]);
     expect(missingTokens("a { color: var(--new, var(--primary)); }", theme)).toEqual([]);
     expect(missingTokens("a { color: var(--new, var(--gone)); }", theme)).toEqual(["--gone"]);
+    expect(missingTokens("a { color: var(--last); }", ":root { --last: red }")).toEqual([]);
   });
 });

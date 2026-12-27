@@ -1,4 +1,4 @@
-/* First, so a font a project imports from a URL in theme.css still comes before every rule. */
+/* First: the build drops a font that theme.css imports from a URL if any rule comes before it. */
 @import "./theme.css";
 @import "tailwindcss";
 @import "tw-animate-css";
