@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { env } from "@/env";
 import { MAGIC_LINK_PATH, withNext } from "@/lib/auth-redirect";
 import { magicLinkError } from "@/lib/magic-link-errors";
+import { AuthHeader } from "../../auth-header";
 import { PasswordSignInButton } from "./password-sign-in-button";
 
 type MagicLinkErrorPanelProps = {
@@ -22,9 +23,7 @@ export function MagicLinkErrorPanel({ code }: MagicLinkErrorPanelProps) {
   return (
     <>
       <title>{t("auth.magicLink.error.pageTitle", { title, appName: env.VITE_APP_NAME })}</title>
-      <div className="space-y-1 text-center">
-        <h1 className="font-semibold text-2xl tracking-tight">{title}</h1>
-      </div>
+      <AuthHeader title={title} />
 
       <Card className="w-full">
         <CardContent className="space-y-4">

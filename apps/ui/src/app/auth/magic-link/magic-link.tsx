@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
+import { AuthHeader } from "../auth-header";
 import { MagicLinkErrorPanel } from "./components/link-error";
 import { MagicLinkRequestForm } from "./components/request-form";
 import { PasswordSignInButton } from "./components/password-sign-in-button";
@@ -29,10 +30,7 @@ export default function MagicLink() {
   return (
     <>
       <title>{t("auth.magicLink.pageTitle", { appName: env.VITE_APP_NAME })}</title>
-      <div className="space-y-1 text-center">
-        <h1 className="font-semibold text-2xl tracking-tight">{t("auth.magicLink.title")}</h1>
-        <p className="text-muted-foreground text-sm">{t("auth.magicLink.description")}</p>
-      </div>
+      <AuthHeader description={t("auth.magicLink.description")} title={t("auth.magicLink.title")} />
 
       <Card className="w-full">
         <CardContent>

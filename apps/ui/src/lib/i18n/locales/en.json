@@ -87,7 +87,6 @@
       "backToSignIn": "Back to Sign In",
       "button": "Sign In",
       "description": "Enter your credentials to sign in to your account",
-      "forgotPassword": "Forgot password?",
       "noAccount": "Don't have an account?",
       "signUp": "Sign up",
       "title": "Welcome back",
@@ -103,13 +102,14 @@
         "backupCodeWarning": "Each backup code can only be used once",
         "verifyCode": "Verify Code",
         "verifyBackupCode": "Verify Backup Code",
+        "totpInputLabel": "Authenticator app code",
+        "backupCodeInputLabel": "Backup code",
         "pageTitle": "Two-factor authentication - {{appName}}"
       },
       "form": {
         "email": "Email",
         "password": "Password",
-        "button": "Sign In",
-        "forgotPassword": "Forgot password?"
+        "button": "Sign In"
       },
       "pageTitle": "Sign in - {{appName}}",
       "magicLink": "Sign in with an email link"

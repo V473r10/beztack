@@ -16,29 +16,31 @@ const AuthLayout = ({ className }: AuthLayoutProps) => {
   return (
     <div className="flex min-h-screen">
       {/* Brand panel. It holds no heading: each page owns its single h1. */}
-      <div className="hidden w-1/2 flex-col justify-between bg-primary p-12 text-primary-foreground lg:flex">
-        <div>
-          <p className="mb-4 font-bold text-4xl">{appName}</p>
-          <p className="text-primary-foreground">{t("auth.brand.tagline")}</p>
+      <div className="tile hidden w-1/2 min-w-0 flex-col justify-between gap-8 p-12 lg:flex">
+        <div className="space-y-4">
+          <p className="wrap-anywhere font-black font-display text-7xl leading-none">{appName}</p>
+          <p className="max-w-md text-lg text-muted-foreground">{t("auth.brand.tagline")}</p>
         </div>
         <DemoTryPanel variant="brand" />
-        <div className="text-primary-foreground text-sm">
+        <p className="text-muted-foreground text-sm">
           {t("common.footer", { year: new Date().getFullYear(), appName })}
-        </div>
+        </p>
       </div>
 
-      {/* Main Content */}
-      <div className="relative flex w-full items-center justify-center p-8 lg:w-1/2">
-        <div className="absolute top-8 right-8">
+      {/* Main content. The language selector has a row of its own, so it never covers a long name. */}
+      <div className="flex w-full min-w-0 flex-col p-8 lg:w-1/2">
+        <div className="flex justify-end">
           <LanguageSelector />
         </div>
-        <div className={cn("w-full max-w-md space-y-8", className)}>
-          <div className="mb-8 text-center lg:hidden">
-            <p className="font-bold text-3xl">{appName}</p>
-          </div>
-          <Outlet />
-          <div className="lg:hidden">
-            <DemoTryPanel variant="compact" />
+        <div className="flex flex-1 items-center justify-center pt-4 pb-8">
+          <div className={cn("w-full max-w-md space-y-8", className)}>
+            <p className="wrap-anywhere text-center font-black font-display text-5xl leading-none lg:hidden">
+              {appName}
+            </p>
+            <Outlet />
+            <div className="lg:hidden">
+              <DemoTryPanel variant="compact" />
+            </div>
           </div>
         </div>
       </div>

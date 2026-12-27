@@ -7,6 +7,7 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
 import { MAGIC_LINK_EXPIRY_MINUTES } from "@/lib/magic-link-expiry";
 import { AuthFormError } from "../../auth-form-error";
+import { AuthHeader } from "../../auth-header";
 import { useRequestMagicLink } from "../hooks/use-request-magic-link";
 
 type MagicLinkSentProps = {
@@ -38,19 +39,16 @@ export function MagicLinkSent({ email, onChangeEmail }: MagicLinkSentProps) {
   return (
     <>
       <title>{t("auth.magicLink.sent.pageTitle", { appName: env.VITE_APP_NAME })}</title>
-      <div className="space-y-1 text-center">
-        <MailCheck aria-hidden="true" className="mx-auto mb-2 h-8 w-8 text-primary" />
-        <h1
-          className="font-semibold text-2xl tracking-tight focus:outline-none"
-          ref={headingRef}
-          tabIndex={-1}
-        >
-          {t("auth.magicLink.sent.title")}
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          {t("auth.magicLink.sent.description", { email, minutes: MAGIC_LINK_EXPIRY_MINUTES })}
-        </p>
-      </div>
+      <AuthHeader
+        description={t("auth.magicLink.sent.description", {
+          email,
+          minutes: MAGIC_LINK_EXPIRY_MINUTES,
+        })}
+        icon={<MailCheck aria-hidden="true" className="mx-auto size-8 text-primary" />}
+        ref={headingRef}
+        tabIndex={-1}
+        title={t("auth.magicLink.sent.title")}
+      />
 
       <Card className="w-full">
         <CardContent className="space-y-4">

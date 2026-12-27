@@ -3,8 +3,8 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { env } from "@/env";
+import { AuthHeader } from "../auth-header";
 import { MagicLinkEntry } from "../magic-link/components/entry";
-import { DemoEmailHint } from "./components/demo-email-hint";
 import { SignUpForm } from "./components/form";
 
 export default function SignUp() {
@@ -12,18 +12,12 @@ export default function SignUp() {
   return (
     <>
       <title>{t("auth.signUp.pageTitle", { appName: env.VITE_APP_NAME })}</title>
-      <div className="space-y-1 text-center">
-        <h1 className="font-semibold text-2xl tracking-tight">{t("auth.signUp.title")}</h1>
-        <p className="text-muted-foreground text-sm">{t("auth.signUp.description")}</p>
-      </div>
+      <AuthHeader description={t("auth.signUp.description")} title={t("auth.signUp.title")} />
 
       <Card className="w-full">
         <CardContent>
           <SignUpForm />
           <MagicLinkEntry page="sign-up" />
-          <div className="mt-4">
-            <DemoEmailHint />
-          </div>
         </CardContent>
         <CardFooter className="flex flex-wrap items-center justify-center gap-2">
           <div className="text-muted-foreground text-sm">
