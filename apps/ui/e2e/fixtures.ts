@@ -197,22 +197,31 @@ export const planChangePreview = {
   firstPayment: { amount: 8450, credit: 1450, currency: "USD", fullAmount: 9900 },
 };
 
-export const subscriptions = {
-  provider: "polar",
-  subscriptions: [
-    {
-      id: "sub_1",
-      status: "active",
-      productId: "prod_pro_month",
-      productName: "Pro - Monthly",
-      customerId: "cus_1",
-      customerEmail: adminUser.email,
-      currentPeriodStart: NOW,
-      currentPeriodEnd: RENEWAL,
-      cancelAtPeriodEnd: false,
-      createdAt: NOW,
-    },
-  ],
+export const subscription = {
+  id: "sub_1",
+  status: "active",
+  productId: "prod_pro_month",
+  productName: "Pro - Monthly",
+  customerId: "cus_1",
+  customerEmail: adminUser.email,
+  currentPeriodStart: NOW,
+  currentPeriodEnd: RENEWAL,
+  cancelAtPeriodEnd: false,
+  createdAt: NOW,
+};
+
+/** `GET /api/subscriptions/plan-change/pending`: a Downgrade from Pro to Basic at renewal. */
+export const pendingDowngrade = {
+  id: "ppc_pending",
+  direction: "downgrade",
+  effectiveAt: RENEWAL,
+  subscriptionId: subscription.id,
+  targetPlan: {
+    id: "polar_basic_month",
+    tierId: "basic",
+    billingCadence: "monthly",
+    price: { amount: 900, currency: "USD" },
+  },
 };
 
 export const metrics = {
