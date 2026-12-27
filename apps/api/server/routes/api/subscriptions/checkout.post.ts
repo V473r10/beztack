@@ -13,7 +13,13 @@ import { getCatalogProducts } from "@/lib/payments/catalog-mp";
 import type { Product } from "@/lib/payments/types";
 import { applyAdminTierOverride } from "@/server/utils/admin-tier-override";
 import { resolveCheckoutCallbackUrls } from "@/server/utils/checkout-callback-urls";
+import {
+  planComingSoonError,
+  planNotForSaleError,
+  plansUnavailableError,
+} from "@/server/utils/checkout-errors";
 import { type AuthenticatedUser, requireAuth } from "@/server/utils/membership";
+import { grantsMembership } from "@/server/utils/membership-tier";
 import { getAppAdminEmails, organizationAccess } from "@/server/domain/organization-access";
 import { requireOrganizationBillingManagerAccess } from "@/server/utils/organization-access";
 import { organizationRequiredError } from "@/server/utils/organization-required";
@@ -101,36 +107,52 @@ async function readCatalog(paymentProvider: string): Promise<Product[]> {
       "[checkout] Could not read the Pricing catalog:",
       error instanceof Error ? error.message : error,
     );
-    throw createError({
-      statusCode: 503,
-      message: "Plans are unavailable right now. Try again in a moment.",
-    });
+    throw plansUnavailableError();
   }
 }
 
 type OfferedProduct = { product: Product; tier: string };
 
+type Offer = {
+  products: OfferedProduct[];
+  /** Why a product is not among `products`, for the server log. */
+  refusalReason: (productId: string) => string;
+};
+
 /**
  * The provider's products that the Pricing catalog offers (active and visible
- * plans), with the catalog's plan data. The catalog alone names the tier: a
- * product without one is not for sale, because nobody could tell which
- * Membership it pays for.
+ * plans), with the catalog's plan data. The catalog alone names the tier, and
+ * a tier that gives no Membership is not for sale: the buyer would pay and
+ * stay on Free.
  */
-async function resolveOfferedProducts(provider: PaymentProviderAdapter): Promise<OfferedProduct[]> {
+async function resolveOffer(provider: PaymentProviderAdapter): Promise<Offer> {
   const [providerProducts, catalog] = await Promise.all([
     provider.listProducts(),
     readCatalog(provider.provider),
   ]);
   const plans = new Map(catalog.map((plan) => [plan.id, plan]));
 
-  return providerProducts.flatMap((product) => {
-    const plan = plans.get(product.id);
-    const tier = plan?.metadata?.tier;
-    if (!(plan && typeof tier === "string" && tier.length > 0)) {
-      return [];
-    }
-    return [{ product: { ...product, metadata: { ...product.metadata, ...plan.metadata } }, tier }];
-  });
+  return {
+    products: providerProducts.flatMap((product) => {
+      const plan = plans.get(product.id);
+      const tier = plan?.metadata?.tier;
+      if (!(plan && grantsMembership(tier))) {
+        return [];
+      }
+      return [
+        { product: { ...product, metadata: { ...product.metadata, ...plan.metadata } }, tier },
+      ];
+    }),
+    refusalReason: (productId) => {
+      if (!providerProducts.some((product) => product.id === productId)) {
+        return "the payment provider does not list it";
+      }
+      const plan = plans.get(productId);
+      return plan
+        ? `its plan's tier "${plan.metadata?.tier}" grants no Membership`
+        : "no active, visible plan is linked to it in the Pricing catalog";
+    },
+  };
 }
 
 /**
@@ -228,31 +250,29 @@ export default defineEventHandler(async (event) => {
 
     validateCheckoutInput(parsed, provider.provider);
 
-    const offered = await resolveOfferedProducts(provider);
+    const offer = await resolveOffer(provider);
     const selectedProduct = resolveCheckoutProduct(
-      offered.map(({ product }) => product),
+      offer.products.map(({ product }) => product),
       parsed.productId,
       parsed.planId,
       parsed.billingPeriod,
     );
-    const selected = offered.find(({ product }) => product === selectedProduct);
+    const selected = offer.products.find(({ product }) => product === selectedProduct);
 
     if (!(selectedProduct && selected)) {
-      console.warn(
-        "[checkout] Refused a product with no active, visible plan linked to it in the Pricing catalog",
-      );
-      throw createError({
-        statusCode: 400,
-        message: "This plan is not for sale",
+      console.warn("[checkout] Refused a plan that is not for sale:", {
+        productId: parsed.productId,
+        planId: parsed.planId,
+        billingPeriod: parsed.billingPeriod,
+        reason: parsed.productId
+          ? offer.refusalReason(parsed.productId)
+          : "no plan for sale has this tier and billing period",
       });
+      throw planNotForSaleError();
     }
 
-    // A "coming soon" plan is shown on the pricing page but cannot be bought.
     if (selectedProduct.metadata?.soon === true) {
-      throw createError({
-        statusCode: 409,
-        message: "This plan is not available yet",
-      });
+      throw planComingSoonError();
     }
 
     if (parsed.upgrade) {

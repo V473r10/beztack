@@ -12,16 +12,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,9 +37,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MAX_FEATURES_DISPLAY, TIER_OPTIONS } from "../constants";
-import { planToEditState, quotaChangePreview, quotaChangeWarning } from "../helpers";
-import { useUpdatePlanMutation } from "../hooks";
-import type { DbPlan, EditState, QuotaChangePreview } from "../types";
+import { planToEditState } from "../helpers";
+import { usePlanSave } from "../hooks";
+import type { DbPlan, EditState } from "../types";
+import { QuotaConfirmDialog } from "./quota-confirm-dialog";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Edit card has many fields
 export function PlanEditCard({
@@ -66,27 +57,7 @@ export function PlanEditCard({
   onDelete: () => void;
 }) {
   const [editState, setEditState] = useState<EditState>(planToEditState(plan));
-  const updateMutation = useUpdatePlanMutation();
-  // An edit that lowers Storage quotas, held until the App admin confirms its preview.
-  const [confirming, setConfirming] = useState<{
-    data: Record<string, unknown>;
-    preview: QuotaChangePreview;
-  } | null>(null);
-
-  const save = (data: Record<string, unknown>) => {
-    updateMutation.mutate(
-      { planId: plan.id, data },
-      {
-        onSuccess: () => onCancelEdit(),
-        onError: (error) => {
-          const preview = quotaChangePreview(error);
-          if (preview) {
-            setConfirming({ data, preview });
-          }
-        },
-      },
-    );
-  };
+  const planSave = usePlanSave(plan.id, onCancelEdit);
 
   const handleSave = () => {
     const data: Record<string, unknown> = {
@@ -114,34 +85,13 @@ export function PlanEditCard({
       return;
     }
 
-    save(data);
+    planSave.save(data);
   };
 
   if (isEditing) {
     return (
       <>
-        <AlertDialog
-          onOpenChange={(open) => !open && setConfirming(null)}
-          open={Boolean(confirming)}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Lower Storage quotas?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {confirming && quotaChangeWarning(confirming.preview)} Their uploads stop at once
-                and a grace period starts, which does not use up their yearly allowance.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => confirming && save({ ...confirming.data, confirm: true })}
-              >
-                Lower the quotas
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <QuotaConfirmDialog planSave={planSave} />
         <Card className="w-full border-primary/50 shadow-md ring-1 ring-primary/20">
           <CardHeader className="border-b bg-muted/30 pb-4">
             <div className="flex items-start justify-between">
@@ -152,12 +102,12 @@ export function PlanEditCard({
               <div className="flex gap-2">
                 <Button
                   className="gap-2"
-                  disabled={updateMutation.isPending}
+                  disabled={planSave.isPending}
                   onClick={handleSave}
                   size="sm"
                   type="button"
                 >
-                  {updateMutation.isPending ? (
+                  {planSave.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Save className="h-4 w-4" />

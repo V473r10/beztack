@@ -437,16 +437,41 @@ describe("POST /api/subscriptions/checkout", () => {
       });
 
       it.each([
-        ["is not in the Pricing catalog", [], 400],
-        ["has no tier in the Pricing catalog", [{ ...BASIC, metadata: { tier: "" } }], 400],
-        ["is coming soon", [{ ...BASIC, metadata: { tier: "basic", soon: true } }], 409],
-      ])(`refuses a ${providerName} product that %s`, async (_case, catalog, statusCode) => {
+        ["is not in the Pricing catalog", [], 400, "plan_not_for_sale"],
+        ["has no tier", [{ ...BASIC, metadata: { tier: "" } }], 400, "plan_not_for_sale"],
+        ["has tier custom", [{ ...BASIC, metadata: { tier: "custom" } }], 400, "plan_not_for_sale"],
+        ["has tier free", [{ ...BASIC, metadata: { tier: "free" } }], 400, "plan_not_for_sale"],
+        [
+          "is coming soon",
+          [{ ...BASIC, metadata: { tier: "basic", soon: true } }],
+          409,
+          "plan_coming_soon",
+        ],
+      ])(`refuses a ${providerName} product that %s`, async (_case, catalog, statusCode, code) => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const provider = setupCheckout(providerName, { productId: BASIC.id, planId: "basic" });
         mocks.getCatalogProducts.mockResolvedValue(catalog);
 
-        await expect(sentMetadata(provider)).rejects.toMatchObject({ statusCode });
+        await expect(sentMetadata(provider)).rejects.toMatchObject({ statusCode, data: { code } });
         expect(provider.createCheckout).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        [BASIC.id, [], "no active, visible plan is linked to it"],
+        [BASIC.id, [{ ...BASIC, metadata: { tier: "custom" } }], 'tier "custom" grants no'],
+        ["prod_unknown", [BASIC], "the payment provider does not list it"],
+      ])(`logs which ${providerName} product was refused and why`, async (id, catalog, reason) => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const provider = setupCheckout(providerName, { productId: id });
+        mocks.getCatalogProducts.mockResolvedValue(catalog);
+
+        await expect(sentMetadata(provider)).rejects.toMatchObject({ statusCode: 400 });
+        expect(warn).toHaveBeenCalledWith("[checkout] Refused a plan that is not for sale:", {
+          productId: id,
+          planId: undefined,
+          billingPeriod: "monthly",
+          reason: expect.stringContaining(reason),
+        });
       });
 
       it(`refuses the ${providerName} checkout while the Pricing catalog cannot be read`, async () => {
@@ -456,7 +481,7 @@ describe("POST /api/subscriptions/checkout", () => {
 
         const failure = await sentMetadata(provider).catch((error: unknown) => error);
 
-        expect(failure).toMatchObject({ statusCode: 503 });
+        expect(failure).toMatchObject({ statusCode: 503, data: { code: "plans_unavailable" } });
         expect(String(failure)).not.toContain("Failed query");
         expect(provider.createCheckout).not.toHaveBeenCalled();
       });

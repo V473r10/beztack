@@ -40,6 +40,37 @@ POLAR_CANCEL_URL=http://localhost:5173/pricing
 POLAR_ORGANIZATION_ID=00000000-0000-0000-0000-000000000000
 ```
 
+### Put your products on sale
+
+The product ids above are not enough to sell. Checkout sells only the plans of
+the Pricing catalog (the `plan` table) that are linked to a Polar product, so
+each product needs one:
+
+1. Create the products in Polar.
+2. Sign in as an App admin and open **Plan Sync** (`/admin/plans`). Each product
+   without a plan is listed there as "Remote Only".
+3. Import it. The tier comes from the product's `tier` metadata in Polar
+   (`basic`, `pro` or `ultimate`); without it, choose the tier before importing.
+   It is never read from the product's name.
+4. Edit the plan to add its features and limits.
+
+Plan Sync says "Not for sale", with the reason, on every plan or product that
+checkout refuses. The tier of a plan can be corrected there at any time, even
+while the plan is out of sync with Polar. A plan with the tier `custom` gives
+buyers nothing, so it is never sold.
+
+> **Do not push seeded plans whose products already exist in Polar.**
+> `seed-plan-catalog.ts` creates plans that are not linked to any product, and
+> **Push to Provider** creates a new Polar product for an unlinked plan, so you
+> would end up with two. Link the seeded plan to its product instead:
+>
+> ```sql
+> UPDATE plan SET provider_plan_id = '<polar-product-id>' WHERE id = 'polar_pro_month';
+> ```
+>
+> Importing a product that already has a seeded plan also lists that plan twice:
+> link the seeded plan, or delete it.
+
 Implementation references:
 
 - Better Auth + Polar plugin config: `apps/api/server/utils/auth.ts`
@@ -78,8 +109,9 @@ This route is the only checkout: the Better Auth plugin does not add its own, so
 `authClient.checkout()` and `authClient.checkoutEmbed()` answer 404.
 
 Only plans the Pricing catalog offers can be bought: the `plan` row must be active,
-visible, not "coming soon", and linked to the Polar product by `provider_plan_id`.
-Creating or importing a plan from the admin links it.
+visible, not "coming soon", linked to the Polar product by `provider_plan_id`, and
+have a tier that gives a Membership. See
+[Put your products on sale](#put-your-products-on-sale).
 
 ### 3) Subscription management
 
@@ -125,6 +157,8 @@ Use membership utilities in protected API handlers, for example via
 ### Quick checks
 
 - Checkout failing: validate `POLAR_ACCESS_TOKEN`, product IDs, and payload.
+- "This plan is not for sale": the API log names the product and the reason, and
+  Plan Sync shows it on the plan.
 - Missing webhook effects: validate public endpoint reachability and
   `POLAR_WEBHOOK_SECRET`.
 - Incorrect permissions in app: verify membership sync logic and webhook

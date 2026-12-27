@@ -12,6 +12,7 @@ import {
   getAdminTierOverrideForMembershipTarget,
 } from "./admin-tier-override";
 import { providerUnavailableError } from "./provider-unavailable";
+import { mapTier } from "./membership-tier";
 import { discoverSubscriptionsFromDb } from "./subscription-discovery";
 
 export type Benefit = {
@@ -61,24 +62,6 @@ export type AuthenticatedUser = {
   membership?: MembershipInfo;
   user: User;
 };
-
-function mapTier(value: string | undefined): MembershipTier {
-  const normalized = value?.trim().toLowerCase() ?? "";
-
-  if (normalized.includes("enterprise") || normalized.includes("ultimate")) {
-    return "ultimate";
-  }
-
-  if (normalized.includes("pro")) {
-    return "pro";
-  }
-
-  if (normalized.includes("basic")) {
-    return "basic";
-  }
-
-  return "free";
-}
 
 function isSubscriptionStatusActive(status: string | null, validUntil: Date | null): boolean {
   return isCurrentSubscription({ status, currentPeriodEnd: validUntil });

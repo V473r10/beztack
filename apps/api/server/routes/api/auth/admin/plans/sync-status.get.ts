@@ -5,6 +5,8 @@ import { db, plan } from "@beztack/db";
 import { defineEventHandler } from "h3";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { buildSyncView } from "@/lib/payments/sync";
+import { knownTier } from "@/server/utils/membership-tier";
+import { planSaleBlocker } from "@/server/utils/plan-sale";
 import { requireAdmin } from "@/server/utils/require-auth";
 
 export default defineEventHandler(async (event) => {
@@ -17,7 +19,12 @@ export default defineEventHandler(async (event) => {
     adapter.listProducts(),
   ]);
 
-  const syncView = buildSyncView(dbPlans, remoteProducts);
+  const plans = buildSyncView(dbPlans, remoteProducts).map((view) => ({
+    ...view,
+    saleBlocker: planSaleBlocker(view, adapter.provider),
+    // The tier an import would take from the product; null means the admin chooses it.
+    remoteTier: knownTier(view.remoteProduct?.metadata?.tier),
+  }));
 
-  return { plans: syncView, provider: adapter.provider };
+  return { plans, provider: adapter.provider };
 });
