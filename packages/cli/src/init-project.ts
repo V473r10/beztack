@@ -126,5 +126,6 @@ export async function initProject(input: string[] | InitProjectConfig) {
 
   // 3. Run a single pnpm install at the workspace root
   const workspaceRoot = getWorkspaceRoot();
-  await exec("pnpm install", { cwd: workspaceRoot });
+  // In CI, pnpm freezes the lockfile, which still has the dependencies just removed.
+  await exec("pnpm install --no-frozen-lockfile", { cwd: workspaceRoot });
 }

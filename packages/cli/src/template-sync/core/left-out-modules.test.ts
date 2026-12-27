@@ -128,7 +128,7 @@ describe("finding out what a project left out", () => {
       "v1\n",
     ]),
   );
-  const template = { "a.ts": "v2\n", ...PAYMENTS, "apps/ui/src/types/pricing.ts": "t\n" };
+  const template = { "a.ts": "v2\n", ...PAYMENTS, "apps/ui/src/types/polar-pricing.ts": "t\n" };
 
   it.each([
     ["a record", originOf({ "a.ts": "v1\n" })],
@@ -136,7 +136,7 @@ describe("finding out what a project left out", () => {
   ])("does not take one own file for a whole module, with %s", async (_case, origin: Files) => {
     const workspace = await tree({
       "a.ts": "v1\n",
-      "apps/ui/src/types/pricing.ts": "mine\n",
+      "apps/ui/src/types/polar-pricing.ts": "mine\n",
       ...origin,
     });
 
