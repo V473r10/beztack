@@ -79,7 +79,7 @@ describe("BillingDashboard in Spanish", () => {
     expect(html).toContain("Miembros del equipo");
     expect(html).toContain("Almacenamiento");
     // No meter counts the members, so there is no "0% usado" to show.
-    expect(html).toContain("Sin medición");
+    expect(html).toContain("Sin medir");
     expect(html).not.toContain("% usado");
   });
 

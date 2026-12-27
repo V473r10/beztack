@@ -84,19 +84,16 @@ function UsageItem({
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         {label}
       </p>
-      <p className="tabular-nums">
-        <span className="font-display font-black text-4xl leading-none">
-          {current === null ? (
-            <>
-              <span aria-hidden="true" className="font-normal font-sans text-muted-foreground">
-                {"—"}
-              </span>
-              <span className="sr-only">{t("billing.usage.notMeasured")}</span>
-            </>
-          ) : (
-            format(current)
-          )}
-        </span>
+      {/* The empty `before` keeps the line as tall as a big number when there is only a dash. */}
+      <p className="tabular-nums before:font-display before:text-4xl before:leading-none before:content-['\200b']">
+        {current === null ? (
+          <span className="text-muted-foreground">
+            <span aria-hidden="true">{"—"}</span>
+            <span className="sr-only">{t("billing.usage.notMeasured")}</span>
+          </span>
+        ) : (
+          <span className="font-display font-black text-4xl leading-none">{format(current)}</span>
+        )}
         <span className="text-muted-foreground">
           {" / "}
           {limit === UNLIMITED_LIMIT ? "∞" : format(limit)}
@@ -231,7 +228,7 @@ export function UsageMetrics({
       </CardHeader>
 
       <CardContent className="space-y-8">
-        <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+        <div className="grid auto-rows-fr gap-x-8 gap-y-6 sm:grid-cols-2">
           {usageData.map((item) => (
             <UsageItem
               current={item.current}

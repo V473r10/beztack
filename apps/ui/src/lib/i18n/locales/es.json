@@ -547,7 +547,7 @@
       "hintNear": "Considerá mejorar tu plan para evitar interrupciones del servicio",
       "upgradePlan": "Mejorar plan",
       "enterpriseUnlimited": "El plan Enterprise incluye uso ilimitado en todas las métricas",
-      "notMeasured": "Sin medición"
+      "notMeasured": "Sin medir"
     },
     "upgradeDialog": {
       "noChangesTitle": "No hay cambios de plan disponibles",
