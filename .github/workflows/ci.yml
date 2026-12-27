@@ -104,13 +104,12 @@ jobs:
 
   # Mobile layout audit (BZ-117): Playwright drives the built UI at 360 and 393 px
   # with the API mocked in the browser (apps/ui/e2e/mock-api.ts), so it needs no
-  # database or payment provider. NOT BLOCKING YET: `continue-on-error` keeps a
-  # failure from failing the workflow. Remove it once the job has proven stable and
-  # add it to the required checks. Screenshots of failing pages are uploaded.
+  # database or payment provider. It is a required check of `main`: a failure blocks
+  # the merge. Renaming the job means updating the ruleset. Screenshots of failing
+  # pages are uploaded.
   e2e-mobile:
     name: Mobile layout (Playwright)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

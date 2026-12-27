@@ -10,10 +10,6 @@ export function settingsReducer(state: SettingsState, action: SettingsAction): S
           username: action.payload.username,
           email: action.payload.email,
         },
-        twoFactor: {
-          ...state.twoFactor,
-          isEnabled: action.payload.twoFactorEnabled,
-        },
       };
     case "SET_PROFILE_FIELD":
       return {
@@ -90,6 +86,8 @@ export function settingsReducer(state: SettingsState, action: SettingsAction): S
           ...state.twoFactor,
           totpURI: action.totpURI,
           backupCodes: action.backupCodes,
+          // New codes: having saved earlier ones does not count.
+          hasConfirmedBackupCodes: false,
         },
       };
     case "CLEAR_2FA_SETUP_DATA":

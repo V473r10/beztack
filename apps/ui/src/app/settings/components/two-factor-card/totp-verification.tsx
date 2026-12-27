@@ -21,7 +21,8 @@ export function TotpVerification({
   const { t } = useTranslation();
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
+    // Enter waits for the same things as the button; the code's length has its own message.
+    if (e.key === "Enter" && hasConfirmedBackupCodes && !isVerifying) {
       onVerify();
     }
   };

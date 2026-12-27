@@ -113,20 +113,19 @@ export function getAuthErrorMessage(t: TFunction, error: AuthError, fallbackKey?
 }
 
 /**
- * Checks if the error is a password-related error
+ * Checks if the password was wrong. better-auth answers PASSWORD_TOO_LONG, before
+ * comparing, to one longer than any stored password.
  */
 export function isPasswordError(error: AuthError): boolean {
-  return error.code === AUTH_ERROR_CODES.INVALID_PASSWORD;
+  return error.code === AUTH_ERROR_CODES.INVALID_PASSWORD || error.code === "PASSWORD_TOO_LONG";
 }
 
 /**
- * Checks if the error is a TOTP code error
+ * Checks if the authenticator code was wrong. better-auth 1.7 answers INVALID_CODE;
+ * older versions answered INVALID_TOTP_CODE.
  */
 export function isTotpCodeError(error: AuthError): boolean {
-  return (
-    error.code === AUTH_ERROR_CODES.INVALID_TOTP_CODE ||
-    error.code === AUTH_ERROR_CODES.TOTP_NOT_ENABLED
-  );
+  return error.code === "INVALID_CODE" || error.code === AUTH_ERROR_CODES.INVALID_TOTP_CODE;
 }
 
 export type { AuthError };

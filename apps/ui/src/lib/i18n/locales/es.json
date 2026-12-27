@@ -233,8 +233,6 @@
       "changePlanAnswer": "Sí. Las mejoras se aplican enseguida, con un crédito por la parte del período actual que no usaste. Los cambios a un plan menor se aplican en tu próxima renovación.",
       "downgradeDataQuestion": "¿Qué pasa con mis datos si bajo de plan?",
       "downgradeDataAnswer": "Tus datos están seguros. Si superás los límites de un plan menor, vas a tener acceso de solo lectura a lo que exceda hasta que vuelvas a mejorar el plan o reduzcas el uso.",
-      "refundsQuestion": "¿Ofrecen reembolsos?",
-      "refundsAnswer": "Ofrecemos una garantía de devolución de 30 días en los planes anuales. Las suscripciones mensuales se pueden cancelar en cualquier momento sin penalización.",
       "setupFeeQuestion": "¿Hay un costo de activación?",
       "setupFeeAnswer": "No, no hay costos de activación ni cargos ocultos. Solo pagás el plan que elijas.",
       "teamsQuestion": "¿Cómo funciona la facturación para equipos?",
@@ -244,7 +242,7 @@
     },
     "cta": {
       "title": "¿Listo para empezar?",
-      "description": "Sumate a miles de equipos que ya usan Beztack para asegurar y escalar sus aplicaciones.",
+      "description": "Elegí un plan ahora y cambialo cuando lo necesites.",
       "getStartedPro": "Empezar con Pro",
       "viewDocs": "Ver documentación"
     },

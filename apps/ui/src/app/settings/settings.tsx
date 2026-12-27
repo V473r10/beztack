@@ -38,19 +38,20 @@ export function Settings() {
   // Tour initialization
   useSettingsTour();
 
-  // Sync user data with state
+  // Sync user data with state. Two effects, so that a two-factor change does not
+  // reset a name or an email being edited.
+  const { name, email, twoFactorEnabled } = userQuery.data ?? {};
+  const hasUser = Boolean(userQuery.data);
   useEffect(() => {
-    if (userQuery.data) {
-      dispatch({
-        type: "SET_USER_DATA",
-        payload: {
-          username: userQuery.data.name || "",
-          email: userQuery.data.email || "",
-          twoFactorEnabled: userQuery.data.twoFactorEnabled ?? false,
-        },
-      });
+    if (hasUser) {
+      dispatch({ type: "SET_USER_DATA", payload: { username: name || "", email: email || "" } });
     }
-  }, [userQuery.data]);
+  }, [hasUser, name, email]);
+  useEffect(() => {
+    if (hasUser) {
+      dispatch({ type: "SET_2FA_ENABLED", enabled: twoFactorEnabled ?? false });
+    }
+  }, [hasUser, twoFactorEnabled]);
 
   // Profile handlers
   const handleProfileSave = useCallback(() => {
