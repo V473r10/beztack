@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage, readAuthError } from "@/lib/auth-error-messages";
 import { twoFactorErrorKey } from "@/lib/two-factor-errors";
 import { getPostSignInTarget, MAGIC_LINK_PATH, withNext } from "@/lib/auth-redirect";
+import { loadPage } from "@/lib/browser-navigation";
 
 /**
  * Submissions of the auth forms (sign-up, sign-in, magic link, two-factor).
@@ -17,7 +18,7 @@ import { getPostSignInTarget, MAGIC_LINK_PATH, withNext } from "@/lib/auth-redir
 
 type SubmissionDeps = {
   t: TFunction;
-  navigate: (to: string) => void;
+  navigate: (to: string, options?: { replace?: boolean }) => void;
   queryClient: Pick<QueryClient, "invalidateQueries">;
 };
 
@@ -37,13 +38,59 @@ async function request(call: () => Promise<unknown>): Promise<AuthResult> {
   }
 }
 
+/** The part of better-auth's session store read here; its own type is `any`. */
+type SessionStore = {
+  get: () => SessionState;
+  listen: (listener: (state: SessionState) => void) => () => void;
+};
+type SessionState = { data: unknown; isRefetching: boolean; refetch: () => Promise<void> };
+
 /**
- * Called once a request has created the session. What the app cached before
- * (the Active organization above all) belongs to the previous session, and
- * better-auth's client does not refetch it after a sign-in (better-auth #9710).
+ * Asks for the session and resolves once `useSession` has the answer: true when
+ * there is a session, false when the request failed or found none.
+ *
+ * `refetch` alone is not enough. better-auth asks again by itself 10 ms after a
+ * sign-in and aborts the request in flight, whose promise then resolves with no
+ * session yet (better-auth 1.7.19, `client/proxy.mjs` and `client/session-atom.mjs`).
  */
-function sessionStarted({ queryClient }: SubmissionDeps): void {
+async function refreshSession(): Promise<boolean> {
+  const session = authClient.$store.atoms.session as SessionStore;
+  await session.get().refetch();
+  if (session.get().isRefetching) {
+    await new Promise<void>((resolve) => {
+      const stop = session.listen((state) => {
+        if (!state.isRefetching) {
+          stop();
+          resolve();
+        }
+      });
+    });
+  }
+  return Boolean(session.get().data);
+}
+
+/**
+ * Called once a request has created the session; takes the person to `next`, or
+ * home. What the app cached before (the Active organization above all) belongs
+ * to the previous session, and better-auth's client does not refetch it after a
+ * sign-in (better-auth #9710).
+ *
+ * It waits for the UI to have the session: before that, a protected page sends
+ * the person back to sign-in. PublicRoute goes to the same place when it sees
+ * the session, so both replace the auth page and their order does not matter.
+ */
+async function sessionStarted(
+  search: string,
+  { navigate, queryClient }: SubmissionDeps,
+): Promise<void> {
   queryClient.invalidateQueries();
+  const target = getPostSignInTarget(search);
+  if (await refreshSession()) {
+    navigate(target, { replace: true });
+  } else {
+    // Signed in, but the UI could not read the session: a fresh page asks again.
+    loadPage(target);
+  }
 }
 
 function fail(t: TFunction, result: AuthResult, fallbackKey?: string): string {
@@ -57,17 +104,15 @@ export async function submitSignUp(
   search: string,
   deps: SubmissionDeps,
 ): Promise<string | null> {
-  const { t, navigate } = deps;
+  const { t } = deps;
   const result = await request(() =>
     authClient.signUp.email({ name: values.name, email: values.email, password: values.password }),
   );
   if (readAuthError(result)) {
     return fail(t, result);
   }
-  sessionStarted(deps);
   toast.success(t("notifications.account.created"));
-  // Back to where sign-up started (e.g. an invitation), or home.
-  navigate(getPostSignInTarget(search));
+  await sessionStarted(search, deps);
   return null;
 }
 
@@ -87,9 +132,8 @@ export async function submitSignIn(
     toast.success(t("notifications.auth.twoFactorRequired"));
     navigate(withNext("/auth/sign-in/two-factor", search));
   } else {
-    sessionStarted(deps);
     toast.success(t("notifications.auth.signInSuccess"));
-    navigate(getPostSignInTarget(search));
+    await sessionStarted(search, deps);
   }
   return null;
 }
@@ -105,14 +149,13 @@ export async function submitTotp(
   search: string,
   deps: SubmissionDeps,
 ): Promise<string | null> {
-  const { t, navigate } = deps;
+  const { t } = deps;
   const result = await request(() => authClient.twoFactor.verifyTotp({ code }));
   if (readAuthError(result)) {
     return failTwoFactor(t, result);
   }
-  sessionStarted(deps);
   toast.success(t("notifications.auth.signIn2FASuccess"));
-  navigate(getPostSignInTarget(search));
+  await sessionStarted(search, deps);
   return null;
 }
 
@@ -121,7 +164,7 @@ export async function submitBackupCode(
   search: string,
   deps: SubmissionDeps,
 ): Promise<string | null> {
-  const { t, navigate } = deps;
+  const { t } = deps;
   // Try the dashed format first (as the API issues it), then without the dash.
   let result = await request(() => authClient.twoFactor.verifyBackupCode({ code }));
   if (readAuthError(result)) {
@@ -131,9 +174,8 @@ export async function submitBackupCode(
   if (readAuthError(result)) {
     return failTwoFactor(t, result);
   }
-  sessionStarted(deps);
   toast.success(t("notifications.auth.signInBackupSuccess"));
-  navigate(getPostSignInTarget(search));
+  await sessionStarted(search, deps);
   return null;
 }
 

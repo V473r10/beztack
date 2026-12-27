@@ -23,7 +23,7 @@ that could not be created, offers another link. An account with two-factor enabl
 session is created) and sent to the password sign-in, which asks for the code.
 
 `/auth/magic-link` is a public route, so someone already signed in who opens a failed link is sent
-home without seeing why it failed. They are signed in already, so nothing is lost.
+to `?next=`, or home, without seeing why it failed. They are signed in already, so nothing is lost.
 
 The confirmation names the 15 minutes from the UI's own `MAGIC_LINK_EXPIRY_MINUTES`; a test fails
 if that stops matching the API's `MAGIC_LINK_EXPIRES_IN`. The per-email window slides, so the 429

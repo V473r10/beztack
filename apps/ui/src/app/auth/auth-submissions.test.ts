@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   verifyTotp: vi.fn(),
   verifyBackupCode: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
+  loadPage: vi.fn(),
+  session: { get: vi.fn(), listen: vi.fn() },
 }));
 
 vi.mock("@/lib/auth-client", () => ({
@@ -16,8 +18,10 @@ vi.mock("@/lib/auth-client", () => ({
     signUp: { email: mocks.signUp },
     signIn: { email: mocks.signIn, magicLink: mocks.magicLink },
     twoFactor: { verifyTotp: mocks.verifyTotp, verifyBackupCode: mocks.verifyBackupCode },
+    $store: { atoms: { session: mocks.session } },
   },
 }));
+vi.mock("@/lib/browser-navigation", () => ({ loadPage: mocks.loadPage }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
 import {
@@ -43,8 +47,42 @@ beforeAll(async () => {
   t = await translator("en");
 });
 
+type SessionState = { data: unknown; isRefetching: boolean };
+
+const SIGNED_IN: SessionState = { data: { user: { id: "u1" } }, isRefetching: false };
+const NO_SESSION: SessionState = { data: null, isRefetching: false };
+const ASKING: SessionState = { data: null, isRefetching: true };
+
+/**
+ * better-auth's session store: empty until asked, then `afterRefetch`. `settle` gives the answer of
+ * a request that was still open when `refetch` resolved.
+ */
+function sessionStore(afterRefetch: SessionState) {
+  let state = NO_SESSION;
+  const listeners = new Set<(next: SessionState) => void>();
+  const refetch = vi.fn(async () => {
+    state = afterRefetch;
+  });
+  mocks.session.get.mockImplementation(() => ({ ...state, refetch }));
+  mocks.session.listen.mockImplementation((listener: (next: SessionState) => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  });
+  return {
+    refetch,
+    listeners,
+    settle: (next: SessionState) => {
+      state = next;
+      for (const listener of listeners) {
+        listener(next);
+      }
+    },
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStore(SIGNED_IN);
 });
 
 describe("submitSignUp", () => {
@@ -120,7 +158,7 @@ describe("submitSignUp", () => {
 
     expect(error).toBeNull();
     expect(mocks.toast.success).toHaveBeenCalledWith("Account created successfully!");
-    expect(navigate).toHaveBeenCalledWith("/accept-invitation/inv_1");
+    expect(navigate).toHaveBeenCalledWith("/accept-invitation/inv_1", { replace: true });
   });
 });
 
@@ -146,7 +184,7 @@ describe("submitSignIn", () => {
 
     expect(await submitSignIn(CREDENTIALS, "", { t, navigate, queryClient })).toBeNull();
 
-    expect(navigate).toHaveBeenCalledWith("/");
+    expect(navigate).toHaveBeenCalledWith("/", { replace: true });
   });
 
   it("continues to the two-factor step when the server asks for it", async () => {
@@ -174,7 +212,7 @@ describe("submitTotp", () => {
 
     expect(await submitTotp("123456", "", { t, navigate, queryClient })).toBeNull();
 
-    expect(navigate).toHaveBeenCalledWith("/");
+    expect(navigate).toHaveBeenCalledWith("/", { replace: true });
   });
 });
 
@@ -189,7 +227,7 @@ describe("submitBackupCode", () => {
     expect(mocks.verifyBackupCode).toHaveBeenNthCalledWith(1, { code: "ABCDE-12345" });
     expect(mocks.verifyBackupCode).toHaveBeenNthCalledWith(2, { code: "ABCDE12345" });
     expect(mocks.toast.error).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith("/");
+    expect(navigate).toHaveBeenCalledWith("/", { replace: true });
   });
 
   it("shows the error and does not navigate when both attempts fail", async () => {
@@ -248,6 +286,74 @@ describe("session-scoped data after authenticating", () => {
 
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
   });
+});
+
+describe.each([
+  [
+    "sign-up",
+    mocks.signUp,
+    (search: string) => submitSignUp(SIGN_UP, search, { t, navigate, queryClient }),
+  ],
+  [
+    "sign-in",
+    mocks.signIn,
+    (search: string) => submitSignIn(CREDENTIALS, search, { t, navigate, queryClient }),
+  ],
+  [
+    "TOTP",
+    mocks.verifyTotp,
+    (search: string) => submitTotp("123456", search, { t, navigate, queryClient }),
+  ],
+  [
+    "backup code",
+    mocks.verifyBackupCode,
+    (search: string) => submitBackupCode("ABCDE-12345", search, { t, navigate, queryClient }),
+  ],
+] as const)("where %s goes once the session starts", (_name, call, submit) => {
+  const NEXT = "/checkout-confirm?tier=pro&billingPeriod=yearly";
+  const SEARCH = `?next=${encodeURIComponent(NEXT)}`;
+
+  beforeEach(() => {
+    call.mockResolvedValue(success({ user: { id: "u1" } }));
+  });
+
+  // A protected page opened before the UI has the session sends the person back to sign-in.
+  it("waits for the session, also when better-auth replaces the request", async () => {
+    const store = sessionStore(ASKING);
+
+    const submitted = submit(SEARCH);
+    await vi.waitFor(() => expect(store.listeners.size).toBe(1));
+    store.settle(ASKING);
+    expect(navigate).not.toHaveBeenCalled();
+    store.settle(SIGNED_IN);
+
+    expect(await submitted).toBeNull();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(NEXT, { replace: true });
+    expect(store.listeners.size).toBe(0);
+    expect(mocks.loadPage).not.toHaveBeenCalled();
+  });
+
+  it("opens next with a full page load when the session cannot be read", async () => {
+    const store = sessionStore(NO_SESSION);
+
+    expect(await submit(SEARCH)).toBeNull();
+
+    expect(store.refetch).toHaveBeenCalledTimes(1);
+    expect(mocks.loadPage).toHaveBeenCalledExactlyOnceWith(NEXT);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each(["https://evil.example", "//evil.example", "/auth/sign-in"])(
+    "goes home instead of %s",
+    async (next) => {
+      await submit(`?next=${encodeURIComponent(next)}`);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith("/", { replace: true });
+
+      sessionStore(NO_SESSION);
+      await submit(`?next=${encodeURIComponent(next)}`);
+      expect(mocks.loadPage).toHaveBeenCalledExactlyOnceWith("/");
+    },
+  );
 });
 
 describe.each([

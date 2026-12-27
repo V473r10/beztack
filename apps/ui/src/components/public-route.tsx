@@ -1,18 +1,25 @@
 import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { authClient } from "@/lib/auth-client";
+import { getPostSignInTarget } from "@/lib/auth-redirect";
 
+/**
+ * The auth pages, for visitors only: whoever has a session goes to the safe
+ * `?next=`, or home. The auth page is replaced in the history, so Back does not
+ * return to a page that would only send them forward again.
+ */
 export function PublicRoute({ children }: { children: ReactNode }) {
   const { data, isPending } = authClient.useSession();
   const navigate = useNavigate();
+  const { search } = useLocation();
 
   useEffect(() => {
     if (!isPending && data) {
-      navigate("/");
+      navigate(getPostSignInTarget(search), { replace: true });
     }
-  }, [data, isPending, navigate]);
+  }, [data, isPending, navigate, search]);
 
   if (isPending) {
     return (
