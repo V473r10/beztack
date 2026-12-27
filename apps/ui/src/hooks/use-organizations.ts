@@ -2,7 +2,9 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { requestJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import { throwIfFailed } from "@/lib/auth-error-messages";
 import { translate } from "@/lib/i18n/translate";
+import { organizationErrorMessage } from "@/lib/organization-errors";
 import type {
   CreateOrganizationData,
   CreateTeamData,
@@ -20,6 +22,10 @@ import { queryKeys } from "@/lib/query-keys";
 function invalidateOrganizationContext(queryClient: QueryClient): void {
   queryClient.invalidateQueries({ queryKey: queryKeys.organizations.active() });
   queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions.all() });
+}
+
+function showError(error: Error, fallbackKey: string): void {
+  toast.error(organizationErrorMessage(error, fallbackKey));
 }
 
 // Organization queries
@@ -155,6 +161,7 @@ export function useCreateOrganization() {
         slug: data.slug,
         logo: data.logo,
       });
+      throwIfFailed(response);
       if (!response.data) {
         throw new Error(translate("organizations.errors.createOrganization"));
       }
@@ -170,11 +177,7 @@ export function useCreateOrganization() {
       toast.success(translate("organizations.toasts.created", { name: data.name }));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate("organizations.errors.createOrganization"),
-      );
+      showError(error, "organizations.errors.createOrganization");
     },
   });
 }
@@ -194,6 +197,7 @@ export function useUpdateOrganization() {
         data,
         organizationId,
       });
+      throwIfFailed(response);
       if (!response.data) {
         throw new Error(translate("organizations.errors.updateOrganization"));
       }
@@ -209,11 +213,7 @@ export function useUpdateOrganization() {
       toast.success(translate("organizations.toasts.updated"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate("organizations.errors.updateOrganization"),
-      );
+      showError(error, "organizations.errors.updateOrganization");
     },
   });
 }
@@ -226,6 +226,7 @@ export function useDeleteOrganization() {
       const response = await authClient.organization.delete({
         organizationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: () => {
@@ -234,11 +235,7 @@ export function useDeleteOrganization() {
       toast.success(translate("organizations.toasts.deleted"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : translate("organizations.errors.deleteOrganization"),
-      );
+      showError(error, "organizations.errors.deleteOrganization");
     },
   });
 }
@@ -251,6 +248,7 @@ export function useSetActiveOrganization() {
       const response = await authClient.organization.setActive({
         organizationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: () => {
@@ -258,9 +256,7 @@ export function useSetActiveOrganization() {
       toast.success(translate("organizations.toasts.activeChanged"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.changeActive"),
-      );
+      showError(error, "organizations.errors.changeActive");
     },
   });
 }
@@ -283,6 +279,7 @@ export function useInviteMember() {
         role: data.role,
         teamId: data.teamId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: (_, variables) => {
@@ -292,9 +289,7 @@ export function useInviteMember() {
       toast.success(translate("organizations.toasts.invited", { email: variables.data.email }));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.invite"),
-      );
+      showError(error, "organizations.errors.invite");
     },
   });
 }
@@ -305,18 +300,19 @@ export function useUpdateMemberRole() {
   return useMutation({
     mutationFn: async ({
       organizationId,
-      userId,
+      memberId,
       data,
     }: {
       organizationId: string;
-      userId: string;
+      memberId: OrganizationMember["id"];
       data: UpdateMemberRoleData;
     }) => {
       const response = await authClient.organization.updateMemberRole({
         organizationId,
-        memberId: userId,
+        memberId,
         role: data.role,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: (_, variables) => {
@@ -326,9 +322,7 @@ export function useUpdateMemberRole() {
       toast.success(translate("organizations.toasts.roleUpdated"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.updateRole"),
-      );
+      showError(error, "organizations.errors.updateRole");
     },
   });
 }
@@ -337,11 +331,18 @@ export function useRemoveMember() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ organizationId, userId }: { organizationId: string; userId: string }) => {
+    mutationFn: async ({
+      organizationId,
+      memberId,
+    }: {
+      organizationId: string;
+      memberId: OrganizationMember["id"];
+    }) => {
       const response = await authClient.organization.removeMember({
-        memberIdOrEmail: userId,
+        memberIdOrEmail: memberId,
         organizationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: (_, variables) => {
@@ -351,9 +352,7 @@ export function useRemoveMember() {
       toast.success(translate("organizations.toasts.memberRemoved"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.removeMember"),
-      );
+      showError(error, "organizations.errors.removeMember");
     },
   });
 }
@@ -366,6 +365,7 @@ export function useLeaveOrganization() {
       const response = await authClient.organization.leave({
         organizationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: () => {
@@ -374,7 +374,7 @@ export function useLeaveOrganization() {
       toast.success(translate("organizations.toasts.left"));
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : translate("organizations.errors.leave"));
+      showError(error, "organizations.errors.leave");
     },
   });
 }
@@ -388,6 +388,7 @@ export function useAcceptInvitation() {
       const response = await authClient.organization.acceptInvitation({
         invitationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: () => {
@@ -396,9 +397,7 @@ export function useAcceptInvitation() {
       toast.success(translate("organizations.toasts.invitationAccepted"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.acceptInvitation"),
-      );
+      showError(error, "organizations.errors.acceptInvitation");
     },
   });
 }
@@ -411,6 +410,7 @@ export function useRejectInvitation() {
       const response = await authClient.organization.rejectInvitation({
         invitationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: () => {
@@ -418,9 +418,7 @@ export function useRejectInvitation() {
       toast.success(translate("organizations.toasts.invitationRejected"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.rejectInvitation"),
-      );
+      showError(error, "organizations.errors.rejectInvitation");
     },
   });
 }
@@ -433,6 +431,7 @@ export function useCancelInvitation() {
       const response = await authClient.organization.cancelInvitation({
         invitationId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: () => {
@@ -442,9 +441,7 @@ export function useCancelInvitation() {
       toast.success(translate("organizations.toasts.invitationCancelled"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.cancelInvitation"),
-      );
+      showError(error, "organizations.errors.cancelInvitation");
     },
   });
 }
@@ -458,6 +455,7 @@ export function useCreateTeam() {
       const response = await authClient.organization.createTeam({
         name: data.name,
       });
+      throwIfFailed(response);
       if (!response.data) {
         throw new Error(translate("organizations.errors.createTeam"));
       }
@@ -470,9 +468,7 @@ export function useCreateTeam() {
       toast.success(translate("organizations.toasts.teamCreated", { name: data.name }));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.createTeam"),
-      );
+      showError(error, "organizations.errors.createTeam");
     },
   });
 }
@@ -485,6 +481,7 @@ export function useDeleteTeam() {
       const response = await authClient.organization.removeTeam({
         teamId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: (_, variables) => {
@@ -497,9 +494,7 @@ export function useDeleteTeam() {
       toast.success(translate("organizations.toasts.teamDeleted"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.deleteTeam"),
-      );
+      showError(error, "organizations.errors.deleteTeam");
     },
   });
 }
@@ -513,6 +508,7 @@ export function useAddTeamMember() {
         teamId,
         userId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: (_, variables) => {
@@ -522,9 +518,7 @@ export function useAddTeamMember() {
       toast.success(translate("organizations.toasts.teamMemberAdded"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.addTeamMember"),
-      );
+      showError(error, "organizations.errors.addTeamMember");
     },
   });
 }
@@ -538,6 +532,7 @@ export function useRemoveTeamMember() {
         teamId,
         userId,
       });
+      throwIfFailed(response);
       return response.data;
     },
     onSuccess: (_, variables) => {
@@ -547,9 +542,7 @@ export function useRemoveTeamMember() {
       toast.success(translate("organizations.toasts.teamMemberRemoved"));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : translate("organizations.errors.removeTeamMember"),
-      );
+      showError(error, "organizations.errors.removeTeamMember");
     },
   });
 }

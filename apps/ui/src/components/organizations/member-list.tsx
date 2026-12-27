@@ -37,7 +37,7 @@ import {
   useRemoveMember,
   useUpdateMemberRole,
 } from "@/hooks/use-organizations";
-import { type OrganizationMember, roleLabel } from "@/lib/organization-types";
+import { assignableRoles, type OrganizationMember, roleLabel } from "@/lib/organization-types";
 import { formatDate as formatProjectDate } from "@/lib/format";
 import { getInitials } from "@/lib/initials";
 
@@ -137,7 +137,7 @@ export function MemberList({
     try {
       await updateMemberRole.mutateAsync({
         organizationId,
-        userId: memberToUpdate.member.userId,
+        memberId: memberToUpdate.member.id,
         data: { role: memberToUpdate.newRole as "admin" | "member" | "owner" },
       });
       setMemberToUpdate(null);
@@ -158,7 +158,7 @@ export function MemberList({
     try {
       await removeMember.mutateAsync({
         organizationId,
-        userId: memberToRemove.userId,
+        memberId: memberToRemove.id,
       });
       setMemberToRemove(null);
     } catch {
@@ -278,7 +278,7 @@ export function MemberList({
                                   {t("organizations.members.editRole")}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                {(["member", "admin", "owner"] as const).map(
+                                {assignableRoles(currentUserRole).map(
                                   (role) =>
                                     role !== member.role && (
                                       <DropdownMenuItem
