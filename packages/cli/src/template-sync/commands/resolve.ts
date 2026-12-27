@@ -124,12 +124,17 @@ function selectConflicts(
 
   /**
    * Accepting replaces the project's own files. Keeping one the project never
-   * changed would hide the update that its Sync policy holds back.
+   * changed would hide the update that its Sync policy holds back, or that
+   * waits for the Template's history.
    */
   function needsName(change: PlannedChange): boolean {
     return decision === "accept"
       ? change.ownership === "custom-owned"
-      : change.heldBackBy !== undefined;
+      : change.heldBackBy !== undefined || isWaiting(change);
+  }
+
+  function isWaiting(change: PlannedChange): boolean {
+    return plan.isHistoryMissing && change.isUnverified === true;
   }
 
   function describeSkipped(changes: PlannedChange[]): string[] {
@@ -139,10 +144,22 @@ function selectConflicts(
     if (decision === "accept") {
       return [`Left out: ${changes.length} custom-owned. Name each one to accept it`];
     }
-    const rules = [...new Set(changes.map((change) => `"${change.heldBackBy}": "custom-owned"`))];
-    return [
-      `Left out: ${changes.length} that you did not change, held back by ${rules.join(", ")}. ` +
-        "Change that in beztack.template.json to receive them, or name each one to keep it",
-    ];
+    const lines: string[] = [];
+    const waiting = changes.filter(isWaiting);
+    if (waiting.length > 0) {
+      lines.push(
+        `Left out: ${waiting.length} that look unchanged, but only the Template's history can tell. ` +
+          "Run it online, or name each one to keep it",
+      );
+    }
+    const heldBack = changes.filter((change) => !isWaiting(change));
+    if (heldBack.length > 0) {
+      const rules = new Set(heldBack.map((change) => `"${change.heldBackBy}": "custom-owned"`));
+      lines.push(
+        `Left out: ${heldBack.length} that you did not change, held back by ${[...rules].join(", ")}. ` +
+          "Change that in beztack.template.json to receive them, or name each one to keep it",
+      );
+    }
+    return lines;
   }
 }

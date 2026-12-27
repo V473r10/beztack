@@ -163,6 +163,24 @@ describe("a record by 0.1.0, which also lists the project's own files", () => {
     expect(await read(workspace, "t.ts")).toBe("v1\n");
     expect(report).toMatch(/history/);
   });
+
+  it("does not settle those with a folder while the history is missing, only by name", async () => {
+    const mine = { ...files, "edited.ts": "mine\n" };
+    const workspace = await tree({ ...mine, ...oldOriginOf(files) });
+    const next = { "own.ts": "t\n", "t.ts": "v2\n", "edited.ts": "v2\n" };
+    const withoutHistory = await tree(next);
+
+    await resolve("keep", workspace, withoutHistory, ".");
+    expect(printed()).toContain("Kept yours: 1");
+    expect(printed()).toMatch(/Left out: 2 .*history/);
+    await expect(resolve("keep", workspace, withoutHistory, ".")).rejects.toThrow(/history/);
+    await resolve("keep", workspace, withoutHistory, "own.ts");
+
+    await apply(workspace, await templateWithHistory({ "t.ts": "v1\n" }, next));
+    expect(await read(workspace, "t.ts")).toBe("v2\n");
+    expect(await read(workspace, "own.ts")).toBe("mine\n");
+    expect(printed()).toContain("Conflicts: 0");
+  });
 });
 
 describe("the report", () => {

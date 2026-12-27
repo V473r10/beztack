@@ -56,8 +56,9 @@ export async function writePlanReport(
       lines.push(
         "",
         "beztack 0.1.0 wrote .beztack/origin.json, which also lists files of your own. To tell which came",
-        "from the Template, this needs the Template's history: run it without --offline, or give",
-        "--template-root a full clone. Until then, files you did not change are conflicts too.",
+        "from the Template, this needs the Template's history, which it could not read: run it online,",
+        "without --offline, or give --template-root a full clone. Until then, files you did not change",
+        "are conflicts too, and `keep` on a folder leaves them out.",
       );
     }
     lines.push(
