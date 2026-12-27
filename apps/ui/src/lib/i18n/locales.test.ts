@@ -207,15 +207,18 @@ function dynamicFamilies(): Record<string, string[]> {
       "utf8",
     ).matchAll(/canonicalTierId: "([a-z]+)"/g),
   ].map((match) => match[1]);
+  const planStatuses = unionMembers("apps/ui/src/lib/current-plan.ts", "PlanStatus");
+  // Home shows some statuses as another one: those never reach its translations.
   const homeText = readFileSync(path.resolve(SRC_DIR, "app/home/home.tsx"), "utf8");
-  const homeStatuses = [
-    ...(/KNOWN_STATUSES = \[([^\]]+)\]/.exec(homeText)?.[1] ?? "").matchAll(/"([a-z_]+)"/g),
+  const replacedOnHome = [
+    ...(/HOME_STATUS[^=]*= \{([^}]+)\}/.exec(homeText)?.[1] ?? "").matchAll(/([A-Za-z_]+):/g),
   ].map((match) => match[1]);
 
   return {
     // Polar statuses (the union) plus the two Mercado Pago spellings.
     "billing.welcome.status": [...subscriptionStatuses, "authorized", "cancelled"],
-    "home.plan.status": [...homeStatuses, "free", "canceling"],
+    "home.plan.status": planStatuses.filter((status) => !replacedOnHome.includes(status)),
+    "billing.plan.status": planStatuses,
     "membership.tiers": tierIds,
     "billing.cadenceUnit": ["monthly", "yearly"],
     "organizations.roles": ["owner", "admin", "member"],
@@ -235,6 +238,10 @@ describe("keys built at run time", () => {
       expect.arrayContaining(["free", "basic", "pro", "ultimate"]),
     );
     expect(families["home.plan.status"]).toEqual(expect.arrayContaining(["past_due", "free"]));
+    expect(families["home.plan.status"]).not.toContain("trialing");
+    expect(families["billing.plan.status"]).toEqual(
+      expect.arrayContaining(["past_due", "free", "trialing", "canceledWithAccess"]),
+    );
   });
 
   it("every value of each family resolves in en.json and es.json", () => {

@@ -1,13 +1,20 @@
-// import { getUsagePercentage, isUsageNearLimit } from "@beztack/payments/client";
-
-import { AlertCircle, ArrowUpRight, Database, TrendingUp, Users, Zap } from "lucide-react";
+import {
+  ArrowUpRight,
+  Database,
+  OctagonAlert,
+  TrendingUp,
+  TriangleAlert,
+  Users,
+  Zap,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { CustomerMeter } from "@/contexts/membership-context";
 import type { StorageUsage } from "@/hooks/use-storage-usage";
+import { tierName } from "@/lib/current-plan";
 import { formatLimit, formatNumber, STORAGE_BYTES_LIMIT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MembershipTierConfig } from "@/types/membership";
@@ -72,49 +79,88 @@ function UsageItem({
   const isOverLimit = isMetered && current > limit;
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-muted-foreground" />
-          <span className="font-medium text-sm">{label}</span>
-        </div>
-        <div className="text-right">
-          <div className="font-medium text-sm">
-            {current === null ? "—" : format(current)} {"/"}{" "}
-            {limit === UNLIMITED_LIMIT ? "∞" : format(limit)}
-          </div>
-          {isMetered && (
-            <div className="text-muted-foreground text-xs">
-              {t("billing.usage.percentUsed", { percent: percentage.toFixed(0) })}
-            </div>
+    <div className="flex min-w-0 flex-col gap-2">
+      <p className="flex items-center gap-2 text-muted-foreground text-sm">
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {label}
+      </p>
+      <p className="tabular-nums">
+        <span className="font-display font-black text-4xl leading-none">
+          {current === null ? (
+            <>
+              <span aria-hidden="true" className="font-normal font-sans text-muted-foreground">
+                {"—"}
+              </span>
+              <span className="sr-only">{t("billing.usage.notMeasured")}</span>
+            </>
+          ) : (
+            format(current)
           )}
-        </div>
-      </div>
+        </span>
+        <span className="text-muted-foreground">
+          {" / "}
+          {limit === UNLIMITED_LIMIT ? "∞" : format(limit)}
+        </span>
+      </p>
 
-      {isMetered && (
-        <div className="space-y-2">
+      {isMetered ? (
+        <>
           <Progress
             aria-label={label}
             className={cn(
-              isOverLimit && "bg-destructive/20",
-              isNearLimit && !isOverLimit && "bg-yellow-100 dark:bg-yellow-900/20",
+              isOverLimit && "bg-destructive/20 *:data-[slot=progress-indicator]:bg-destructive",
             )}
             value={percentage}
           />
+          <p className="text-muted-foreground text-xs">
+            {t("billing.usage.percentUsed", { percent: percentage.toFixed(0) })}
+          </p>
+          {isNearLimit || isOverLimit ? <LimitWarning isOver={isOverLimit} /> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
 
-          {(isNearLimit || isOverLimit) && (
-            <div
-              className={cn(
-                "flex items-center gap-1.5 text-xs",
-                isOverLimit ? "text-destructive" : "text-yellow-600 dark:text-yellow-400",
-              )}
-            >
-              <AlertCircle className="h-3 w-3" />
-              {isOverLimit ? t("billing.usage.itemExceeded") : t("billing.usage.itemNear")}
-            </div>
-          )}
-        </div>
+/** Near and over the limit differ by icon and text, not only by color. */
+function LimitWarning({ isOver }: { isOver: boolean }) {
+  const { t } = useTranslation();
+  const Icon = isOver ? OctagonAlert : TriangleAlert;
+  return (
+    <p
+      className={cn(
+        "flex items-center gap-1.5 font-medium text-xs",
+        isOver ? "text-destructive" : "text-foreground",
       )}
+    >
+      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      {isOver ? t("billing.usage.itemExceeded") : t("billing.usage.itemNear")}
+    </p>
+  );
+}
+
+/** Suggests a bigger plan once any limit is near or exceeded. */
+function LimitBanner({ isOver, onUpgrade }: { isOver: boolean; onUpgrade: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-start justify-between gap-4 border-t-4 pt-4",
+        isOver ? "border-destructive" : "border-emphasis",
+      )}
+    >
+      <div className="space-y-1">
+        <p className="font-semibold text-sm">
+          {isOver ? t("billing.usage.bannerExceeded") : t("billing.usage.bannerNear")}
+        </p>
+        <p className="text-muted-foreground text-sm">
+          {isOver ? t("billing.usage.hintExceeded") : t("billing.usage.hintNear")}
+        </p>
+      </div>
+      <Button onClick={onUpgrade} size="sm" variant={isOver ? "default" : "outline"}>
+        {t("billing.usage.upgradePlan")}
+        <ArrowUpRight aria-hidden="true" />
+      </Button>
     </div>
   );
 }
@@ -137,7 +183,8 @@ export function UsageMetrics({
         : { current: null, limit: catalogLimit };
     }
     const meter = meters.find((m: CustomerMeter) => m.id?.includes(key));
-    return { current: meter?.value || 0, limit: catalogLimit };
+    // No meter means nobody counts it, which is not the same as zero.
+    return { current: meter?.value ?? null, limit: catalogLimit };
   };
 
   const usageData = Object.entries(tierConfig.limits || {}).map(([key, catalogLimit]) => ({
@@ -162,79 +209,48 @@ export function UsageMetrics({
 
   const hasOverLimitUsage = meteredUsage.some((item) => item.current > item.limit);
 
+  const showsLimitNotices =
+    tierConfig.id !== "ultimate" && (hasNearLimitUsage || hasOverLimitUsage);
+
   return (
     <Card className={cn("w-full", className)}>
-      <CardHeader className="space-y-1">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-lg">{t("billing.usage.title")}</CardTitle>
-          {tierConfig.id !== "ultimate" && (hasNearLimitUsage || hasOverLimitUsage) && (
-            <Badge className="text-xs" variant={hasOverLimitUsage ? "destructive" : "secondary"}>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-sm">{t("billing.usage.title")}</h2>
+          {showsLimitNotices ? (
+            <Badge variant={hasOverLimitUsage ? "destructive" : "secondary"}>
               {hasOverLimitUsage ? t("billing.usage.badgeExceeded") : t("billing.usage.badgeNear")}
             </Badge>
-          )}
+          ) : null}
         </div>
         <CardDescription>
-          {t("billing.usage.description", { plan: tierConfig.name })}
+          {t("billing.usage.description", {
+            plan: tierName(t, tierConfig.id, tierConfig.name),
+          })}
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-6">
-        <div className="space-y-4">
+      <CardContent className="space-y-8">
+        <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
           {usageData.map((item) => (
             <UsageItem
               current={item.current}
+              format={item.format}
               icon={item.icon}
               key={item.key}
               label={item.label}
-              format={item.format}
               limit={item.limit}
             />
           ))}
         </div>
 
-        {tierConfig.id !== "ultimate" && (hasNearLimitUsage || hasOverLimitUsage) && onUpgrade && (
-          <div
-            className={cn(
-              "rounded-lg border p-4",
-              hasOverLimitUsage
-                ? "border-destructive/20 bg-destructive/5"
-                : "border-yellow-200 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-900/20",
-            )}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <div className="font-medium text-sm">
-                  {hasOverLimitUsage
-                    ? t("billing.usage.bannerExceeded")
-                    : t("billing.usage.bannerNear")}
-                </div>
-                <div className="text-muted-foreground text-xs">
-                  {hasOverLimitUsage
-                    ? t("billing.usage.hintExceeded")
-                    : t("billing.usage.hintNear")}
-                </div>
-              </div>
-              <Button
-                className="shrink-0"
-                onClick={onUpgrade}
-                size="sm"
-                variant={hasOverLimitUsage ? "default" : "outline"}
-              >
-                {t("billing.usage.upgradePlan")}
-                <ArrowUpRight className="ml-1 h-3 w-3" />
-              </Button>
-            </div>
-          </div>
-        )}
+        {showsLimitNotices && onUpgrade ? (
+          <LimitBanner isOver={hasOverLimitUsage} onUpgrade={onUpgrade} />
+        ) : null}
 
-        {tierConfig.id === "ultimate" && (
-          <div className="rounded-lg border border-muted bg-muted/30 p-4">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm">
-              <Database className="h-4 w-4" />
-              <span>{t("billing.usage.enterpriseUnlimited")}</span>
-            </div>
-          </div>
-        )}
+        {tierConfig.id === "ultimate" ? (
+          <p className="text-muted-foreground text-sm">{t("billing.usage.enterpriseUnlimited")}</p>
+        ) : null}
       </CardContent>
     </Card>
   );

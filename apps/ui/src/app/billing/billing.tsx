@@ -4,7 +4,7 @@ import { BillingDashboard } from "@/components/payments/billing-dashboard";
 import { PendingPlanChangeNotice } from "@/components/payments/pending-plan-change-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMembership } from "@/contexts/membership-context";
 import { useActiveOrganization } from "@/hooks/use-organizations";
@@ -12,7 +12,7 @@ import { type StorageUsageOwner, useStorageUsage } from "@/hooks/use-storage-usa
 import { env } from "@/env";
 import { isProviderRateLimitedError } from "@/lib/billing-errors";
 
-const SKELETON_ITEMS = 3;
+const SKELETON_ITEMS = 4;
 const SKELETON_ITEMS_COUNT = Array.from({ length: SKELETON_ITEMS }, (_, i) => i + 1);
 
 /**
@@ -35,8 +35,47 @@ function BillingHeader() {
   const { t } = useTranslation();
   return (
     <div className="mb-8">
-      <h1 className="mb-2 font-bold text-3xl">{t("billing.page.title")}</h1>
+      <h1 className="wrap-anywhere mb-2 pb-1 font-black text-4xl leading-none lg:text-5xl">
+        {t("billing.page.title")}
+      </h1>
       <p className="text-muted-foreground">{t("billing.page.description")}</p>
+    </div>
+  );
+}
+
+/** The shape of the dashboard: the plan tile, and usage beside it. */
+function BillingSkeleton() {
+  return (
+    <div className="grid gap-8 lg:grid-cols-5 lg:gap-0">
+      <Card className="lg:col-span-2" variant="tile">
+        <CardHeader>
+          <Skeleton className="h-5 w-24" />
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Skeleton className="h-12 w-32" />
+          <Skeleton className="h-9 w-40" />
+          <Skeleton className="h-4 w-48 max-w-full" />
+        </CardContent>
+        <CardFooter className="flex-wrap gap-2">
+          <Skeleton className="h-9 w-36" />
+          <Skeleton className="h-9 w-32" />
+        </CardFooter>
+      </Card>
+      <Card className="lg:col-span-3 lg:pl-6">
+        <CardHeader>
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-4 w-48" />
+        </CardHeader>
+        <CardContent className="grid gap-8 sm:grid-cols-2">
+          {SKELETON_ITEMS_COUNT.map((i) => (
+            <div className="space-y-2" key={i}>
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9 w-28" />
+              <Skeleton className="h-[3px] w-full" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -49,6 +88,8 @@ export default function Billing() {
     meters,
     currentTier,
     tierConfig,
+    billingCadence,
+    adminTierOverride,
     isLoading,
     isChangingPlan,
     error,
@@ -65,7 +106,7 @@ export default function Billing() {
       <div className="container mx-auto px-4 py-8">
         <BillingHeader />
         <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
+          <AlertCircle aria-hidden="true" />
           <AlertDescription>
             <p>
               {isProviderRateLimitedError(error)
@@ -87,50 +128,7 @@ export default function Billing() {
     return (
       <div className="container mx-auto px-4 py-8">
         <BillingHeader />
-        <div className="space-y-6">
-          {/* Main Content Skeleton */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div className="space-y-2">
-                  <Skeleton className="h-6 w-32" />
-                  <Skeleton className="h-4 w-64" />
-                </div>
-                <Skeleton className="h-6 w-16" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <Skeleton className="h-4 w-48" />
-                <div className="flex gap-2">
-                  <Skeleton className="h-10 w-32" />
-                  <Skeleton className="h-10 w-32" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Usage Metrics Skeleton */}
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-32" />
-              <Skeleton className="h-4 w-48" />
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-6">
-                {SKELETON_ITEMS_COUNT.map((i) => (
-                  <div className="space-y-2" key={i}>
-                    <div className="flex justify-between">
-                      <Skeleton className="h-4 w-24" />
-                      <Skeleton className="h-4 w-16" />
-                    </div>
-                    <Skeleton className="h-2 w-full" />
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <BillingSkeleton />
       </div>
     );
   }
@@ -160,7 +158,9 @@ export default function Billing() {
 
       {/* Main Dashboard */}
       <BillingDashboard
+        billingCadence={billingCadence}
         currentTier={currentTier}
+        hasAdminOverride={Boolean(adminTierOverride)}
         isLoading={isLoading}
         meters={meters}
         onManageBilling={handleManageBilling}

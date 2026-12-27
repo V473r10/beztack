@@ -92,7 +92,7 @@ describe("Billing page Pending Plan change", () => {
 
     expect(html).toContain("billing.pendingPlanChange.title");
     expect(html).toContain(
-      "billing.pendingPlanChange.downgradeOn(Basic,billing.monthly,UYU 29,November 1, 2026)",
+      "billing.pendingPlanChange.downgradeOn(membership.tiers.basic(Basic),billing.monthly,UYU 29,November 1, 2026)",
     );
     expect(html).toContain("billing.pendingPlanChange.cancel");
   });
@@ -108,7 +108,7 @@ describe("Billing page Pending Plan change", () => {
     mocks.pendingPlanChange = { data: { ...DOWNGRADE, effectiveAt: null } };
 
     expect(renderToStaticMarkup(<Billing />)).toContain(
-      "billing.pendingPlanChange.downgradeAtRenewal(Basic,billing.monthly,UYU 29)",
+      "billing.pendingPlanChange.downgradeAtRenewal(membership.tiers.basic(Basic),billing.monthly,UYU 29)",
     );
   });
 

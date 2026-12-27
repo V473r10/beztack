@@ -476,30 +476,45 @@
       "portalOnlyPolar": "The billing portal is only available with Polar.",
       "portalUnavailable": "The billing portal is not available."
     },
+    "plan": {
+      "status": {
+        "adminOverride": "Set by an admin",
+        "free": "No subscription",
+        "noSubscription": "No active subscription",
+        "active": "Active",
+        "trialing": "Trial",
+        "canceling": "Canceling",
+        "canceledWithAccess": "Canceled, still active",
+        "canceled": "Canceled",
+        "past_due": "Payment overdue",
+        "paused": "Paused",
+        "pending": "Pending",
+        "inactive": "Inactive",
+        "unknown": "Unknown status"
+      },
+      "date": {
+        "renews": "Renews on {{date}}",
+        "trialEnds": "Trial ends on {{date}}",
+        "endsOn": "Ends on {{date}}. It will not renew.",
+        "accessUntil": "You keep access until {{date}}",
+        "periodEnds": "The current period ends on {{date}}",
+        "ended": "The last period ended on {{date}}"
+      }
+    },
     "dashboard": {
       "currentPlan": "Current Plan",
-      "currentPlanDescription": "Manage your subscription and billing preferences",
-      "noActiveSubscription": "No active subscription",
       "noActiveSubscriptions": "No active subscriptions",
       "manageBilling": "Manage Billing",
       "manageBillingError": "There was an error managing your billing",
       "changePlan": "Change Plan",
       "choosePlan": "Choose a Plan",
       "tabs": {
-        "usage": "Usage & Limits",
         "subscriptions": "Subscriptions",
         "orders": "Order History"
       },
       "subscription": {
         "title": "Subscription",
         "planName": "{{tier}} Plan",
-        "active": "Active subscription",
-        "unknown": "Unknown subscription",
-        "statusActive": "Active",
-        "statusCanceledUntil": "Canceled (active until {{date}})",
-        "statusCanceled": "Canceled",
-        "graceNotice": "Your subscription is canceled but remains active until {{date}}. You can reactivate it anytime before then.",
-        "nextBilling": "Next billing",
         "started": "Started",
         "manage": "Manage",
         "upgrade": "Upgrade"
@@ -531,7 +546,8 @@
       "hintExceeded": "Upgrade your plan to restore full functionality",
       "hintNear": "Consider upgrading to avoid service interruption",
       "upgradePlan": "Upgrade Plan",
-      "enterpriseUnlimited": "Enterprise plan includes unlimited usage across all metrics"
+      "enterpriseUnlimited": "Enterprise plan includes unlimited usage across all metrics",
+      "notMeasured": "Not measured"
     },
     "upgradeDialog": {
       "noChangesTitle": "No Plan Changes Available",
@@ -1063,14 +1079,7 @@
       "basic": "Basic",
       "pro": "Pro",
       "ultimate": "Ultimate"
-    },
-    "status": {
-      "active": "Active",
-      "inactive": "Inactive",
-      "expired": "Expired"
-    },
-    "renews": "Renews {{date}}",
-    "keepsUntil": "You will keep your membership until {{date}}"
+    }
   },
   "demo": {
     "banner": {

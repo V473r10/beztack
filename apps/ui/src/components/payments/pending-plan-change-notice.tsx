@@ -10,6 +10,7 @@ import {
   useCancelPendingPlanChange,
   usePendingPlanChange,
 } from "@/hooks/use-pending-plan-change";
+import { tierName } from "@/lib/current-plan";
 import { formatDate, formatPrice } from "@/lib/format";
 
 type PendingPlanChangeNoticeViewProps = {
@@ -27,14 +28,14 @@ export function PendingPlanChangeNoticeView({
   const { t } = useTranslation();
   const { targetPlan } = pendingPlanChange;
   const values = {
-    tier: targetPlan.tierId.charAt(0).toUpperCase() + targetPlan.tierId.slice(1),
+    tier: tierName(t, targetPlan.tierId),
     cadence: t(`billing.${targetPlan.billingCadence}`),
     price: formatPrice(targetPlan.price.amount, targetPlan.price.currency),
   };
 
   return (
     <Alert className="mb-6">
-      <CalendarClock className="h-4 w-4" />
+      <CalendarClock aria-hidden="true" />
       <AlertTitle>{t("billing.pendingPlanChange.title")}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
         <span>
