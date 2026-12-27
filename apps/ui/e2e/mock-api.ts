@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import {
   adminUser,
   failedPlanChanges,
@@ -17,7 +17,64 @@ import {
 } from "./fixtures";
 
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
-type Handler = (url: URL) => unknown;
+type Handler = (url: URL, body: Record<string, unknown>) => unknown;
+
+/** An answer that is not a 200, in better-auth's shape: the UI reads `code`. */
+class ApiFailure {
+  readonly status: number;
+  readonly body: { code: string; message: string };
+
+  constructor(status: number, code: string, message: string) {
+    this.status = status;
+    this.body = { code, message };
+  }
+}
+
+/**
+ * The organization's members, changed by the requests of one page. Like better-auth, a request
+ * names a member by member id: any other id, a user id included, is an error.
+ */
+function memberRoutes(): Record<string, Handler> {
+  let members = [...organization.members];
+  const find = (id: unknown) => members.find((member) => member.id === id);
+  const unknownMember = new ApiFailure(400, "MEMBER_NOT_FOUND", "Member not found");
+
+  return {
+    "GET /api/auth/organization/list-members": () => ({ members, total: members.length }),
+    "POST /api/auth/organization/remove-member": (_url, { memberIdOrEmail }) => {
+      const member = find(memberIdOrEmail);
+      if (!member) {
+        return unknownMember;
+      }
+      // The signed-in user is the only owner.
+      if (member.role === "owner") {
+        return new ApiFailure(
+          400,
+          "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER",
+          "You cannot leave the organization as the only owner",
+        );
+      }
+      members = members.filter(({ id }) => id !== member.id);
+      return { member };
+    },
+    "POST /api/auth/organization/update-member-role": (_url, { memberId, role }) => {
+      const member = find(memberId);
+      if (!member) {
+        return unknownMember;
+      }
+      if (member.role === "owner" && role !== "owner") {
+        return new ApiFailure(
+          400,
+          "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER",
+          "You cannot leave the organization without an owner",
+        );
+      }
+      const updated = { ...member, role: String(role) };
+      members = members.map((other) => (other.id === member.id ? updated : other));
+      return updated;
+    },
+  };
+}
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
@@ -34,10 +91,7 @@ function buildRoutes(
     "GET /api/auth/get-session": () => (isSignedIn() ? { session, user } : null),
     "GET /api/auth/organization/list": () => (isSignedIn() ? [organization] : []),
     "GET /api/auth/organization/get-full-organization": () => (isSignedIn() ? organization : null),
-    "GET /api/auth/organization/list-members": () => ({
-      members: organization.members,
-      total: organization.members.length,
-    }),
+    ...memberRoutes(),
     "GET /api/auth/organization/list-invitations": () => [],
     "GET /api/auth/organization/list-teams": () => [],
     "POST /api/auth/sign-in/magic-link": () => ({ status: true }),
@@ -71,6 +125,15 @@ function buildRoutes(
     "GET /api/auth/admin/plans/sync-status": () => syncStatus,
     "GET /api/auth/admin/plan-changes/failed": () => failedPlanChanges,
   };
+}
+
+/** The JSON body of a request, or `{}`: GETs and file uploads have none. */
+function readBody(request: Request): Record<string, unknown> {
+  try {
+    return (request.postDataJSON() as Record<string, unknown> | null) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 /** A request the mock has no fixture for. The audit fails on these so fixtures cannot silently rot. */
@@ -115,10 +178,12 @@ export async function mockApi(
         return;
       }
 
+      const answer = handler(url, readBody(request));
+      const failure = answer instanceof ApiFailure ? answer : null;
       await route.fulfill({
-        status: 200,
+        status: failure?.status ?? 200,
         headers: JSON_HEADERS,
-        body: JSON.stringify(handler(url)),
+        body: JSON.stringify(failure ? failure.body : answer),
       });
     },
   );

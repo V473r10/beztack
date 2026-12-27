@@ -6,7 +6,7 @@ import {
   type AuthError,
   isPasswordError,
   isTotpCodeError,
-  readAuthError,
+  throwIfFailed,
 } from "@/lib/auth-error-messages";
 import type { UserSession } from "./use-user-session";
 import type { SettingsAction } from "../types/settings-action";
@@ -23,14 +23,6 @@ type TwoFactorMutationParams = {
   password: string;
   totpCode?: string;
 };
-
-/** Throws a failed better-auth result with its code and status, which decide what the person reads. */
-function throwIfFailed(result: unknown): void {
-  const error = readAuthError(result);
-  if (error) {
-    throw Object.assign(new Error(error.message), { code: error.code, status: error.status });
-  }
-}
 
 /**
  * Puts the new two-factor state in the cached user, so that Settings never shows the old one,

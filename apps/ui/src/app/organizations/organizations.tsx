@@ -209,6 +209,7 @@ export default function OrganizationsPage() {
 
       {activeOrganization && (
         <InviteMemberDialog
+          currentUserRole={currentUserRole}
           onOpenChange={setShowInviteDialog}
           open={showInviteDialog}
           organizationId={activeOrganization.id}

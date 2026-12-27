@@ -70,6 +70,27 @@ export function readAuthError(result: unknown): AuthError | null {
   return error ?? null;
 }
 
+/** A failed better-auth result. Its code and status decide what the person reads. */
+export class AuthResultError extends Error implements AuthError {
+  readonly code?: string;
+  readonly status?: number;
+
+  constructor(error: AuthError) {
+    super(error.message);
+    this.name = "AuthResultError";
+    this.code = error.code;
+    this.status = error.status;
+  }
+}
+
+/** Throws when a better-auth call failed. Without it, a mutation takes the failure for a success. */
+export function throwIfFailed(result: unknown): void {
+  const error = readAuthError(result);
+  if (error) {
+    throw new AuthResultError(error);
+  }
+}
+
 /**
  * Gets a user-friendly translated error message for auth errors.
  *
