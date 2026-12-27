@@ -9,6 +9,7 @@ import {
   resolveTemplateRoot,
 } from "../core/post-checks.js";
 import { writePlanReport } from "../core/report.js";
+import { describeNextSteps } from "../core/summary.js";
 import type { PlannedChange, UpdatePlan } from "../core/types.js";
 import { applyWithSnapshot } from "./apply-with-snapshot.js";
 
@@ -60,7 +61,7 @@ export async function runResolve(options: ResolveOptions): Promise<void> {
     lines.unshift("Dry run: yes");
   } else if (accepted) {
     const { snapshotId } = await applyWithSnapshot({ workspaceRoot, plan: accepted });
-    lines.push(`Snapshot: ${snapshotId}`);
+    lines.push(`Snapshot: ${snapshotId}`, ...describeNextSteps(accepted));
   } else {
     await keepProjectVersions(workspaceRoot, plan.nextOrigin, chosen);
   }

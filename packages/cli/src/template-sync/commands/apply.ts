@@ -6,7 +6,7 @@ import { hashContent } from "../core/origin.js";
 import { buildUpdatePlan } from "../core/planner.js";
 import { ensureTemplateRoot, resolveTemplateRoot } from "../core/post-checks.js";
 import { writePlanReport } from "../core/report.js";
-import { summarizePlan } from "../core/summary.js";
+import { describeNextSteps, summarizePlan } from "../core/summary.js";
 import { readTemplateVersion } from "../core/template-version.js";
 import { applyWithSnapshot } from "./apply-with-snapshot.js";
 
@@ -47,6 +47,7 @@ export async function runApply(options: ApplyOptions): Promise<void> {
   const nextManifest = {
     ...manifest,
     currentVersion: targetVersion,
+    excludedModules: plan.excludedModules,
     lastAppliedAt: new Date().toISOString(),
     appliedMigrations: [
       ...manifest.appliedMigrations,
@@ -70,6 +71,11 @@ export async function runApply(options: ApplyOptions): Promise<void> {
       `- Dry run: ${dryRun ? "yes" : "no"}\n` +
       `- Snapshot: ${snapshotId}\n` +
       `- Applied: ${result.applied}\n` +
-      summarizePlan(plan, reportPath),
+      summarizePlan(plan, reportPath) +
+      (dryRun
+        ? ""
+        : describeNextSteps(plan)
+            .map((line) => `- ${line}\n`)
+            .join("")),
   );
 }

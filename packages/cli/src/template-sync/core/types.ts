@@ -10,6 +10,11 @@ export interface TemplateManifest {
   strategyByPath: Record<string, OwnershipStrategy>;
   customZones?: Record<string, string[]>;
   appliedMigrations: string[];
+  /**
+   * Optional modules the project does not have, and payment providers as
+   * `payments:<provider>`. Undefined until an apply or `init` finds out.
+   */
+  excludedModules?: string[];
 }
 
 export type ChangeType = "add" | "modify" | "delete";
@@ -56,4 +61,8 @@ export interface UpdatePlan {
   /** The record is from 0.1.0, which cannot show which files came from the Template. */
   originIsUnproven: boolean;
   skippedUnchangedTemplateFiles: number;
+  /** The optional modules the project does not have, recorded or detected. */
+  excludedModules: string[];
+  /** How many Template files each of them has. None is added. */
+  excludedFileCounts: Record<string, number>;
 }

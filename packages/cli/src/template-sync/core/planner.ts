@@ -20,7 +20,11 @@ interface BuildPlanInput {
 
 /** Decides everything `apply` will do, so plan, inspect, the report and apply agree. */
 export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan> {
-  const diffResult = await computeDiff(input.workspaceRoot, input.templateRoot);
+  const diffResult = await computeDiff(
+    input.workspaceRoot,
+    input.templateRoot,
+    input.manifest.excludedModules,
+  );
   const changes: PlannedChange[] = [];
   const projectOnlyFiles: string[] = [];
 
@@ -50,6 +54,8 @@ export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan
     skippedUnchangedTemplateFiles: diffResult.skippedUnchangedTemplateFiles,
     nextOrigin: diffResult.nextOrigin,
     originIsUnproven: diffResult.originIsUnproven,
+    excludedModules: diffResult.excludedModules,
+    excludedFileCounts: diffResult.excludedFileCounts,
   };
 }
 

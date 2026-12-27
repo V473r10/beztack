@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { replaceTextFile } from "./disk.js";
-import { describeHeldBack } from "./summary.js";
+import { countExcludedFiles, describeHeldBack } from "./summary.js";
 import type { UpdatePlan } from "./types.js";
 
 export async function writePlanReport(
@@ -57,6 +57,17 @@ export async function writePlanReport(
       "- Take the Template's version: `beztack template accept <path>`",
       "- Keep yours, after bringing over what you want: `beztack template keep <path>`. It is not",
       "  reported again until the Template changes it.",
+    );
+  }
+
+  const excluded = countExcludedFiles(plan);
+  if (excluded.length > 0) {
+    lines.push("", "## Left-out modules", "");
+    lines.push(...excluded.map(([name, files]) => `- ${name}: ${files} in the Template`));
+    lines.push(
+      "",
+      "Your project does not have these, so their files and dependencies are not added. To bring one",
+      "in, take it off `excludedModules` in beztack.template.json after an apply, and apply again.",
     );
   }
 

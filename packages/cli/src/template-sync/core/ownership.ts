@@ -57,7 +57,7 @@ function scoreRule(rule: Rule): number {
   return rule.pattern.length - wildcardPenalty;
 }
 
-function matchesGlob(path: string, pattern: string): boolean {
+export function matchesGlob(path: string, pattern: string): boolean {
   const pathSegments = normalize(path).split("/");
   const patternSegments = normalize(pattern).split("/");
   return matchSegments(pathSegments, patternSegments);

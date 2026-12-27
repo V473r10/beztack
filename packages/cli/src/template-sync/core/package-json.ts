@@ -20,6 +20,12 @@ interface MergeInput {
 
 /** Fields that say which package this is. The project's always win. */
 const IDENTITY = ["name", "version", "description"];
+const DEPENDENCY_SECTIONS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+];
 const CREATED = ["name", "description"];
 
 export function isPackageJson(path: string): boolean {
@@ -32,6 +38,25 @@ export function withoutCreatedFields(content: string): string {
   return json === null
     ? content
     : serialize(Object.fromEntries(Object.entries(json).filter(([key]) => !CREATED.includes(key))));
+}
+
+/** The file as it is when it uses none of them. */
+export function withoutDependencies(content: string, names: string[]): string {
+  const json = parseObject(content);
+  if (json === null) {
+    return content;
+  }
+  let hasChanged = false;
+  for (const section of DEPENDENCY_SECTIONS) {
+    const dependencies = json[section];
+    if (isObject(dependencies)) {
+      for (const name of names) {
+        hasChanged ||= Object.hasOwn(dependencies, name);
+        delete dependencies[name];
+      }
+    }
+  }
+  return hasChanged ? serialize(json) : content;
 }
 
 /**

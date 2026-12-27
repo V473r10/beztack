@@ -13,6 +13,12 @@ import {
   readOrigin,
   recordedProjectHash,
 } from "./origin.js";
+import {
+  detectExcludedModules,
+  findExcludedModule,
+  withoutExcludedDependencies,
+} from "./left-out-modules.js";
+import { isPackageJson } from "./package-json.js";
 import type { FileChange } from "./types.js";
 
 const EXCLUDED_SEGMENTS = new Set([
@@ -30,6 +36,8 @@ const EXCLUDED_SEGMENTS = new Set([
 interface DiffComputationResult {
   changes: FileChange[];
   skippedUnchangedTemplateFiles: number;
+  excludedModules: string[];
+  excludedFileCounts: Record<string, number>;
   /** The project's origin record is by 0.1.0. */
   originIsUnproven: boolean;
   /**
@@ -59,9 +67,15 @@ interface FileMapEntry {
 export async function computeDiff(
   workspaceRoot: string,
   templateRoot: string,
+  recordedExcludedModules?: string[],
 ): Promise<DiffComputationResult> {
   const currentFiles = await loadFileMap(workspaceRoot);
   const templateFiles = await loadFileMap(templateRoot);
+  const excludedModules =
+    recordedExcludedModules ??
+    detectExcludedModules([...templateFiles.keys()], [...currentFiles.keys()]);
+  const excludedFileCounts: Record<string, number> = {};
+  removeExcludedDependencies(templateFiles, excludedModules);
   const recorded = await readOrigin(workspaceRoot);
   const origin = recorded === "unreadable" ? null : recorded;
   const proven = origin !== null && isProvenOrigin(origin);
@@ -78,6 +92,11 @@ export async function computeDiff(
     const record = origin?.files[path];
 
     if (currentFile === undefined && templateFile !== undefined) {
+      const excludedModule = findExcludedModule(path, excludedModules);
+      if (excludedModule !== undefined) {
+        excludedFileCounts[excludedModule] = (excludedFileCounts[excludedModule] ?? 0) + 1;
+        continue;
+      }
       // The project removed or declined the file, and the Template's is still the same.
       if (record?.templateHash === hashEntryContent(templateFile)) {
         skippedUnchangedTemplateFiles += 1;
@@ -143,7 +162,21 @@ export async function computeDiff(
     skippedUnchangedTemplateFiles,
     originIsUnproven: origin !== null && !proven,
     nextOrigin,
+    excludedModules,
+    excludedFileCounts,
   };
+}
+
+function removeExcludedDependencies(
+  templateFiles: Map<string, FileMapEntry>,
+  excludedModules: string[],
+): void {
+  for (const [path, file] of templateFiles) {
+    if (isPackageJson(path) && file.textContent !== undefined) {
+      const content = withoutExcludedDependencies(path, file.textContent, excludedModules);
+      templateFiles.set(path, { ...file, textContent: content, rawHash: hashContent(content) });
+    }
+  }
 }
 
 function newOrigin(): Origin {

@@ -35,6 +35,8 @@ import {
   type OriginFileEntry,
   writeOrigin,
 } from "./template-sync/core/origin.js";
+import { withoutExcludedDependencies } from "./template-sync/core/left-out-modules.js";
+import { readManifest } from "./template-sync/core/manifest.js";
 import { isBinaryFileContent } from "./utils/file-content.js";
 
 type TemplateFileRecord = Omit<OriginFileEntry, "projectHash">;
@@ -499,6 +501,7 @@ async function generateOrigin(
   templateFiles: Map<string, TemplateFileRecord>,
 ): Promise<void> {
   const files: Record<string, OriginFileEntry> = {};
+  const { excludedModules = [] } = await readManifest(projectDir);
   const pending = [projectDir];
 
   while (pending.length > 0) {
@@ -525,7 +528,15 @@ async function generateOrigin(
       const templateFile = templateFiles.get(relPath);
       if (entry.isFile() && templateFile !== undefined) {
         const content = await readFile(absPath);
-        files[relPath] = { projectHash: hashContent(content), ...templateFile };
+        files[relPath] = {
+          projectHash: hashContent(content),
+          ...(templateFile.base === undefined
+            ? templateFile
+            : describeTemplateFile(
+                relPath,
+                withoutExcludedDependencies(relPath, templateFile.base, excludedModules),
+              )),
+        };
       }
     }
   }

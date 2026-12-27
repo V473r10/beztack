@@ -63,6 +63,7 @@ describe("package.json, knowing the version the project was given", () => {
       }),
     );
     expect(printed()).toContain("Conflicts: 0");
+    expect(printed()).toContain("run `pnpm install`");
   });
 
   it("reports what both changed, keeping the project's, and still brings the rest", async () => {
