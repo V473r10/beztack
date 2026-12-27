@@ -1,8 +1,8 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import type { UpdatePlan } from "./types.js";
-import { isMissingCustomOwnedTemplateFile } from "./ownership.js";
-import { mergeWithProtectedZones } from "./zone-merger.js";
+import { chmod, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { findPathBlocker, removeEmptyFolders, replaceFile } from "./disk.js";
+import { hashContent, recordedProjectHash, writeOrigin } from "./origin.js";
+import type { PlannedChange, UpdatePlan } from "./types.js";
 
 interface ApplyInput {
   workspaceRoot: string;
@@ -16,54 +16,76 @@ export interface ApplyResult {
   conflicts: string[];
 }
 
+/** Carries out the plan. Every decision, conflicts included, is already in it. */
 export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
-  let applied = 0;
-  let skipped = 0;
-  const conflicts: string[] = [];
+  const { workspaceRoot, plan } = input;
+  const toApply = plan.changes.filter((change) => change.conflictReason === undefined);
 
-  for (const change of input.plan.changes) {
-    if (change.ownership === "custom-owned" && !isMissingCustomOwnedTemplateFile(change)) {
-      skipped += 1;
-      conflicts.push(`${change.path}: ${change.conflictReason}`);
-      continue;
+  if (!input.dryRun) {
+    const deletions = toApply.filter((change) => change.type === "delete");
+    const writes = toApply.filter((change) => change.type !== "delete");
+
+    for (const change of deletions) {
+      await rm(join(workspaceRoot, change.path), { force: true });
+    }
+    for (const change of writes) {
+      await writeChange(workspaceRoot, change);
     }
 
-    if (change.type === "delete") {
-      if (!input.dryRun) {
-        await rm(join(input.workspaceRoot, change.path), { force: true });
+    // Without a readable record there is nothing to extend: leave it as it is.
+    if (plan.nextOrigin) {
+      const files = { ...plan.nextOrigin.files };
+      for (const change of deletions) {
+        delete files[change.path];
       }
-      applied += 1;
-      continue;
-    }
-
-    const isBinary = change.isBinary === true;
-    const templateContent = change.templateContent ?? "";
-    let output = templateContent;
-
-    if (!isBinary && change.ownership === "mixed") {
-      const merged = mergeWithProtectedZones(change.currentContent ?? "", templateContent);
-      output = merged.content;
-      for (const conflict of merged.conflicts) {
-        conflicts.push(`${change.path}: ${conflict}`);
+      for (const change of writes) {
+        // The Template's content on both sides: a file that kept a protected zone
+        // of the project then counts as changed, and is never deleted as untouched.
+        const hash = hashContent(templateContentOf(change));
+        const projectHash =
+          change.type === "add" ? hash : recordedProjectHash(files[change.path], hash);
+        files[change.path] = { projectHash, templateHash: hash };
       }
+      await writeOrigin(workspaceRoot, { ...plan.nextOrigin, files });
     }
-
-    if (!input.dryRun) {
-      const destination = join(input.workspaceRoot, change.path);
-      await mkdir(dirname(destination), { recursive: true });
-      if (isBinary) {
-        await writeFile(destination, change.templateBinaryContent ?? Buffer.alloc(0));
-      } else {
-        await writeFile(destination, output, "utf-8");
-      }
-    }
-
-    applied += 1;
   }
 
   return {
-    applied,
-    skipped,
-    conflicts,
+    applied: toApply.length,
+    skipped: plan.conflicts.length,
+    conflicts: plan.conflicts.map((change) => `${change.path}: ${change.conflictReason}`),
   };
+}
+
+/** Path and content hash of each file the plan adds, for the snapshot to undo. */
+export function hashAddedFiles(plan: UpdatePlan): Record<string, string> {
+  return Object.fromEntries(
+    plan.changes
+      .filter((change) => change.type === "add" && change.conflictReason === undefined)
+      .map((change) => [change.path, hashContent(templateContentOf(change))]),
+  );
+}
+
+async function writeChange(workspaceRoot: string, change: PlannedChange): Promise<void> {
+  const destination = join(workspaceRoot, change.path);
+  const blocker = await findPathBlocker(workspaceRoot, change.path);
+
+  if (blocker?.kind === "folder") {
+    await removeEmptyFolders(destination);
+  } else if (blocker && !(blocker.kind === "file" && change.type === "modify")) {
+    throw new Error(`Cannot write ${change.path}: ${blocker.path} is in the way`);
+  }
+
+  await replaceFile(destination, async (temporaryPath) => {
+    await writeFile(temporaryPath, change.mergedContent ?? templateContentOf(change));
+    if (change.type === "modify") {
+      await chmod(temporaryPath, (await stat(destination)).mode);
+    }
+  });
+}
+
+function templateContentOf(change: PlannedChange): string | Buffer {
+  return change.isBinary
+    ? (change.templateBinaryContent ?? Buffer.alloc(0))
+    : (change.templateContent ?? "");
 }

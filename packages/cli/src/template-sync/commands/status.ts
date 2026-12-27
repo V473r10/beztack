@@ -67,6 +67,7 @@ export async function runStatus(options: StatusOptions): Promise<void> {
       `- Pending changes: ${plan.changes.length}\n` +
       `- Skipped unchanged template files: ${plan.skippedUnchangedTemplateFiles}\n` +
       `- Conflicts: ${plan.conflicts.length}\n` +
+      `- Kept project-only files: ${plan.projectOnlyFiles.length}\n` +
       `- Report: ${reportPath}\n`,
   );
 }

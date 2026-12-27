@@ -36,6 +36,7 @@ interface InspectPayload {
   totalChanges: number;
   conflicts: number;
   skippedUnchangedTemplateFiles: number;
+  projectOnlyFiles: string[];
   changes: SerializableChange[];
 }
 
@@ -78,6 +79,7 @@ export async function runInspect(options: InspectOptions): Promise<void> {
     totalChanges: plan.changes.length,
     conflicts: plan.conflicts.length,
     skippedUnchangedTemplateFiles: plan.skippedUnchangedTemplateFiles,
+    projectOnlyFiles: plan.projectOnlyFiles,
     changes: plan.changes.map((change) => ({
       path: change.path,
       type: change.type,
@@ -109,6 +111,7 @@ export async function runInspect(options: InspectOptions): Promise<void> {
       `- Changes: ${payload.totalChanges}\n` +
       `- Skipped unchanged template files: ${payload.skippedUnchangedTemplateFiles}\n` +
       `- Conflicts: ${payload.conflicts}\n` +
+      `- Kept project-only files: ${payload.projectOnlyFiles.length}\n` +
       `- Report: ${reportPath}\n` +
       "- Press Ctrl+C to stop the viewer\n",
   );
@@ -396,6 +399,7 @@ function buildInspectHtml(): string {
       "Changes: " + data.totalChanges +
       " | Skipped unchanged: " + data.skippedUnchangedTemplateFiles +
       " | Conflicts: " + data.conflicts +
+      " | Kept project-only files: " + data.projectOnlyFiles.length +
       " | From " + data.fromVersion + " to " + data.toVersion
 
     let filteredChanges = [...data.changes]

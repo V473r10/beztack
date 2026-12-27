@@ -1,8 +1,17 @@
 {
   "name": "beztack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Beztack initialization and module management CLI",
+  "homepage": "https://beztack.com",
+  "bugs": {
+    "url": "https://github.com/V473r10/beztack/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/V473r10/beztack.git",
+    "directory": "packages/cli"
+  },
   "bin": {
     "beztack": "./dist/cli.js"
   },
@@ -39,6 +48,6 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "20 || >=22"
   }
 }

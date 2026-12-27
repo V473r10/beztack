@@ -40,6 +40,7 @@ export async function runPlan(options: PlanOptions): Promise<void> {
       `- Changes: ${plan.changes.length}\n` +
       `- Skipped unchanged template files: ${plan.skippedUnchangedTemplateFiles}\n` +
       `- Conflicts: ${plan.conflicts.length}\n` +
+      `- Kept project-only files: ${plan.projectOnlyFiles.length}\n` +
       `- Report: ${reportPath}\n`,
   );
 }

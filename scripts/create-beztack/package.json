@@ -1,6 +1,6 @@
 {
   "name": "create-beztack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Proxy to beztack CLI - Create a new Beztack monorepo project",
   "keywords": [
     "beztack",
@@ -18,7 +18,8 @@
   "author": "Facundo Valerio <oss@facundovalerio.com>",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/v473r10/beztack.git"
+    "url": "git+https://github.com/V473r10/beztack.git",
+    "directory": "scripts/create-beztack"
   },
   "bin": {
     "create-beztack": "./dist/index.js"
