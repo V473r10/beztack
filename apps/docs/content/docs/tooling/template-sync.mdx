@@ -24,7 +24,7 @@ in two architecture decisions in the repository:
 ## Experimental prototype in the CLI
 
 The `beztack` CLI contains an earlier prototype, `beztack template`. It is **not** the design
-above: it has no automated tests, it compares your working tree against the `main` branch of the
+above: it compares your working tree against the `main` branch of the
 Beztack repository instead of tagged revisions, and `apply` writes directly into your working
 tree instead of opening a pull request. Do not use it on a project you cannot restore from Git.
 
@@ -32,6 +32,8 @@ tree instead of opening a pull request. Do not use it on a project you cannot re
 pnpm dlx beztack template status
 pnpm dlx beztack template plan --to <version>
 pnpm dlx beztack template apply --dry-run
+pnpm dlx beztack template accept <path...>
+pnpm dlx beztack template keep <path...>
 pnpm dlx beztack template rollback --snapshot <id>
 pnpm dlx beztack template inspect --port 3434
 ```
@@ -41,6 +43,8 @@ Subcommands:
 - `status`: summarize current template state and pending changes
 - `plan`: generate an update plan and report
 - `apply`: apply planned changes (or dry run)
+- `accept`: take the Template's version of files in conflict (or dry run)
+- `keep`: keep your version of files in conflict, until the Template changes them again
 - `rollback`: restore files from a snapshot
 - `inspect`: open a local diff viewer for plan changes
 
@@ -50,10 +54,12 @@ exclusive.
 
 The prototype writes these files in your workspace:
 
-- `beztack.template.json`: manifest with current version and migration history
+- `beztack.template.json`: manifest with current version, migration history and the modules your
+  project does not have
 - `beztack-sync-report.md`: generated plan/apply report
-- `.beztack/origin.json`: hashes of the Template files, recorded by `create` and by each `apply`
-- `.beztack/snapshots/*`: rollback snapshots taken before `apply`
+- `.beztack/origin.json`: hashes of the Template files, and the text of each `package.json`, recorded
+  by `create`, `apply`, `accept` and `keep`
+- `.beztack/snapshots/*`: rollback snapshots taken before `apply` and `accept`
 - `.beztack/inspect/*`: local inspect viewer files
 - `.beztack/template-cache/*`: cached copy of the template
 
@@ -78,11 +84,52 @@ Commit `.beztack/origin.json`: `apply` updates it, and `rollback` restores it. A
 version 0.1.0 also lists files that never came from the Template, so the first `apply` with it
 deletes nothing and then upgrades the record.
 
-Your edits to Template files are not protected in the same way. When the Template changes a file you
-also changed, `apply` replaces it with the Template's version and reports no conflict. Without a
-readable `.beztack/origin.json`, `apply` cannot tell what you changed: it deletes nothing, replaces
-**every** file that differs from the Template's, even where only you changed it, and does not create
-the record. To keep your version, mark the path `custom-owned` in `beztack.template.json` before you apply:
+### Conflicts
+
+`apply` never replaces your edits. When you and the Template both changed a file, yours stays and
+`beztack-sync-report.md` lists it as a conflict. The same goes for a file that differs and is not in
+`.beztack/origin.json`, since nothing shows who changed it. A project without that record gets one on
+its first `apply`. A record that cannot be read is left alone: restore it from Git, or delete it to
+start a new one.
+
+For each conflict, compare both versions with `template inspect` or with the command in the report.
+Then settle it, by file or by folder:
+
+- `template accept <path>` takes the Template's version. It takes a snapshot first, and it leaves
+  out `custom-owned` files unless you name each one.
+- `template keep <path>` keeps yours, after you bring over what you want by hand. It is not reported
+  again until the Template changes it.
+
+Both use the copy of the Template you already reviewed, unless you pass `--refresh`. A Template file
+you deleted stays deleted, and becomes a conflict if the Template changes it.
+
+### package.json
+
+`apply` merges each `package.json` value by value. Your name and your own dependencies stay, the
+Template's changes arrive, and only a value both of you changed is a conflict. Run `pnpm install`
+afterwards.
+
+### Modules you left out
+
+`apply` does not add the modules you left out at `create`, nor their dependencies. They are in
+`excludedModules` in `beztack.template.json`. If your project has no list yet, the first `apply` finds
+the modules your project has nothing of, reports them and writes the list. To bring one in, take it
+off the list and apply again, then add its routes and imports yourself.
+
+### First update of a project made by 0.1.0
+
+1. Commit everything, then run `template plan` and read the report.
+2. Check `strategyByPath` in `beztack.template.json`. Version 0.1.0 came with `"apps/**":
+"custom-owned"`, which stops every update to `apps/`. The report says how many files you did not
+   change it holds back. To receive them, set it to `"mixed"`: your edits are still kept.
+3. Run `template apply`, then settle the conflicts with `accept` and `keep`.
+4. In a `package.json` you edited, every value that differs is a conflict this first time.
+5. Look through "Kept project-only files" for files the Template removed, and delete those you do
+   not need.
+6. Run `pnpm install`, build and test.
+
+To keep a path out of every update, mark it `custom-owned`. It is then always a conflict when the
+Template changes it, even if you did not:
 
 ```json
 { "strategyByPath": { "**": "mixed", "apps/ui/src/app/home/**": "custom-owned" } }
@@ -103,5 +150,3 @@ Before a project's first update with its own `theme.css`:
   `theme.css` without reporting a conflict. Name the version, as in
   `pnpm dlx beztack@0.2.0 template plan`: without one, pnpm can run an older copy for a while
   after a release.
-- After the update, check that `apps/ui/package.json` still has the font packages your `theme.css`
-  imports. An update can replace that file, and the UI build then fails with `Can't resolve`.
