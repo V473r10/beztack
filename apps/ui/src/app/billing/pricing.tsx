@@ -239,21 +239,16 @@ export default function Pricing() {
     },
     {
       id: "faq-3",
-      question: t("pricing.faq.refundsQuestion"),
-      answer: t("pricing.faq.refundsAnswer"),
-    },
-    {
-      id: "faq-4",
       question: t("pricing.faq.setupFeeQuestion"),
       answer: t("pricing.faq.setupFeeAnswer"),
     },
     {
-      id: "faq-5",
+      id: "faq-4",
       question: t("pricing.faq.teamsQuestion"),
       answer: t("pricing.faq.teamsAnswer"),
     },
     {
-      id: "faq-6",
+      id: "faq-5",
       question: t("pricing.faq.trialQuestion"),
       answer: t("pricing.faq.trialAnswer"),
     },
