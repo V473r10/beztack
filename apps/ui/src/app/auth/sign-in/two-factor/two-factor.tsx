@@ -196,11 +196,16 @@ const TwoFactor = () => {
                     aria-describedby={errorId}
                     aria-invalid={formError !== null}
                     aria-label={t("auth.signIn.twoFactor.backupCodeInputLabel")}
+                    // Codes are case-sensitive letters and digits: input-otp defaults to numeric.
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     autoFocus
                     containerClassName="justify-center gap-1.5"
                     disabled={isLoading}
+                    inputMode="text"
                     maxLength={11}
                     onChange={handleBackupCodeChange}
+                    spellCheck={false}
                     value={backupCode}
                   >
                     <InputOTPGroup>

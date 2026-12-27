@@ -1,14 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ env: { VITE_APP_NAME: "Acme Billing", VITE_DEMO_MODE: false } }));
+const mocks = vi.hoisted(() => ({
+  env: { VITE_APP_NAME: "Acme Billing", VITE_DEMO_MODE: false },
+  search: "",
+}));
 
 vi.mock("@/env", () => ({ env: mocks.env }));
 vi.mock("react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
-  useLocation: () => ({ pathname: "/auth/sign-in", search: "", hash: "" }),
+  useLocation: () => ({ pathname: "/auth/sign-in", search: mocks.search, hash: "" }),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -40,6 +43,31 @@ describe.each([
     const html = renderToStaticMarkup(<Page />);
 
     expect(html).toContain(`<title>${pageTitleKey} | Acme Billing</title>`);
+  });
+});
+
+describe.each([
+  ["sign-in", "sign-up", SignIn],
+  ["sign-up", "sign-in", SignUp],
+])("link from %s to %s", (_from, to, Page) => {
+  afterEach(() => {
+    mocks.search = "";
+  });
+
+  it.each([
+    [
+      "keeps a safe next",
+      "?next=%2Faccept-invitation%2Finv_1",
+      "?next=%2Faccept-invitation%2Finv_1",
+    ],
+    ["stays bare without next", "", ""],
+    ["drops an external next", "?next=https%3A%2F%2Fevil.example", ""],
+    ["drops a protocol-relative next", "?next=%2F%2Fevil.example", ""],
+  ])("%s", (_case, search, expected) => {
+    mocks.search = search;
+    const html = renderToStaticMarkup(<Page />);
+
+    expect(html).toContain(`href="/auth/${to}${expected}"`);
   });
 });
 
