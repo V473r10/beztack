@@ -7,6 +7,8 @@ import { buildUpdatePlan } from "./planner.js";
 import type { TemplateManifest } from "./types.js";
 
 const FILE_KINDS = "apps/api/file-kinds.ts";
+const THEME = "apps/ui/src/theme.css";
+const INDEX_CSS = "apps/ui/src/index.css";
 
 const roots: string[] = [];
 
@@ -66,6 +68,32 @@ describe("Custom-owned Template files", () => {
     await sync(workspace, template, manifest({ "**": "template-owned" }));
 
     expect(await readFile(join(workspace, FILE_KINDS), "utf-8")).toBe("my own kinds\n");
+  });
+
+  it("creates theme.css from the Template's copy in a project without one", async () => {
+    const template = await tree({ [THEME]: ":root { --primary: navy; }\n" });
+    const workspace = await tree({});
+
+    const { result } = await sync(workspace, template, manifest({ "**": "template-owned" }));
+
+    expect(await readFile(join(workspace, THEME), "utf-8")).toBe(":root { --primary: navy; }\n");
+    expect(result.conflicts).toEqual([]);
+  });
+
+  it("keeps the project's theme.css when the Template changes its theme, and updates index.css", async () => {
+    const template = await tree({
+      [THEME]: ":root { --primary: celeste; }\n",
+      [INDEX_CSS]: "/* template v2 */\n",
+    });
+    const workspace = await tree({
+      [THEME]: ":root { --primary: #1d4ac2; }\n",
+      [INDEX_CSS]: "/* template v1 */\n",
+    });
+
+    await sync(workspace, template, manifest({ "**": "template-owned" }));
+
+    expect(await readFile(join(workspace, THEME), "utf-8")).toBe(":root { --primary: #1d4ac2; }\n");
+    expect(await readFile(join(workspace, INDEX_CSS), "utf-8")).toBe("/* template v2 */\n");
   });
 
   it("leaves a project's own Custom-owned paths for review, even when missing", async () => {

@@ -59,3 +59,20 @@ The prototype writes these files in your workspace:
 
 `apply` takes a snapshot first and restores it if applying fails. Paths marked `custom-owned`
 are reported as conflicts and need a manual review.
+
+Two files belong to your project whatever the manifest says. The Template ships a first copy, and
+`apply` creates it when it is missing but never overwrites it:
+
+- `apps/api/file-kinds.ts`: [File kinds and storage](/docs/files/uploads).
+- `apps/ui/src/theme.css`: fonts, colors, radius and shadows
+  ([ADR 0011](https://github.com/V473r10/beztack/blob/main/docs/adr/0011-theme-values-live-in-one-custom-owned-file.md)).
+  A project created before this file existed must add it, with its own values, before its next
+  update. Otherwise it gets the Template's look.
+
+Before a project's first update with its own `theme.css`:
+
+- Use a CLI version that protects these files. `beztack` 0.1.0 on npm does not know about them and
+  can overwrite `theme.css` without reporting a conflict. Until a newer version is published, run
+  Template Sync from the Beztack repository.
+- After the update, check that `apps/ui/package.json` still has the font packages your `theme.css`
+  imports. An update can replace that file, and the UI build then fails with `Can't resolve`.
