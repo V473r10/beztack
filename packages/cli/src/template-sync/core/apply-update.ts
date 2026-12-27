@@ -1,7 +1,7 @@
 import { chmod, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { findPathBlocker, removeEmptyFolders, replaceFile } from "./disk.js";
-import { hashContent, recordedProjectHash, writeOrigin } from "./origin.js";
+import { hashContent, type Origin, recordedProjectHash, writeOrigin } from "./origin.js";
 import type { PlannedChange, UpdatePlan } from "./types.js";
 
 interface ApplyInput {
@@ -55,6 +55,29 @@ export async function applyUpdatePlan(input: ApplyInput): Promise<ApplyResult> {
     skipped: plan.conflicts.length,
     conflicts: plan.conflicts.map((change) => `${change.path}: ${change.conflictReason}`),
   };
+}
+
+/**
+ * Records that the project looked at the Template's version of these files and
+ * kept its own, so they are not reported until the Template changes them again.
+ */
+export async function keepProjectVersions(
+  workspaceRoot: string,
+  origin: Origin,
+  kept: PlannedChange[],
+): Promise<void> {
+  const files = { ...origin.files };
+  for (const change of kept) {
+    if (change.type === "delete") {
+      // No longer the Template's in any way: from now on, a project-only file.
+      delete files[change.path];
+      continue;
+    }
+    const templateHash = hashContent(templateContentOf(change));
+    const projectHash = recordedProjectHash(files[change.path], templateHash);
+    files[change.path] = { projectHash, templateHash };
+  }
+  await writeOrigin(workspaceRoot, { ...origin, files });
 }
 
 /** Path and content hash of each file the plan adds, for the snapshot to undo. */

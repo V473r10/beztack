@@ -29,9 +29,12 @@ const EXCLUDED_SEGMENTS = new Set([
 interface DiffComputationResult {
   changes: FileChange[];
   skippedUnchangedTemplateFiles: number;
-  /** The project's origin record as read, null without a readable one. */
-  origin: Origin | null;
-  /** The record `apply` starts from: only proven entries, with files in sync refreshed. */
+  /** The project's origin record is by 0.1.0. */
+  originIsUnproven: boolean;
+  /**
+   * The record `apply` starts from: only proven entries, with files in sync refreshed.
+   * Null when the project has one that cannot be read, which is left as it is.
+   */
   nextOrigin: Origin | null;
 }
 
@@ -58,9 +61,11 @@ export async function computeDiff(
 ): Promise<DiffComputationResult> {
   const currentFiles = await loadFileMap(workspaceRoot);
   const templateFiles = await loadFileMap(templateRoot);
-  const origin = await readOrigin(workspaceRoot);
+  const recorded = await readOrigin(workspaceRoot);
+  const origin = recorded === "unreadable" ? null : recorded;
   const proven = origin !== null && isProvenOrigin(origin);
-  const nextOrigin = origin && startNextOrigin(origin, templateFiles);
+  const nextOrigin =
+    recorded === "unreadable" ? null : startNextOrigin(origin ?? newOrigin(), templateFiles);
   const allPaths = new Set([...currentFiles.keys(), ...templateFiles.keys()]);
   const changes: FileChange[] = [];
   let skippedUnchangedTemplateFiles = 0;
@@ -69,22 +74,33 @@ export async function computeDiff(
     const currentFile = currentFiles.get(path);
     const templateFile = templateFiles.get(path);
 
+    const record = origin?.files[path];
+
     if (currentFile === undefined && templateFile !== undefined) {
+      // The project removed or declined the file, and the Template's is still the same.
+      if (record?.templateHash === hashEntryContent(templateFile)) {
+        skippedUnchangedTemplateFiles += 1;
+        continue;
+      }
       const blocker = await findPathBlocker(workspaceRoot, path);
       if (blocker?.kind === "file" && (await hasSameContent(workspaceRoot, path, templateFile))) {
         continue;
       }
-      changes.push({ ...createAddChange(path, templateFile), blocker: blocker ?? undefined });
+      changes.push({
+        ...createAddChange(path, templateFile),
+        blocker: blocker ?? undefined,
+        record,
+      });
       continue;
     }
 
     if (currentFile !== undefined && templateFile === undefined) {
-      const projectHash = proven ? origin.files[path]?.projectHash : undefined;
       const inTemplate = await findPathBlocker(templateRoot, path);
       changes.push({
         ...createDeleteChange(path, currentFile),
-        projectOnly: !projectHash,
-        userModified: Boolean(projectHash) && projectHash !== currentFile.rawHash,
+        projectOnly: !(proven && record?.projectHash),
+        currentHash: currentFile.rawHash,
+        record,
         templateLink: inTemplate?.kind === "symlink" ? inTemplate.path : undefined,
       });
       continue;
@@ -106,31 +122,28 @@ export async function computeDiff(
       continue;
     }
 
-    const originEntry = origin?.files[path];
-
-    if (originEntry) {
-      const templateChanged = templateHash !== originEntry.templateHash;
-
-      if (!templateChanged) {
-        skippedUnchangedTemplateFiles += 1;
-        continue;
-      }
-
-      const userModified = currentFile.rawHash !== originEntry.projectHash;
-
-      changes.push(createModifyChange(path, currentFile, templateFile, userModified));
+    if (record?.templateHash === templateHash) {
+      skippedUnchangedTemplateFiles += 1;
       continue;
     }
 
-    changes.push(createModifyChange(path, currentFile, templateFile));
+    changes.push({
+      ...createModifyChange(path, currentFile, templateFile),
+      currentHash,
+      record,
+    });
   }
 
   return {
     changes: changes.sort((a, b) => a.path.localeCompare(b.path)),
     skippedUnchangedTemplateFiles,
-    origin,
+    originIsUnproven: origin !== null && !proven,
     nextOrigin,
   };
+}
+
+function newOrigin(): Origin {
+  return { version: ORIGIN_VERSION, createdAt: new Date().toISOString(), files: {} };
 }
 
 /**
@@ -220,7 +233,6 @@ function createModifyChange(
   path: string,
   currentFile: FileMapEntry,
   templateFile: FileMapEntry,
-  userModified?: boolean,
 ): FileChange {
   const isBinary = currentFile.isBinary || templateFile.isBinary;
   if (isBinary) {
@@ -230,7 +242,6 @@ function createModifyChange(
       isBinary: true,
       currentBinaryContent: toBuffer(currentFile),
       templateBinaryContent: toBuffer(templateFile),
-      userModified,
     };
   }
 
@@ -240,7 +251,6 @@ function createModifyChange(
     isBinary: false,
     currentContent: currentFile.textContent,
     templateContent: templateFile.textContent,
-    userModified,
   };
 }
 

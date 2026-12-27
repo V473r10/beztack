@@ -1,5 +1,5 @@
 import type { PathBlocker } from "./disk.js";
-import type { Origin } from "./origin.js";
+import type { Origin, OriginFileEntry } from "./origin.js";
 
 export type OwnershipStrategy = "template-owned" | "custom-owned" | "mixed";
 
@@ -22,8 +22,10 @@ export interface FileChange {
   currentBinaryContent?: Buffer;
   templateBinaryContent?: Buffer;
   isBinary?: boolean;
-  /** The origin record lists the file and the project changed it since. */
-  userModified?: boolean;
+  /** Hash of the project's copy, to compare with the record. */
+  currentHash?: string;
+  /** What the origin record says about the file, if it lists it. */
+  record?: OriginFileEntry;
   /** Delete only: the origin record does not show that the file came from the Template. */
   projectOnly?: boolean;
   /** Delete only: the Template has a symbolic link here, or in place of this parent folder. */
@@ -36,6 +38,8 @@ export interface PlannedChange extends FileChange {
   ownership: OwnershipStrategy;
   /** Why `apply` leaves this path alone. Changes without one are applied. */
   conflictReason?: string;
+  /** The Sync policy rule that alone keeps this change from being applied. */
+  heldBackBy?: string;
   /** Mixed only: the Template's content with the project's protected zones put back. */
   mergedContent?: string;
 }
@@ -45,7 +49,7 @@ export interface UpdatePlan {
   conflicts: PlannedChange[];
   /** Files the Template lacks and never provided, as far as the origin record shows. Kept. */
   projectOnlyFiles: string[];
-  /** The origin record `apply` extends and writes. Null without a readable one. */
+  /** The origin record `apply` extends and writes. Null when the project's cannot be read. */
   nextOrigin: Origin | null;
   /** The record is from 0.1.0, which cannot show which files came from the Template. */
   originIsUnproven: boolean;

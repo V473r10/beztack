@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { applyUpdatePlan } from "./apply-update.js";
 import { buildUpdatePlan } from "./planner.js";
+import { type Files, originOf } from "./test-support.js";
 import type { TemplateManifest } from "./types.js";
 
 const FILE_KINDS = "apps/api/file-kinds.ts";
@@ -12,12 +13,12 @@ const INDEX_CSS = "apps/ui/src/index.css";
 
 const roots: string[] = [];
 
-async function tree(files: Record<string, string>): Promise<string> {
+async function tree(files: Files): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "beztack-sync-"));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), content, "utf-8");
+    await writeFile(join(root, path), content);
   }
   return root;
 }
@@ -88,6 +89,7 @@ describe("Custom-owned Template files", () => {
     const workspace = await tree({
       [THEME]: ":root { --primary: #1d4ac2; }\n",
       [INDEX_CSS]: "/* template v1 */\n",
+      ...originOf({ [INDEX_CSS]: "/* template v1 */\n" }),
     });
 
     await sync(workspace, template, manifest({ "**": "template-owned" }));

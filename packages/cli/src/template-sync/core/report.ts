@@ -1,8 +1,13 @@
 import { join } from "node:path";
 import { replaceTextFile } from "./disk.js";
+import { describeHeldBack } from "./summary.js";
 import type { UpdatePlan } from "./types.js";
 
-export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): Promise<string> {
+export async function writePlanReport(
+  workspaceRoot: string,
+  plan: UpdatePlan,
+  templateRoot: string,
+): Promise<string> {
   const reportPath = join(workspaceRoot, "beztack-sync-report.md");
   const lines: string[] = [
     "# Beztack Template Sync Report",
@@ -33,6 +38,25 @@ export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): 
     for (const conflict of plan.conflicts) {
       lines.push(`- ${conflict.path}: ${conflict.conflictReason || "unknown conflict"}`);
     }
+    for (const line of describeHeldBack(plan)) {
+      lines.push("", `${line}.`);
+    }
+    if (!plan.nextOrigin) {
+      lines.push(
+        "",
+        ".beztack/origin.json cannot be read, so every file that differs is a conflict. Restore it",
+        "from Git, or delete it to start a new one.",
+      );
+    }
+    lines.push(
+      "",
+      "Your version of each of these is in place. For each file or folder:",
+      "",
+      `- Compare: \`git diff --no-index <path> "${join(templateRoot, "<path>")}"\``,
+      "- Take the Template's version: `beztack template accept <path>`",
+      "- Keep yours, after bringing over what you want: `beztack template keep <path>`. It is not",
+      "  reported again until the Template changes it.",
+    );
   }
 
   if (plan.projectOnlyFiles.length > 0) {

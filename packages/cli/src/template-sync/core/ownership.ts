@@ -29,16 +29,27 @@ export function resolveOwnership(
     return "custom-owned";
   }
 
-  const rules = Object.entries(strategyByPath).map(([pattern, strategy]) => ({
-    pattern,
-    strategy,
-  }));
+  return findRule(path, strategyByPath)?.strategy ?? "mixed";
+}
 
-  const matched = rules
+/** The pattern of the Sync policy rule that decides this path. */
+export function findPolicyRule(
+  path: string,
+  strategyByPath: Record<string, OwnershipStrategy>,
+): string | undefined {
+  return CUSTOM_OWNED_TEMPLATE_PATHS.includes(normalize(path))
+    ? undefined
+    : findRule(path, strategyByPath)?.pattern;
+}
+
+function findRule(
+  path: string,
+  strategyByPath: Record<string, OwnershipStrategy>,
+): Rule | undefined {
+  return Object.entries(strategyByPath)
+    .map(([pattern, strategy]) => ({ pattern, strategy }))
     .filter((rule) => matchesGlob(path, rule.pattern))
-    .sort((a, b) => scoreRule(b) - scoreRule(a));
-
-  return matched[0]?.strategy ?? "mixed";
+    .sort((a, b) => scoreRule(b) - scoreRule(a))[0];
 }
 
 function scoreRule(rule: Rule): number {

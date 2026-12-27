@@ -6,6 +6,7 @@ import { readManifest } from "../core/manifest.js";
 import { buildUpdatePlan } from "../core/planner.js";
 import { ensureTemplateRoot, resolveTemplateRoot } from "../core/post-checks.js";
 import { writePlanReport } from "../core/report.js";
+import { summarizePlan } from "../core/summary.js";
 import { readTemplateVersion } from "../core/template-version.js";
 
 interface InspectOptions {
@@ -66,7 +67,7 @@ export async function runInspect(options: InspectOptions): Promise<void> {
     templateRoot,
     manifest,
   });
-  const reportPath = await writePlanReport(options.workspaceRoot, plan);
+  const reportPath = await writePlanReport(options.workspaceRoot, plan, templateRoot);
   const inspectRoot = join(options.workspaceRoot, ".beztack", "inspect");
   await mkdir(inspectRoot, { recursive: true });
 
@@ -109,10 +110,7 @@ export async function runInspect(options: InspectOptions): Promise<void> {
     `${pc.bold("Template inspect viewer")}\n` +
       `- URL: ${url}\n` +
       `- Changes: ${payload.totalChanges}\n` +
-      `- Skipped unchanged template files: ${payload.skippedUnchangedTemplateFiles}\n` +
-      `- Conflicts: ${payload.conflicts}\n` +
-      `- Kept project-only files: ${payload.projectOnlyFiles.length}\n` +
-      `- Report: ${reportPath}\n` +
+      summarizePlan(plan, reportPath) +
       "- Press Ctrl+C to stop the viewer\n",
   );
 

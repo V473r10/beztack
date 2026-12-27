@@ -41,10 +41,16 @@ export function recordedProjectHash(entry: OriginFileEntry | undefined, hash: st
   return entry?.projectHash ? hash : "";
 }
 
-/** Returns null when there is no record, or none this version can read. */
-export async function readOrigin(workspaceRoot: string): Promise<Origin | null> {
+/** Returns null when there is no record, and "unreadable" for one this version cannot use. */
+export async function readOrigin(workspaceRoot: string): Promise<Origin | "unreadable" | null> {
+  let raw: string;
   try {
-    const raw = await readFile(join(workspaceRoot, ORIGIN_FILE), "utf-8");
+    raw = await readFile(join(workspaceRoot, ORIGIN_FILE), "utf-8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "unreadable";
+  }
+
+  try {
     const parsed = JSON.parse(raw) as Partial<Origin>;
     if (
       typeof parsed.createdAt !== "string" ||
@@ -52,11 +58,11 @@ export async function readOrigin(workspaceRoot: string): Promise<Origin | null> 
       parsed.files === null ||
       (parsed.version !== undefined && parsed.version !== ORIGIN_VERSION)
     ) {
-      return null;
+      return "unreadable";
     }
     return parsed as Origin;
   } catch {
-    return null;
+    return "unreadable";
   }
 }
 
