@@ -19,11 +19,13 @@ type Handler = (url: URL, body: Record<string, unknown>) => unknown;
 
 /** An answer that is not a 200, in better-auth's shape: the UI reads `code`. */
 class ApiFailure {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    readonly message: string,
-  ) {}
+  readonly status: number;
+  readonly body: { code: string; message: string };
+
+  constructor(status: number, code: string, message: string) {
+    this.status = status;
+    this.body = { code, message };
+  }
 }
 
 /**
@@ -164,7 +166,7 @@ export async function mockApi(
       await route.fulfill({
         status: failure?.status ?? 200,
         headers: JSON_HEADERS,
-        body: JSON.stringify(failure ? { code: failure.code, message: failure.message } : answer),
+        body: JSON.stringify(failure ? failure.body : answer),
       });
     },
   );
