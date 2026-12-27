@@ -66,6 +66,12 @@ later; 0.1.0 can overwrite them without reporting a conflict.
 your project has not changed it since. If you changed it, it is kept and reported as a conflict.
 Other files only your project has are kept and listed in the report. 0.1.0 deletes them.
 
+Without a readable `.beztack/origin.json`, `apply` deletes nothing, but replaces every file that
+differs from the Template's. Mark the paths you changed `custom-owned` in `beztack.template.json`.
+
+`rollback` removes only files that `apply` added and you did not change. It keeps and lists what you
+created since, and exits with an error if it could not restore a file.
+
 Template cache flags:
 
 - `--refresh`: force refresh of local template cache

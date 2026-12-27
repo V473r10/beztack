@@ -1,5 +1,5 @@
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { replaceTextFile } from "./disk.js";
 import type { UpdatePlan } from "./types.js";
 
 export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): Promise<string> {
@@ -38,8 +38,15 @@ export async function writePlanReport(workspaceRoot: string, plan: UpdatePlan): 
   if (plan.projectOnlyFiles.length > 0) {
     lines.push("", "## Kept project-only files", "");
     lines.push(...plan.projectOnlyFiles.map((path) => `- ${path}`));
+    if (plan.originIsUnproven) {
+      lines.push(
+        "",
+        "An older version of beztack wrote .beztack/origin.json, which cannot show where a file came",
+        "from. Some of these may be files the Template removed: delete the ones you do not need.",
+      );
+    }
   }
 
-  await writeFile(reportPath, `${lines.join("\n")}\n`, "utf-8");
+  await replaceTextFile(reportPath, `${lines.join("\n")}\n`);
   return reportPath;
 }

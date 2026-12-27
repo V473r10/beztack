@@ -1,81 +1,28 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { createProject } from "../../create.js";
-import { runApply } from "../commands/apply.js";
-import { hashContent, type Origin } from "./origin.js";
+import { hashContent } from "./origin.js";
 import { buildUpdatePlan } from "./planner.js";
 import { writePlanReport } from "./report.js";
 import { rollbackSnapshot } from "./snapshot.js";
+import {
+  apply,
+  type Files,
+  oldOriginOf,
+  ORIGIN,
+  originOf,
+  printed,
+  readOriginRecord,
+  tree,
+  useTemplateSyncTrees,
+  write,
+} from "./test-support.js";
 import type { OwnershipStrategy } from "./types.js";
 
-type Files = Record<string, string | Buffer>;
-
-const ORIGIN = ".beztack/origin.json";
-const roots: string[] = [];
-let output = "";
-
-beforeEach(() => {
-  output = "";
-  vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    output += String(chunk);
-    return true;
-  });
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
-async function write(root: string, files: Files): Promise<void> {
-  for (const [path, content] of Object.entries(files)) {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), content);
-  }
-}
-
-async function tree(files: Files): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "beztack-sync-"));
-  roots.push(root);
-  await write(root, files);
-  return root;
-}
-
-/** The origin record `create` leaves for files copied from the Template. */
-function originOf(files: Files): Files {
-  const entries = Object.entries(files).map(([path, content]) => {
-    const hash = hashContent(content);
-    return [path, { projectHash: hash, templateHash: hash }];
-  });
-  return {
-    [ORIGIN]: JSON.stringify({ createdAt: "2026-01-01", files: Object.fromEntries(entries) }),
-  };
-}
-
-async function readOriginFiles(root: string): Promise<Origin["files"]> {
-  return JSON.parse(await readFile(join(root, ORIGIN), "utf-8")).files;
-}
-
-async function apply(workspaceRoot: string, templateRoot: string, dryRun = false) {
-  output = "";
-  await runApply({
-    workspaceRoot,
-    parsed: {
-      positional: ["apply"],
-      flags: { "template-root": templateRoot, ...(dryRun ? { "dry-run": true } : {}) },
-    },
-    refresh: false,
-    offline: false,
-  });
-  return {
-    snapshot: /Snapshot: (\S+)/.exec(output)?.[1] ?? "",
-    report: await readFile(join(workspaceRoot, "beztack-sync-report.md"), "utf-8"),
-  };
-}
+useTemplateSyncTrees();
 
 function plan(
   workspaceRoot: string,
@@ -111,6 +58,7 @@ describe("files the Template does not have", () => {
     const workspace = await tree({
       ".env.example": content,
       [ORIGIN]: JSON.stringify({
+        version: 2,
         createdAt: "2026-01-01",
         files: {
           ".env.example": {
@@ -133,14 +81,21 @@ describe("files the Template does not have", () => {
 
     expect(await readFile(join(workspace, "old.ts"), "utf-8")).toBe("my edit\n");
     expect(report).toMatch(/## Conflicts\n\n- old\.ts: .*Template removed/);
-    expect(output).toContain("Conflicts: 1");
+    expect(printed()).toContain("Conflicts: 1");
   });
 
   it.each([
     ["is not in the origin record", originOf({ "a.ts": "a\n" })],
     ["has no origin record", {}],
     ["has an unreadable origin record", { [ORIGIN]: "{ not json" }],
-    ["has a broken origin entry", { [ORIGIN]: '{"createdAt":"x","files":{"mine.ts":{}}}' }],
+    [
+      "has a broken origin entry",
+      { [ORIGIN]: '{"version":2,"createdAt":"x","files":{"mine.ts":{}}}' },
+    ],
+    [
+      "is listed by 0.1.0, which also listed the project's own",
+      oldOriginOf({ "mine.ts": "mine\n" }),
+    ],
   ])("keeps a project file when it %s", async (_case, origin: Files) => {
     const workspace = await tree({ "a.ts": "a\n", "mine.ts": "mine\n", ...origin });
     const template = await tree({ "a.ts": "a\n" });
@@ -153,8 +108,8 @@ describe("files the Template does not have", () => {
     const { report } = await apply(workspace, template);
 
     expect(await readFile(join(workspace, "mine.ts"), "utf-8")).toBe("mine\n");
-    expect(output).toContain("Kept project-only files: 1");
-    expect(output).toContain("Conflicts: 0");
+    expect(printed()).toContain("Kept project-only files: 1");
+    expect(printed()).toContain("Conflicts: 0");
     expect(report).toMatch(/## Kept project-only files\n\n- mine\.ts\n/);
     expect(report).not.toContain("[delete]");
   });
@@ -182,7 +137,7 @@ describe("the origin record after apply", () => {
     const workspace = await tree({ ...v1, ...originOf(v1) });
     await apply(workspace, await tree({ "a.ts": "v2\n", "added.ts": "added\n" }));
 
-    const files = await readOriginFiles(workspace);
+    const { files } = await readOriginRecord(workspace);
     expect(files["a.ts"]?.projectHash).toBe(hashContent("v2\n"));
     expect(files["added.ts"]?.templateHash).toBe(hashContent("added\n"));
     expect(files["gone.ts"]).toBeUndefined();
@@ -234,6 +189,34 @@ describe("the origin record after apply", () => {
     expect(await readFile(join(broken, ORIGIN), "utf-8")).toBe("{ not json");
   });
 
+  it("upgrades a 0.1.0 record, keeping only what the Template ships", async () => {
+    const files = { "a.ts": "a\n", "mine.ts": "mine\n" };
+    const workspace = await tree({ ...files, ...oldOriginOf(files) });
+
+    const { report } = await apply(workspace, await tree({ "a.ts": "a\n" }));
+
+    expect(report).toContain("older version of beztack");
+    const record = await readOriginRecord(workspace);
+    expect(record.version).toBe(2);
+    expect(Object.keys(record.files)).toEqual(["a.ts"]);
+  });
+
+  it("refreshes files that already match the Template, as after a killed or 0.1.0 apply", async () => {
+    const workspace = await tree({
+      "a.ts": "v2\n",
+      "new.ts": "n\n",
+      ...originOf({ "a.ts": "v1\n" }),
+    });
+    const v2 = await tree({ "a.ts": "v2\n", "new.ts": "n\n" });
+    await apply(workspace, v2);
+    await write(workspace, { "a.ts": "mine\n", "new.ts": "mine\n" });
+
+    await apply(workspace, v2);
+
+    expect(await readFile(join(workspace, "a.ts"), "utf-8")).toBe("mine\n");
+    expect(await readFile(join(workspace, "new.ts"), "utf-8")).toBe("mine\n");
+  });
+
   it("goes back with rollback, so the same update can be applied again", async () => {
     const workspace = await tree({ ...v1, "mine.ts": "mine\n", ...originOf(v1) });
     const before = await readFile(join(workspace, ORIGIN), "utf-8");
@@ -272,7 +255,8 @@ describe("the origin record `create` writes", () => {
       initializeGit: false,
     });
 
-    const files = await readOriginFiles(join(parent, "my-app"));
+    const { files, version } = await readOriginRecord(join(parent, "my-app"));
     expect(Object.keys(files).sort()).toEqual(["a.ts", "package.json"]);
+    expect(version).toBe(2);
   });
 });

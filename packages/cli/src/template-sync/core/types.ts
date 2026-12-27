@@ -1,3 +1,6 @@
+import type { PathBlocker } from "./disk.js";
+import type { Origin } from "./origin.js";
+
 export type OwnershipStrategy = "template-owned" | "custom-owned" | "mixed";
 
 export interface TemplateManifest {
@@ -23,11 +26,16 @@ export interface FileChange {
   userModified?: boolean;
   /** Delete only: the origin record does not show that the file came from the Template. */
   projectOnly?: boolean;
+  /** Add only: what sits at the path, or in place of one of its parent folders. */
+  blocker?: PathBlocker;
 }
 
 export interface PlannedChange extends FileChange {
   ownership: OwnershipStrategy;
+  /** Why `apply` leaves this path alone. Changes without one are applied. */
   conflictReason?: string;
+  /** Mixed only: the Template's content with the project's protected zones put back. */
+  mergedContent?: string;
 }
 
 export interface UpdatePlan {
@@ -35,5 +43,9 @@ export interface UpdatePlan {
   conflicts: PlannedChange[];
   /** Files the Template lacks and never provided, as far as the origin record shows. Kept. */
   projectOnlyFiles: string[];
+  /** The origin record `apply` extends and writes. Null without a readable one. */
+  nextOrigin: Origin | null;
+  /** The record is from 0.1.0, which cannot show which files came from the Template. */
+  originIsUnproven: boolean;
   skippedUnchangedTemplateFiles: number;
 }

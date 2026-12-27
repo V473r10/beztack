@@ -1,18 +1,15 @@
 name: Release
 
-permissions:
-  contents: read
-  # npm trusted publishing. pnpm falls back to NPM_TOKEN when a package has no
-  # trusted publisher on npmjs.com.
-  id-token: write
-
 on:
   push:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
-  release:
+  build:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -35,29 +32,56 @@ jobs:
         with:
           node-version: 22
           cache: "pnpm"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install dependencies
         run: pnpm i
 
-      # Build and publish beztack CLI
-      - name: Build beztack CLI
-        working-directory: packages/cli
-        run: pnpm run build
+      - name: Build and pack
+        run: |
+          for package in packages/cli scripts/create-beztack; do
+            (cd "$package" && pnpm run build && pnpm pack --pack-destination "$GITHUB_WORKSPACE/tarballs")
+          done
 
-      - name: Publish beztack CLI to NPM
-        working-directory: packages/cli
-        run: pnpm publish --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarballs
+          path: tarballs/*.tgz
+          if-no-files-found: error
 
-      # Build and publish create-beztack
-      - name: Build create-beztack
-        working-directory: scripts/create-beztack
-        run: pnpm run build
+  # Apart from the build, so no install script runs where a token can be had.
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      # npm trusted publishing. pnpm falls back to NPM_TOKEN when a package has
+      # no trusted publisher on npmjs.com.
+      id-token: write
+    steps:
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
 
-      - name: Publish create-beztack to NPM
-        working-directory: scripts/create-beztack
-        run: pnpm publish --no-git-checks
+      - name: Set node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarballs
+
+      - name: Publish the versions npm does not have yet
+        run: |
+          for tarball in ./beztack-*.tgz ./create-beztack-*.tgz; do
+            path=$(tar -xzOf "$tarball" package/package.json | jq -r '"\(.name)/\(.version)"')
+            status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$path")
+            case "$status" in
+              200) echo "$path is already on npm, skipping" ;;
+              404) pnpm publish "$tarball" --no-git-checks ;;
+              *) echo "::error::npm answered $status for $path"; exit 1 ;;
+            esac
+          done
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

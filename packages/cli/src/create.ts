@@ -29,6 +29,7 @@ import {
 import { isTemplateExcludedPath } from "./template-excludes.js";
 import {
   hashContent,
+  ORIGIN_VERSION,
   type Origin,
   type OriginFileEntry,
   writeOrigin,
@@ -527,6 +528,7 @@ async function generateOrigin(
   }
 
   const origin: Origin = {
+    version: ORIGIN_VERSION,
     createdAt: new Date().toISOString(),
     files,
   };
