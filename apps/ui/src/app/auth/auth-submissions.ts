@@ -5,7 +5,7 @@ import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage, readAuthError } from "@/lib/auth-error-messages";
 import { twoFactorErrorKey } from "@/lib/two-factor-errors";
 import { getPostSignInTarget, MAGIC_LINK_PATH, withNext } from "@/lib/auth-redirect";
-import { loadPage } from "@/lib/browser-navigation";
+import { currentPath, loadPage } from "@/lib/browser-navigation";
 
 /**
  * Submissions of the auth forms (sign-up, sign-in, magic link, two-factor).
@@ -78,6 +78,7 @@ async function refreshSession(): Promise<boolean> {
  * It waits for the UI to have the session: before that, a protected page sends
  * the person back to sign-in. PublicRoute goes to the same place when it sees
  * the session, so both replace the auth page and their order does not matter.
+ * Someone who left the form while it waited (Back, a link) stays where they went.
  */
 async function sessionStarted(
   search: string,
@@ -85,7 +86,12 @@ async function sessionStarted(
 ): Promise<void> {
   queryClient.invalidateQueries();
   const target = getPostSignInTarget(search);
-  if (await refreshSession()) {
+  const formPath = currentPath();
+  const hasSession = await refreshSession();
+  if (currentPath() !== formPath) {
+    return;
+  }
+  if (hasSession) {
     navigate(target, { replace: true });
   } else {
     // Signed in, but the UI could not read the session: a fresh page asks again.

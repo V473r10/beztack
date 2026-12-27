@@ -16,3 +16,8 @@ export function redirectToExternalUrl(url: string): void {
 export function loadPage(path: string): void {
   window.location.replace(path);
 }
+
+/** The path open right now, for code that runs after a wait and outside React. */
+export function currentPath(): string {
+  return window.location.pathname;
+}

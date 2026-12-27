@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   verifyBackupCode: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
   loadPage: vi.fn(),
+  currentPath: vi.fn(() => "/auth/sign-in"),
   session: { get: vi.fn(), listen: vi.fn() },
 }));
 
@@ -21,7 +22,10 @@ vi.mock("@/lib/auth-client", () => ({
     $store: { atoms: { session: mocks.session } },
   },
 }));
-vi.mock("@/lib/browser-navigation", () => ({ loadPage: mocks.loadPage }));
+vi.mock("@/lib/browser-navigation", () => ({
+  currentPath: mocks.currentPath,
+  loadPage: mocks.loadPage,
+}));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
 import {
@@ -341,6 +345,19 @@ describe.each([
     expect(store.refetch).toHaveBeenCalledTimes(1);
     expect(mocks.loadPage).toHaveBeenCalledExactlyOnceWith(NEXT);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["with a session", SIGNED_IN],
+    ["without one", NO_SESSION],
+  ])("leaves someone who left the form where they went, %s", async (_case, answer) => {
+    sessionStore(answer);
+    mocks.currentPath.mockReturnValueOnce("/auth/sign-in").mockReturnValueOnce("/pricing");
+
+    expect(await submit(SEARCH)).toBeNull();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(mocks.loadPage).not.toHaveBeenCalled();
   });
 
   it.each(["https://evil.example", "//evil.example", "/auth/sign-in"])(

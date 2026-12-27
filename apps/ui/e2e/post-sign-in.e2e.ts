@@ -19,6 +19,8 @@ type World = {
   signedIn: boolean;
   /** Every distinct in-app URL the page went through since the last `visited.length = 0`. */
   visited: string[];
+  /** Full page loads so far. The app moves the person without one, unless the session fails. */
+  loads: number;
   /** Resolves once no request is open and nothing was asked or visited for a moment. */
   settled: () => Promise<void>;
 };
@@ -29,6 +31,7 @@ async function openAs(page: Page, path: string, signedIn = false): Promise<World
   const world: World = {
     signedIn,
     visited: [],
+    loads: 0,
     // Playwright's "networkidle" counts once per document, so it says nothing after a sign-in.
     settled: () =>
       expect
@@ -64,6 +67,9 @@ async function openAs(page: Page, path: string, signedIn = false): Promise<World
   await page.route("**/api/auth/sign-out", async (route) => {
     world.signedIn = false;
     await route.fulfill({ json: { success: true } });
+  });
+  page.on("domcontentloaded", () => {
+    world.loads += 1;
   });
   page.on("framenavigated", (frame) => {
     lastActivity = Date.now();
@@ -134,6 +140,7 @@ for (const { name, path, submit } of METHODS) {
         await expect.poll(() => world.visited.length).toBeGreaterThan(0);
         await expectSettledOn(page, world, next);
         expect(world.visited).toEqual([next]);
+        expect(world.loads).toBe(1);
       });
     }
 
@@ -146,6 +153,7 @@ for (const { name, path, submit } of METHODS) {
       await expect.poll(() => world.visited.length).toBeGreaterThan(0);
       await expectSettledOn(page, world, "/");
       expect(world.visited).toEqual(["/"]);
+      expect(world.loads).toBe(1);
     });
   });
 }
@@ -213,6 +221,33 @@ test.describe("when the session is slow or fails after a successful sign-in", ()
     await page.waitForURL(`**${CHECKOUT}`);
     await expectSettledOn(page, world, CHECKOUT);
     expect(world.visited).toEqual([CHECKOUT]);
+  });
+
+  test("leaving the form while it waits is not undone", async ({ page }) => {
+    const world = await openAs(page, "/pricing");
+    // Moves inside the app, so Back does not reload the page and the form keeps waiting.
+    await page.evaluate(
+      (path) => {
+        window.history.pushState({}, "", path);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      },
+      withNext(SIGN_IN, "/billing"),
+    );
+    await expect(page.locator('input[type="password"]')).toBeVisible();
+    await world.settled();
+    let asked = false;
+    await page.route("**/api/auth/get-session", async (route) => {
+      asked = true;
+      await new Promise((resolve) => setTimeout(resolve, SLOW_SESSION_MS));
+      await route.fallback();
+    });
+
+    await submitPassword(page);
+    await expect.poll(() => asked).toBe(true);
+    await page.goBack();
+
+    await expectSettledOn(page, world, "/pricing");
+    expect(world.loads).toBe(1);
   });
 
   test("a failed answer is asked again on a fresh load of next", async ({ page }) => {
