@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Loader2 } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
+import { MembershipPlanChangeDialog } from "@/components/payments/membership-plan-change-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -109,11 +111,16 @@ export function CheckoutConfirmView({
   );
 }
 
-/** `/checkout-confirm?tier=&billingPeriod=`: resumes the plan picked before sign-up. */
+/**
+ * `/checkout-confirm?tier=&billingPeriod=`: resumes the plan picked before sign-up.
+ * A subscriber who lands here changes plan instead, in the dialog with its preview.
+ */
 export default function CheckoutConfirm() {
   const location = useLocation();
   const selection = readCheckoutSelection(location.search);
-  const { upgradeToTier, isLoading } = useMembership();
+  const { changesPlan, upgradeToTier, isLoading } = useMembership();
+  const [showPlanChangeDialog, setShowPlanChangeDialog] = useState(false);
+  const [changedBillingPeriod, setChangedBillingPeriod] = useState<"monthly" | "yearly">();
 
   const { data: tiers = [], isLoading: isLoadingTiers } = useQuery(pricingTiersQueryOptions());
 
@@ -125,7 +132,9 @@ export default function CheckoutConfirm() {
         isLoadingTiers={isLoadingTiers}
         isStarting={isLoading}
         onContinue={(productId) => {
-          if (selection) {
+          if (changesPlan) {
+            setShowPlanChangeDialog(true);
+          } else if (selection) {
             upgradeToTier(productId, selection.billingPeriod).catch(() => {
               // The membership context reports checkout errors.
             });
@@ -134,6 +143,15 @@ export default function CheckoutConfirm() {
         selection={selection}
         tier={tier}
       />
+      {selection && (
+        <MembershipPlanChangeDialog
+          billingPeriod={changedBillingPeriod ?? selection.billingPeriod}
+          onBillingPeriodChange={setChangedBillingPeriod}
+          onOpenChange={setShowPlanChangeDialog}
+          open={showPlanChangeDialog}
+          targetTier={tier ?? null}
+        />
+      )}
     </div>
   );
 }

@@ -62,6 +62,21 @@ vi.mock("sonner", () => ({
 
 import { MembershipProvider, useMembership } from "./membership-context";
 
+const PRO_PLAN = {
+  id: "plan_pro_month",
+  canonicalTierId: "pro",
+  billingCadence: "monthly" as const,
+  price: { amount: 2900, currency: "USD" },
+};
+/** What the person saw before confirming; the server decides its content. */
+const CONFIRMED_PREVIEW = {
+  kind: "admin-tier-override-preview" as const,
+  targetPlan: PRO_PLAN,
+  effectiveTiming: "immediately" as const,
+  paymentDue: null,
+};
+const CONFIRMED = { billingPeriod: "monthly" as const, confirmedPreview: CONFIRMED_PREVIEW };
+
 function renderMembershipProvider(): MembershipContextValue | null {
   let value: MembershipContextValue | null = null;
 
@@ -263,19 +278,24 @@ describe("MembershipProvider", () => {
       expect(renderMembershipProvider()?.hasActiveSubscription).toBe(false);
     });
 
-    it("changes plan, not checkout, when Membership status has an active Subscription", async () => {
-      mocks.membershipStatus = status({ hasActiveSubscription: true, tier: "basic" });
-      const value = renderMembershipProvider();
+    it.each([
+      ["a subscriber", { hasActiveSubscription: true, tier: "basic" }],
+      ["an App admin", { isAppAdmin: true }],
+    ])(
+      "never accepts a Plan change or starts a checkout from upgradeToTier for %s",
+      async (_who, overrides) => {
+        mocks.membershipStatus = status(overrides);
+        const value = renderMembershipProvider();
 
-      await value?.upgradeToTier("prod_pro_month", "monthly");
+        expect(value?.changesPlan).toBe(true);
+        await expect(value?.upgradeToTier("prod_pro_month", "monthly")).rejects.toThrow(
+          "Plan change",
+        );
 
-      expect(calls(PLAN_CHANGE)).toHaveBeenCalledWith({
-        billingPeriod: "monthly",
-        organizationId: "org_1",
-        productId: "prod_pro_month",
-      });
-      expect(calls(CHECKOUT)).not.toHaveBeenCalled();
-    });
+        expect(calls(PLAN_CHANGE)).not.toHaveBeenCalled();
+        expect(calls(CHECKOUT)).not.toHaveBeenCalled();
+      },
+    );
 
     it("starts a checkout of the product when there is no Subscription", async () => {
       mocks.membershipStatus = status({});
@@ -297,7 +317,7 @@ describe("MembershipProvider", () => {
       mocks.membershipStatus = status({ hasActiveSubscription: true, tier: "basic" });
       const value = renderMembershipProvider();
 
-      await value?.changePlan("prod_pro_month", { billingPeriod: "monthly" });
+      await value?.changePlan("prod_pro_month", CONFIRMED);
 
       expect(calls(PLAN_CHANGE)).toHaveBeenCalledWith({
         billingPeriod: "monthly",
@@ -310,7 +330,7 @@ describe("MembershipProvider", () => {
       mocks.membershipStatus = status({ isAppAdmin: true });
       const value = renderMembershipProvider();
 
-      await value?.changePlan("prod_pro_month", { billingPeriod: "monthly" });
+      await value?.changePlan("prod_pro_month", CONFIRMED);
 
       expect(calls(PLAN_CHANGE)).toHaveBeenCalledTimes(1);
       expect(calls(CHECKOUT)).not.toHaveBeenCalled();
@@ -320,7 +340,9 @@ describe("MembershipProvider", () => {
       mocks.membershipStatus = status({});
       const value = renderMembershipProvider();
 
-      expect(() => value?.changePlan("prod_pro_month")).toThrow("No active subscription");
+      expect(() => value?.changePlan("prod_pro_month", CONFIRMED)).toThrow(
+        "No active subscription",
+      );
     });
   });
 
@@ -441,6 +463,19 @@ describe("MembershipProvider", () => {
       expect(refreshed?.predicate?.({ queryKey: ["subscriptions", "membership", "org_1"] })).toBe(
         true,
       );
+    });
+
+    it("goes to the payment page of an Upgrade that has one, without saying it is accepted", () => {
+      onPlanChangeSuccess({
+        direction: "upgrade",
+        kind: "plan-change-acceptance",
+        redirectUrl: "https://pay.example.test/preapproval/1",
+      });
+
+      expect(mocks.redirectToExternalUrl).toHaveBeenCalledExactlyOnceWith(
+        "https://pay.example.test/preapproval/1",
+      );
+      expect(mocks.toastSuccess).toHaveBeenCalledExactlyOnceWith("billing.toast.redirecting");
     });
 
     it("says an Upgrade is accepted and the provider settles the charge", () => {

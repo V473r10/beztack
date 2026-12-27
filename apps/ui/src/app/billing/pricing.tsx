@@ -15,7 +15,7 @@ import { motion } from "motion/react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { PlanChangeDialog } from "@/components/payments/plan-change-dialog";
+import { MembershipPlanChangeDialog } from "@/components/payments/membership-plan-change-dialog";
 import { PricingCard } from "@/components/payments/pricing-card";
 import { resolvePricingAction, resolveTierProductId } from "@/components/payments/pricing-actions";
 import { PricingBar } from "@/components/pricing-bar";
@@ -137,25 +137,11 @@ export default function Pricing() {
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("monthly");
   const [showPlanChangeDialog, setShowPlanChangeDialog] = useState(false);
   const [selectedTier, setSelectedTier] = useState<PricingTier | null>(null);
-  const {
-    currentTier,
-    activeSubscription,
-    hasActiveSubscription,
-    isAppAdmin,
-    upgradeToTier,
-    changePlan,
-    getPlanChangeType,
-    isLoading,
-    isTierUnknown,
-  } = useMembership();
+  const { currentTier, changesPlan, upgradeToTier, getPlanChangeType, isLoading, isTierUnknown } =
+    useMembership();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: session } = authClient.useSession();
-
-  // Choosing a plan opens the Plan change dialog (with its proration preview)
-  // for a subscriber, whichever source says so, and for an App admin, whose
-  // Plan change is an Admin tier override. Everyone else goes to checkout.
-  const changesPlan = hasActiveSubscription || isAppAdmin;
 
   const { data: allTiers = [], isLoading: isLoadingTiers } = useQuery(pricingTiersQueryOptions());
 
@@ -206,18 +192,6 @@ export default function Pricing() {
       handleTierSelect(action.productId);
     }
   };
-
-  const handleConfirmPlanChange = useCallback(
-    async (productId: string) => {
-      await changePlan(productId, {
-        billingPeriod,
-        prorationBehavior: "prorate",
-      });
-      setShowPlanChangeDialog(false);
-      setSelectedTier(null);
-    },
-    [billingPeriod, changePlan],
-  );
 
   const getChangeTypeForTier = useCallback(
     (tierId: string): PlanChangeType => {
@@ -496,15 +470,11 @@ export default function Pricing() {
       </div>
 
       {/* Plan Change Dialog */}
-      <PlanChangeDialog
+      <MembershipPlanChangeDialog
         billingPeriod={billingPeriod}
-        changeType={selectedTier ? getChangeTypeForTier(selectedTier.id) : "same"}
-        isLoading={isLoading}
         onBillingPeriodChange={setBillingPeriod}
-        onConfirm={handleConfirmPlanChange}
         onOpenChange={setShowPlanChangeDialog}
         open={showPlanChangeDialog}
-        subscriptionId={activeSubscription?.id}
         targetTier={selectedTier}
       />
     </div>

@@ -41,11 +41,16 @@ first payment. Downgrades and cadence changes report when they will take effect.
 `POST /api/subscriptions/plan-change/accept` takes the same body.
 
 - An **upgrade** creates the first payment with the provider and moves the Membership once the
-  payment is confirmed.
+  payment is confirmed. When the customer has to pay on a provider page (Mercado Pago), the response
+  includes `redirectUrl` and the UI sends them there. Until they pay, the current subscription and
+  its Membership stay as they are.
 - A **downgrade** or **cadence change** is stored as a pending plan change and applied at renewal.
 - Mercado Pago cannot change the frequency of an existing subscription, so a `cadence_change`
   is refused there. Polar supports it. The adapter exposes this as
   `capabilities.cadenceChange` and the API checks the flag, not the provider name.
+
+In `apps/ui`, `/pricing`, `/billing` and `/checkout-confirm` all open `MembershipPlanChangeDialog`,
+which shows the preview and calls this route only after the subscriber confirms.
 
 ## Pending plan change ledger
 

@@ -158,5 +158,14 @@ describe("createPlanChangePaymentAdapter confirmUpgrade", () => {
         redirectUrl: "https://mp.example/pay",
       });
     });
+
+    it("refuses an Upgrade the provider gives no page to pay, instead of calling it accepted", async () => {
+      const { adapter, createSubscription } = provider({ proratedUpgrade: false });
+      createSubscription.mockResolvedValue(subscription({ id: "preapproval_1", metadata: {} }));
+
+      await expect(
+        createPlanChangePaymentAdapter(adapter).confirmUpgrade(UPGRADE_INPUT),
+      ).rejects.toMatchObject({ code: "provider_did_not_apply", statusCode: 409 });
+    });
   });
 });

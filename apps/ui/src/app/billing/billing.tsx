@@ -136,7 +136,7 @@ export default function Billing() {
     try {
       await upgradeToTier(tierId, billingPeriod);
     } catch {
-      // Error is handled by the upgradeToTier function's internal error handling
+      // The Membership context reports checkout errors.
     }
   };
 

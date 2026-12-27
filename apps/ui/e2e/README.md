@@ -20,6 +20,8 @@ Each page must also have exactly one `<h1>`.
 
 `post-sign-in.e2e.ts` covers where a person lands once the session starts (BZ-195): password sign-in, sign-up and both two-factor codes go straight to `?next=`, or home, also with a slow or failing session request. Its mocked session is empty until the sign-in request succeeds.
 
+`plan-change.e2e.ts` covers a subscriber changing plan from `/billing` and `/checkout-confirm` (BZ-196, BZ-197): nothing is accepted before they confirm the server's preview, and an Upgrade with a payment page goes there.
+
 The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 
 ## Run it

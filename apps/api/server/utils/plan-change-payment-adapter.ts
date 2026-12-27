@@ -73,16 +73,24 @@ export function createPlanChangePaymentAdapter(
         },
       });
 
+      // Without the page to pay it, the Upgrade can never start: refuse it
+      // instead of answering that it was accepted.
+      const redirectUrl = subscription.metadata?.initPoint;
+      if (typeof redirectUrl !== "string" || redirectUrl.length === 0) {
+        throw new PlanChangeError(
+          "provider_did_not_apply",
+          "The Payment provider returned no page to pay the Upgrade",
+          HTTP_CONFLICT,
+        );
+      }
+
       return {
         firstPayment: {
           id: subscription.id,
           status: "pending" as const,
         },
         providerConfirmedPlanChangeId: subscription.id,
-        redirectUrl:
-          typeof subscription.metadata?.initPoint === "string"
-            ? subscription.metadata.initPoint
-            : undefined,
+        redirectUrl,
       };
     },
     async confirmPendingPlanChange(input) {

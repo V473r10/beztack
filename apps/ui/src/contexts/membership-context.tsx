@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { CreateOrganizationDialog } from "@/components/organizations/create-organization-dialog";
 import { env } from "@/env";
 import { useActiveOrganization } from "@/hooks/use-organizations";
+import type { AnyPlanChangePreview } from "@/hooks/use-plan-change-preview";
 import { productsQueryOptions } from "@/hooks/use-pricing-tiers";
 import { requestJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
@@ -119,6 +120,13 @@ export type PlanChangeResult = {
   error?: string;
 };
 
+type ChangePlanOptions = {
+  billingPeriod: "monthly" | "yearly";
+  /** Required so that nothing can accept a Plan change the server has not priced. */
+  confirmedPreview: AnyPlanChangePreview;
+  organizationId?: string;
+};
+
 export type MembershipContextValue = {
   currentTier: MembershipTier;
   tierConfig: MembershipTierConfig | null;
@@ -133,22 +141,26 @@ export type MembershipContextValue = {
    * starting a checkout.
    */
   hasActiveSubscription: boolean;
+  /**
+   * Choosing a plan is a Plan change, not a checkout: the caller has a
+   * Subscription, or is an App admin, whose Plan change is an Admin tier
+   * override (ADR 0004). Open `MembershipPlanChangeDialog` for it.
+   */
+  changesPlan: boolean;
   orders: Order[];
   meters: CustomerMeter[];
   benefits: string[];
+  /**
+   * Starts a checkout, for someone with no Subscription. It throws for anyone
+   * whose choice is a Plan change (`changesPlan`), so it can never accept one.
+   */
   upgradeToTier: (
     tierId: string,
     billingPeriod?: "monthly" | "yearly",
     organizationId?: string,
   ) => Promise<void>;
-  changePlan: (
-    productId: string,
-    options?: {
-      billingPeriod?: "monthly" | "yearly";
-      organizationId?: string;
-      prorationBehavior?: "invoice" | "prorate";
-    },
-  ) => Promise<PlanChangeResult>;
+  /** Accepts a Plan change the person confirmed after seeing `confirmedPreview`. */
+  changePlan: (productId: string, options: ChangePlanOptions) => Promise<PlanChangeResult>;
   openBillingPortal: (returnUrl?: string) => Promise<void>;
   refreshMembership: () => Promise<void>;
   clearAdminTierOverride: () => Promise<void>;
@@ -398,8 +410,22 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
     },
     onSuccess: (data) => {
       const acceptance = data.planChangeAcceptance as
-        | { changed?: boolean; direction?: string; kind?: string; reconciliationStatus?: string }
+        | {
+            changed?: boolean;
+            direction?: string;
+            kind?: string;
+            reconciliationStatus?: string;
+            redirectUrl?: string;
+          }
         | undefined;
+      if (acceptance?.redirectUrl) {
+        // The Upgrade starts once its first Payment is confirmed, and this is the
+        // provider's page to pay it. Like `checkoutUrl`, the URL comes from the
+        // provider through our own API, never from the visitor.
+        toast.success(t("billing.toast.redirecting"));
+        redirectToExternalUrl(acceptance.redirectUrl);
+        return;
+      }
       if (acceptance?.kind === "admin-tier-override") {
         toast.success(
           acceptance.changed
@@ -589,17 +615,11 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
         toast.error(t("billing.membershipUnavailable.message"));
         return;
       }
+      if (changesPlan) {
+        throw new Error("Choosing a plan here is a Plan change: confirm it in its dialog");
+      }
       await runWithOrganization(
         async (checkoutOrganizationId) => {
-          if (changesPlan) {
-            await planChangeRef.current({
-              billingPeriod,
-              productId: tierId,
-              organizationId: checkoutOrganizationId,
-            });
-            return;
-          }
-
           await checkoutRef.current({
             productId: tierId,
             billingPeriod,
@@ -615,14 +635,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
   );
 
   const changePlan = useCallback(
-    (
-      productId: string,
-      options?: {
-        billingPeriod?: "monthly" | "yearly";
-        organizationId?: string;
-        prorationBehavior?: "invoice" | "prorate";
-      },
-    ): Promise<PlanChangeResult> => {
+    (productId: string, options: ChangePlanOptions): Promise<PlanChangeResult> => {
       if (isTierUnknown) {
         toast.error(t("billing.membershipUnavailable.message"));
         return Promise.resolve({ success: false });
@@ -634,11 +647,11 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
       return runWithOrganization(
         (planChangeOrganizationId) =>
           planChangeRef.current({
-            billingPeriod: options?.billingPeriod ?? "monthly",
+            billingPeriod: options.billingPeriod,
             organizationId: planChangeOrganizationId,
             productId,
           }),
-        options?.organizationId ?? activeOrganizationId,
+        options.organizationId ?? activeOrganizationId,
         askForOrganization,
       ).then((result) => result ?? { success: false });
     },
@@ -741,6 +754,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
       subscriptions,
       activeSubscription,
       hasActiveSubscription,
+      changesPlan,
       orders: EMPTY_ORDERS,
       meters: EMPTY_METERS,
       benefits: EMPTY_BENEFITS,
@@ -772,6 +786,7 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
       subscriptions,
       activeSubscription,
       hasActiveSubscription,
+      changesPlan,
       upgradeToTier,
       changePlan,
       openBillingPortal,

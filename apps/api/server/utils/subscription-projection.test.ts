@@ -195,6 +195,20 @@ function createStore(options?: {
     findUserIdByEmail(email) {
       return Promise.resolve(emailToUserId[email] ?? null);
     },
+    findMembershipSubscription(target) {
+      const memberships =
+        target.type === "organization" ? organizationMemberships : userMemberships;
+      const id = memberships.get(target.id)?.subscriptionId;
+      if (typeof id !== "string") {
+        return Promise.resolve(null);
+      }
+      const stored = subscriptions.get(id);
+      return Promise.resolve({
+        id,
+        status: stored?.status ?? null,
+        metadata: stored?.metadata ?? null,
+      });
+    },
     userExists(userId) {
       return Promise.resolve(users.has(userId));
     },
@@ -425,6 +439,121 @@ describe("projectSubscriptionProviderEvent", () => {
       subscriptionId: "sub_new",
       subscriptionStatus: "active",
       subscriptionTier: "ultimate",
+    });
+  });
+
+  describe("an Upgrade paid through a second Subscription", () => {
+    const PERIOD_END = new Date("2026-06-01T00:00:00.000Z");
+    const PAID_PRO = {
+      subscriptionId: "sub_old",
+      subscriptionStatus: "active",
+      subscriptionTier: "pro",
+    };
+
+    /** A user on Pro (`sub_old`) who accepted an Upgrade to Ultimate (`sub_new`). */
+    async function upgradeWorld() {
+      const store = createStore({ users: ["user_1"] });
+      const subscriptions: Record<string, ProjectionSubscription> = {
+        sub_old: {
+          id: "sub_old",
+          rawStatus: "authorized",
+          customerEmail: "user@example.com",
+          currentPeriodEnd: PERIOD_END,
+          metadata: { userId: "user_1", tier: "pro" },
+        },
+        sub_new: {
+          id: "sub_new",
+          rawStatus: "pending",
+          customerEmail: "user@example.com",
+          currentPeriodEnd: PERIOD_END,
+          metadata: {
+            userId: "user_1",
+            tier: "ultimate",
+            fullAmount: FULL_UPGRADE_AMOUNT,
+            previousSubscriptionId: "sub_old",
+          },
+        },
+      };
+      const provider = createProvider({
+        subscriptions,
+        payments: {
+          pay_1: {
+            id: "pay_1",
+            status: "approved",
+            amount: PRORATED_UPGRADE_AMOUNT,
+            currency: "UYU",
+            payerEmail: "user@example.com",
+            subscriptionId: "sub_new",
+            metadata: subscriptions.sub_new.metadata,
+          },
+        },
+      });
+      const dependencies = {
+        store,
+        provider,
+        subscriptionMode: "user" as const,
+        now: () => new Date("2026-05-15T00:00:00.000Z"),
+      };
+      let events = 0;
+      const receive = (resourceId: string, rawStatus: string) => {
+        events += 1;
+        subscriptions[resourceId].rawStatus = rawStatus;
+        return projectSubscriptionProviderEvent(
+          subscriptionEnvelope({ eventId: `evt_${events}`, resourceId }),
+          dependencies,
+        );
+      };
+      await receive("sub_old", "authorized");
+      return { dependencies, provider, receive, store };
+    }
+
+    it("keeps the paid Membership while the first Payment is pending", async () => {
+      const { provider, receive, store } = await upgradeWorld();
+
+      const outcome = await receive("sub_new", "pending");
+
+      expect(outcome.status).toBe("processed");
+      expect(store.subscriptions.get("sub_new")).toMatchObject({ status: "pending" });
+      expect(store.userMemberships.get("user_1")).toMatchObject(PAID_PRO);
+      expect(provider.cancelSubscription).not.toHaveBeenCalled();
+    });
+
+    it("keeps the paid Membership when the Upgrade is canceled without being paid", async () => {
+      const { provider, receive, store } = await upgradeWorld();
+
+      await receive("sub_new", "pending");
+      await receive("sub_new", "cancelled");
+
+      expect(store.userMemberships.get("user_1")).toMatchObject(PAID_PRO);
+      expect(provider.cancelSubscription).not.toHaveBeenCalled();
+    });
+
+    it("keeps the paid Upgrade when the previous Subscription reports its own cancellation", async () => {
+      const { dependencies, provider, receive, store } = await upgradeWorld();
+      await receive("sub_new", "authorized");
+      await projectSubscriptionProviderEvent(paymentEnvelope(), dependencies);
+      expect(provider.cancelSubscription).toHaveBeenCalledExactlyOnceWith("sub_old", true);
+
+      await receive("sub_old", "cancelled");
+
+      expect(store.subscriptions.get("sub_old")).toMatchObject({ status: "cancelled" });
+      expect(store.userMemberships.get("user_1")).toMatchObject({
+        subscriptionId: "sub_new",
+        subscriptionStatus: "active",
+        subscriptionTier: "ultimate",
+      });
+    });
+
+    it("still ends the Membership when the upgraded Subscription itself is canceled", async () => {
+      const { receive, store } = await upgradeWorld();
+      await receive("sub_new", "authorized");
+
+      await receive("sub_new", "cancelled");
+
+      expect(store.userMemberships.get("user_1")).toMatchObject({
+        subscriptionId: "sub_new",
+        subscriptionStatus: "canceled",
+      });
     });
   });
 
