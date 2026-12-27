@@ -95,7 +95,32 @@ function descriptionOf(input: HTMLInputElement): string | undefined {
   return document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent;
 }
 
+async function openBackupTab() {
+  await act(async () => {
+    container
+      .querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  });
+}
+
 describe("two-factor verification screens", () => {
+  it("asks for a numeric keyboard for the authenticator code", async () => {
+    await render(<TwoFactor />);
+    expect(codeInput("Código de la app de autenticación").getAttribute("inputmode")).toBe(
+      "numeric",
+    );
+  });
+
+  it("asks for a text keyboard that leaves backup codes as typed", async () => {
+    await render(<TwoFactor />);
+    await openBackupTab();
+    const input = codeInput("Código de recuperación");
+    expect(input.getAttribute("inputmode")).toBe("text");
+    expect(input.getAttribute("autocapitalize")).toBe("none");
+    expect(input.getAttribute("autocorrect")).toBe("off");
+    expect(input.getAttribute("spellcheck")).toBe("false");
+  });
+
   it("shows a translated login error instead of the server text", async () => {
     mocks.verifyTotp.mockResolvedValue({
       error: { code: "INVALID_CODE", message: "Raw English error" },
@@ -119,11 +144,7 @@ describe("two-factor verification screens", () => {
       error: { code: "INVALID_BACKUP_CODE", message: "Raw English error" },
     });
     await render(<TwoFactor />);
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!
-        .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    });
+    await openBackupTab();
     const input = codeInput("Código de recuperación");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
