@@ -120,15 +120,26 @@ describe("package.json with a record by 0.1.0, which only has hashes", () => {
     expect(printed()).toContain("Conflicts: 0");
   });
 
-  it("adds what is missing and reports what differs when the project edited it", async () => {
+  it("reports what is missing and what differs when the project edited it, and adds neither", async () => {
     const mine = { ...T1, dependencies: { ...T1.dependencies, mine: "9" } };
     const workspace = await tree({ ...pkg(mine), ...oldOriginOf(pkg(T1)) });
 
-    const { report } = await apply(workspace, await tree(pkg(T2)));
+    const template = await tree(pkg(T2));
+
+    const { report } = await apply(workspace, template);
 
     expect((await readPkg(workspace)).dependencies).toEqual({
       a: "1",
       b: "1",
+      mine: "9",
+      old: "1",
+    });
+    expect(report).toContain('dependencies.c: yours has none, the Template\'s "1"');
+
+    await resolve("accept", workspace, template);
+    expect((await readPkg(workspace)).dependencies).toEqual({
+      a: "2",
+      b: "2",
       c: "1",
       mine: "9",
       old: "1",
@@ -137,7 +148,50 @@ describe("package.json with a record by 0.1.0, which only has hashes", () => {
   });
 });
 
+describe("keep on a package.json that apply has not merged", () => {
+  const mine = { ...T1, dependencies: { ...T1.dependencies, a: "7" } };
+
+  it("settles the values in conflict only: the next apply still brings the rest", async () => {
+    const workspace = await known(mine);
+    const template = await tree(pkg(T2));
+
+    await resolve("keep", workspace, template);
+    await apply(workspace, template);
+
+    expect((await readPkg(workspace)).dependencies).toEqual({ a: "7", b: "2", c: "1" });
+    expect(printed()).toContain("Conflicts: 0");
+  });
+
+  it("does the same once a custom-owned one is no longer custom-owned", async () => {
+    const workspace = await known(mine);
+    const template = await tree(pkg(T2));
+    const policy = (strategy: string) => ({
+      "beztack.template.json": JSON.stringify({ strategyByPath: { "**": strategy } }),
+    });
+    await write(workspace, policy("custom-owned"));
+
+    await resolve("keep", workspace, template);
+    await apply(workspace, template);
+    expect(await readPkg(workspace)).toEqual(mine);
+    expect(printed()).toContain("Conflicts: 0");
+
+    await write(workspace, policy("mixed"));
+    await apply(workspace, template);
+    expect((await readPkg(workspace)).dependencies).toEqual({ a: "7", b: "2", c: "1" });
+  });
+});
+
 describe("package.json in special cases", () => {
+  it("keeps the indentation of the project's file", async () => {
+    const workspace = await known(T1);
+    const tabs = JSON.stringify({ ...T1, name: "my-app" }, null, "\t");
+    await write(workspace, { "package.json": `${tabs}\n` });
+    await apply(workspace, await tree(pkg(T2)));
+    expect(await read(workspace, "package.json")).toBe(
+      `${JSON.stringify({ ...T2, name: "my-app" }, null, "\t")}\n`,
+    );
+  });
+
   it("does not touch a custom-owned one, and still reports its conflicts", async () => {
     const mine = { ...T1, dependencies: { a: "7" } };
     const workspace = await tree({

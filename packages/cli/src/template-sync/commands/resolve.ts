@@ -21,11 +21,12 @@ interface ResolveOptions {
   paths: string[];
   templateRoot?: string;
   refresh: boolean;
+  offline?: boolean;
   dryRun: boolean;
 }
 
 export async function runResolve(options: ResolveOptions): Promise<void> {
-  const { workspaceRoot, decision } = options;
+  const { workspaceRoot, decision, offline } = options;
   if (options.paths.length === 0) {
     throw new Error(`Give a path to ${decision}, such as a file or folder from the report`);
   }
@@ -37,12 +38,12 @@ export async function runResolve(options: ResolveOptions): Promise<void> {
     workspaceRoot,
     templateRoot: options.templateRoot,
     refresh: options.refresh,
-    offline: hasCache && !options.refresh,
+    offline: offline || (hasCache && !options.refresh),
   });
   await ensureTemplateRoot(templateRoot);
 
   const manifest = await readManifest(workspaceRoot);
-  const plan = await buildUpdatePlan({ workspaceRoot, templateRoot, manifest });
+  const plan = await buildUpdatePlan({ workspaceRoot, templateRoot, manifest, offline });
   if (!plan.nextOrigin) {
     throw new Error(
       ".beztack/origin.json cannot be read, so there is nowhere to record this. " +
@@ -50,12 +51,15 @@ export async function runResolve(options: ResolveOptions): Promise<void> {
     );
   }
 
-  const chosen = selectConflicts(plan, options);
+  const { chosen, leftOut } = selectConflicts(plan, options);
   const accepted =
     decision === "accept" ? await acceptConflicts(workspaceRoot, plan, chosen) : null;
   const refused = accepted?.conflicts ?? [];
   const done = chosen.length - refused.length;
-  const lines = [`${decision === "accept" ? "Accepted the Template's" : "Kept yours"}: ${done}`];
+  const lines = [
+    `${decision === "accept" ? "Accepted the Template's" : "Kept yours"}: ${done}`,
+    ...leftOut,
+  ];
 
   if (options.dryRun) {
     lines.unshift("Dry run: yes");
@@ -67,7 +71,7 @@ export async function runResolve(options: ResolveOptions): Promise<void> {
   }
 
   if (!options.dryRun) {
-    const left = await buildUpdatePlan({ workspaceRoot, templateRoot, manifest });
+    const left = await buildUpdatePlan({ workspaceRoot, templateRoot, manifest, offline });
     const reportPath = await writePlanReport(workspaceRoot, left, templateRoot);
     lines.push(`Conflicts left: ${left.conflicts.length}`, `Report: ${reportPath}`);
   }
@@ -84,11 +88,13 @@ export async function runResolve(options: ResolveOptions): Promise<void> {
   }
 }
 
+/** What the paths cover, and a line about the files a folder does not stand for. */
 function selectConflicts(
   plan: UpdatePlan,
   { decision, paths }: Pick<ResolveOptions, "decision" | "paths">,
-): PlannedChange[] {
+): { chosen: PlannedChange[]; leftOut: string[] } {
   const chosen = new Set<PlannedChange>();
+  const skipped = new Set<PlannedChange>();
   const problems: string[] = [];
 
   for (const given of paths) {
@@ -99,23 +105,44 @@ function selectConflicts(
     const matches = plan.conflicts.filter(
       (change) => path === "." || change.path === path || change.path.startsWith(`${path}/`),
     );
-    // The project's own files are only replaced when each is asked for by name.
-    const allowed = matches.filter(
-      (change) =>
-        decision === "keep" || change.ownership !== "custom-owned" || change.path === path,
-    );
-    for (const change of allowed) {
-      chosen.add(change);
+    const allowed = matches.filter((change) => change.path === path || !needsName(change));
+    for (const change of matches) {
+      (allowed.includes(change) ? chosen : skipped).add(change);
     }
     if (matches.length === 0) {
       problems.push(`${given}: no conflict there`);
     } else if (allowed.length === 0) {
-      problems.push(`${given}: only custom-owned files there, name each one to accept it`);
+      problems.push(...describeSkipped(matches).map((line) => `${given}: ${line}`));
     }
   }
 
   if (problems.length > 0) {
     throw new Error(`Nothing was changed.\n${problems.map((line) => `- ${line}`).join("\n")}`);
   }
-  return [...chosen];
+  const leftOut = describeSkipped([...skipped].filter((change) => !chosen.has(change)));
+  return { chosen: [...chosen], leftOut };
+
+  /**
+   * Accepting replaces the project's own files. Keeping one the project never
+   * changed would hide the update that its Sync policy holds back.
+   */
+  function needsName(change: PlannedChange): boolean {
+    return decision === "accept"
+      ? change.ownership === "custom-owned"
+      : change.heldBackBy !== undefined;
+  }
+
+  function describeSkipped(changes: PlannedChange[]): string[] {
+    if (changes.length === 0) {
+      return [];
+    }
+    if (decision === "accept") {
+      return [`Left out: ${changes.length} custom-owned. Name each one to accept it`];
+    }
+    const rules = [...new Set(changes.map((change) => `"${change.heldBackBy}": "custom-owned"`))];
+    return [
+      `Left out: ${changes.length} that you did not change, held back by ${rules.join(", ")}. ` +
+        "Change that in beztack.template.json to receive them, or name each one to keep it",
+    ];
+  }
 }

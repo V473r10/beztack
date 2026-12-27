@@ -56,13 +56,54 @@ export function withoutDependencies(content: string, names: string[]): string {
       }
     }
   }
-  return hasChanged ? serialize(json) : content;
+  return hasChanged ? serialize(json, content) : content;
+}
+
+export function hasDependency(content: string, name: string): boolean {
+  const json = parseObject(content);
+  return DEPENDENCY_SECTIONS.some((section) => {
+    const dependencies = json?.[section];
+    return isObject(dependencies) && Object.hasOwn(dependencies, name);
+  });
 }
 
 /**
- * Combines both files value by value. Without a base, a value only one side has
- * could be new there or removed by the other, so it stays. Returns null when a
- * file is not a JSON object.
+ * What to compare against after the project kept its file: the Template's version,
+ * except where only the Template changed a value. Nobody decided on those, so they
+ * stay as they were, and the next merge still brings them.
+ */
+export function baseAfterKeeping({ base, mine, template }: Omit<MergeInput, "prefer">): string {
+  const from = base === undefined ? null : parseObject(base);
+  const ours = parseObject(mine);
+  const theirs = parseObject(template);
+  if (!from || !ours || !theirs) {
+    return template;
+  }
+  const kept = keepUndecided(from, ours, theirs);
+  return isSame(kept, theirs) ? template : serialize(kept);
+}
+
+function keepUndecided(from: JsonObject, ours: JsonObject, theirs: JsonObject): JsonObject {
+  const result: JsonObject = {};
+  for (const key of new Set([...Object.keys(theirs), ...Object.keys(from)])) {
+    const [before, mine, template] = [own(from, key), own(ours, key), own(theirs, key)];
+    let value = template;
+    if (!isSame(mine, template) && isSame(before, mine)) {
+      value = before;
+    } else if (isObject(mine) && isObject(template)) {
+      value = keepUndecided(isObject(before) ? before : {}, mine, template);
+    }
+    if (value !== undefined) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+/**
+ * Combines both files value by value. Without a base, a value only the project has
+ * stays, and one only the Template has is a conflict: it is either new there, or
+ * one the project removed. Returns null when a file is not a JSON object.
  */
 export function mergePackageJson(input: MergeInput): PackageJsonMerge | null {
   const mine = parseObject(input.mine);
@@ -78,7 +119,10 @@ export function mergePackageJson(input: MergeInput): PackageJsonMerge | null {
   if (isSame(merged, mine)) {
     return { content: input.mine, conflicts };
   }
-  return { content: isSame(merged, template) ? input.template : serialize(merged), conflicts };
+  return {
+    content: isSame(merged, template) ? input.template : serialize(merged, input.mine),
+    conflicts,
+  };
 
   function mergeObjects(
     from: JsonObject | undefined,
@@ -129,10 +173,15 @@ export function mergePackageJson(input: MergeInput): PackageJsonMerge | null {
     if (path.length === 1 && IDENTITY.includes(path[0])) {
       return ours;
     }
-    if (!from && (ours === undefined || theirs === undefined)) {
-      return ours ?? theirs;
+    if (!from && theirs === undefined) {
+      return ours;
     }
-    conflicts.push(`${path.join(".")}: yours ${show(ours)}, the Template's ${show(theirs)}`);
+    conflicts.push(
+      `${path.join(".")}: ${ours === undefined ? "yours has none" : `yours ${JSON.stringify(ours)}`}, ` +
+        (theirs === undefined
+          ? "the Template has none"
+          : `the Template's ${JSON.stringify(theirs)}`),
+    );
     return input.prefer === "mine" ? ours : theirs;
   }
 }
@@ -146,8 +195,9 @@ function parseObject(content: string): JsonObject | null {
   }
 }
 
-function serialize(value: JsonObject): string {
-  return `${JSON.stringify(value, null, 2)}\n`;
+function serialize(value: JsonObject, like = ""): string {
+  const indent = /^\{\r?\n([ \t]+)/.exec(like)?.[1] ?? "  ";
+  return `${JSON.stringify(value, null, indent)}\n`;
 }
 
 function isObject(value: Json | undefined): value is JsonObject {
@@ -166,8 +216,4 @@ function isSame(a: Json | undefined, b: Json | undefined): boolean {
     );
   }
   return JSON.stringify(a) === JSON.stringify(b);
-}
-
-function show(value: Json | undefined): string {
-  return value === undefined ? "removed" : JSON.stringify(value);
 }

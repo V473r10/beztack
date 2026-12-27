@@ -14,11 +14,13 @@ import {
   recordedProjectHash,
 } from "./origin.js";
 import {
-  detectExcludedModules,
+  type DetectedModule,
+  detectModules,
   findExcludedModule,
   withoutExcludedDependencies,
 } from "./left-out-modules.js";
 import { isPackageJson } from "./package-json.js";
+import { readTemplateHistory } from "./template-history.js";
 import type { FileChange } from "./types.js";
 
 const EXCLUDED_SEGMENTS = new Set([
@@ -36,7 +38,9 @@ const EXCLUDED_SEGMENTS = new Set([
 interface DiffComputationResult {
   changes: FileChange[];
   skippedUnchangedTemplateFiles: number;
+  isHistoryMissing: boolean;
   excludedModules: string[];
+  detectedModules: DetectedModule[];
   excludedFileCounts: Record<string, number>;
   /** The project's origin record is by 0.1.0. */
   originIsUnproven: boolean;
@@ -55,32 +59,39 @@ interface FileMapEntry {
   binaryContent?: Buffer;
 }
 
-/**
- * Computes the difference between the file system of the workspace and the template.
- * It returns an array of FileChange objects, each representing a single file change.
- * The array is sorted by file path.
- *
- * @param {string} workspaceRoot - The root directory of the workspace.
- * @param {string} templateRoot - The root directory of the template.
- * @returns {Promise<FileChange[]>} A promise that resolves with an array of FileChange objects.
- */
-export async function computeDiff(
-  workspaceRoot: string,
-  templateRoot: string,
-  recordedExcludedModules?: string[],
-): Promise<DiffComputationResult> {
+interface DiffInput {
+  workspaceRoot: string;
+  templateRoot: string;
+  /** From the manifest. Found out here when the project has no list yet. */
+  excludedModules?: string[];
+  offline?: boolean;
+}
+
+/** Compares every file of the project and the Template, sorted by path. */
+export async function computeDiff(input: DiffInput): Promise<DiffComputationResult> {
+  const { workspaceRoot, templateRoot } = input;
   const currentFiles = await loadFileMap(workspaceRoot);
   const templateFiles = await loadFileMap(templateRoot);
-  const excludedModules =
-    recordedExcludedModules ??
-    detectExcludedModules([...templateFiles.keys()], [...currentFiles.keys()]);
-  const excludedFileCounts: Record<string, number> = {};
-  removeExcludedDependencies(templateFiles, excludedModules);
   const recorded = await readOrigin(workspaceRoot);
   const origin = recorded === "unreadable" ? null : recorded;
   const proven = origin !== null && isProvenOrigin(origin);
   const nextOrigin =
     recorded === "unreadable" ? null : startNextOrigin(origin ?? newOrigin(), templateFiles);
+
+  const detectedModules = input.excludedModules
+    ? []
+    : detectModules({
+        templatePaths: [...templateFiles.keys()],
+        projectPaths: [...currentFiles.keys()],
+        givenPaths: Object.entries(origin?.files ?? {})
+          .filter(([, entry]) => entry.projectHash)
+          .map(([path]) => path),
+      });
+  const excludedModules =
+    input.excludedModules ??
+    detectedModules.filter((module) => !module.isPresent).map((module) => module.name);
+  const excludedFileCounts: Record<string, number> = {};
+  removeExcludedDependencies(templateFiles, currentFiles, excludedModules);
   const allPaths = new Set([...currentFiles.keys(), ...templateFiles.keys()]);
   const changes: FileChange[] = [];
   let skippedUnchangedTemplateFiles = 0;
@@ -145,7 +156,9 @@ export async function computeDiff(
       continue;
     }
 
-    if (record?.templateHash === templateHash) {
+    const isTemplateUnchanged = record?.templateHash === templateHash;
+    const isComplete = record?.base === undefined || record.base === templateFile.textContent;
+    if (isTemplateUnchanged && isComplete) {
       skippedUnchangedTemplateFiles += 1;
       continue;
     }
@@ -154,26 +167,79 @@ export async function computeDiff(
       ...createModifyChange(path, currentFile, templateFile),
       currentHash,
       record,
+      isTemplateUnchanged,
     });
   }
+
+  const isHistoryMissing =
+    origin !== null &&
+    !proven &&
+    !(await verifyOldRecord(input, changes, currentFiles, nextOrigin));
 
   return {
     changes: changes.sort((a, b) => a.path.localeCompare(b.path)),
     skippedUnchangedTemplateFiles,
     originIsUnproven: origin !== null && !proven,
     nextOrigin,
+    isHistoryMissing,
     excludedModules,
+    detectedModules,
     excludedFileCounts,
   };
 }
 
+/**
+ * `create` 0.1.0 recorded the project's own files like the Template's. Before an
+ * update replaces one that looks untouched, the Template's history must show it
+ * shipped that very content. Returns false when that history is not there.
+ */
+async function verifyOldRecord(
+  input: DiffInput,
+  changes: FileChange[],
+  currentFiles: Map<string, FileMapEntry>,
+  nextOrigin: Origin | null,
+): Promise<boolean> {
+  const doubtful = changes.filter(
+    ({ type, record, currentHash }) =>
+      type === "modify" &&
+      record?.templateHash === currentHash &&
+      record?.projectHash === currentHash,
+  );
+  if (doubtful.length === 0) {
+    return true;
+  }
+
+  const hasShipped = await readTemplateHistory({ ...input, offline: input.offline === true });
+  for (const change of doubtful) {
+    const file = currentFiles.get(change.path);
+    if (file && !hasShipped?.(change.path, toBuffer(file))) {
+      change.record = undefined;
+      change.isUnverified = true;
+      if (hasShipped && nextOrigin) {
+        delete nextOrigin.files[change.path];
+      }
+    }
+  }
+  if (!hasShipped && nextOrigin) {
+    // Still a record to verify, on an update that has the history.
+    nextOrigin.version = undefined;
+  }
+  return hasShipped !== null;
+}
+
 function removeExcludedDependencies(
   templateFiles: Map<string, FileMapEntry>,
+  currentFiles: Map<string, FileMapEntry>,
   excludedModules: string[],
 ): void {
   for (const [path, file] of templateFiles) {
     if (isPackageJson(path) && file.textContent !== undefined) {
-      const content = withoutExcludedDependencies(path, file.textContent, excludedModules);
+      const content = withoutExcludedDependencies(
+        path,
+        file.textContent,
+        excludedModules,
+        currentFiles.get(path)?.textContent,
+      );
       templateFiles.set(path, { ...file, textContent: content, rawHash: hashContent(content) });
     }
   }

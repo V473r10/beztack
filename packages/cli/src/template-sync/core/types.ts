@@ -1,4 +1,5 @@
 import type { PathBlocker } from "./disk.js";
+import type { DetectedModule } from "./left-out-modules.js";
 import type { Origin, OriginFileEntry } from "./origin.js";
 
 export type OwnershipStrategy = "template-owned" | "custom-owned" | "mixed";
@@ -35,6 +36,10 @@ export interface FileChange {
   projectOnly?: boolean;
   /** Delete only: the Template has a symbolic link here, or in place of this parent folder. */
   templateLink?: string;
+  /** package.json only: the Template did not change, but the project has yet to get some of it. */
+  isTemplateUnchanged?: boolean;
+  /** The record by 0.1.0 lists the file, but nothing shows that it came from the Template. */
+  isUnverified?: boolean;
   /** Add only: what sits at the path, or in place of one of its parent folders. */
   blocker?: PathBlocker;
 }
@@ -63,6 +68,10 @@ export interface UpdatePlan {
   skippedUnchangedTemplateFiles: number;
   /** The optional modules the project does not have, recorded or detected. */
   excludedModules: string[];
+  /** How the list was found out, for a project that had none. */
+  detectedModules: DetectedModule[];
+  /** The Template's history was needed to trust a record by 0.1.0, and is not there. */
+  isHistoryMissing: boolean;
   /** How many Template files each of them has. None is added. */
   excludedFileCounts: Record<string, number>;
 }

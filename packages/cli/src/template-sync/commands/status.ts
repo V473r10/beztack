@@ -57,6 +57,7 @@ export async function runStatus(options: StatusOptions): Promise<void> {
     workspaceRoot: options.workspaceRoot,
     templateRoot,
     manifest,
+    offline: options.offline,
   });
   const reportPath = await writePlanReport(options.workspaceRoot, plan, templateRoot);
 

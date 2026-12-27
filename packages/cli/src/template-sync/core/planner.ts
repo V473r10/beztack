@@ -4,6 +4,7 @@ import { computeDiff } from "./diff.js";
 import { describeTemplateFile, hashContent, type Origin, recordedProjectHash } from "./origin.js";
 import { findPolicyRule, isMissingCustomOwnedTemplateFile, resolveOwnership } from "./ownership.js";
 import {
+  baseAfterKeeping,
   isPackageJson,
   mergePackageJson,
   type PackageJsonMerge,
@@ -16,15 +17,16 @@ interface BuildPlanInput {
   workspaceRoot: string;
   templateRoot: string;
   manifest: TemplateManifest;
+  offline?: boolean;
 }
 
 /** Decides everything `apply` will do, so plan, inspect, the report and apply agree. */
 export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan> {
-  const diffResult = await computeDiff(
-    input.workspaceRoot,
-    input.templateRoot,
-    input.manifest.excludedModules,
-  );
+  const diffResult = await computeDiff({
+    ...input,
+    excludedModules: input.manifest.excludedModules,
+  });
+  let { skippedUnchangedTemplateFiles } = diffResult;
   const changes: PlannedChange[] = [];
   const projectOnlyFiles: string[] = [];
 
@@ -42,7 +44,12 @@ export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan
       settle(diffResult.nextOrigin, change);
       continue;
     }
-    changes.push(planChange(change, input.manifest, packageJson));
+    const planned = planChange(change, input.manifest, packageJson);
+    if (change.isTemplateUnchanged && (planned.ownership === "custom-owned" || !packageJson)) {
+      skippedUnchangedTemplateFiles += 1;
+      continue;
+    }
+    changes.push(planned);
   }
 
   await addBlockedReasons(input.workspaceRoot, changes);
@@ -51,10 +58,12 @@ export async function buildUpdatePlan(input: BuildPlanInput): Promise<UpdatePlan
     changes,
     conflicts: changes.filter((change) => change.conflictReason !== undefined),
     projectOnlyFiles,
-    skippedUnchangedTemplateFiles: diffResult.skippedUnchangedTemplateFiles,
+    skippedUnchangedTemplateFiles,
     nextOrigin: diffResult.nextOrigin,
     originIsUnproven: diffResult.originIsUnproven,
+    isHistoryMissing: diffResult.isHistoryMissing,
     excludedModules: diffResult.excludedModules,
+    detectedModules: diffResult.detectedModules,
     excludedFileCounts: diffResult.excludedFileCounts,
   };
 }
@@ -131,9 +140,25 @@ function mergeProjectPackageJson(
     return { content: template, conflicts: [] };
   }
 
-  const changedOnlyByCreate = record?.projectHash === change.currentHash;
-  const base = record?.base ?? (changedOnlyByCreate ? withoutCreatedFields(mine) : undefined);
-  return mergePackageJson({ base, mine, template, prefer });
+  return mergePackageJson({ base: findPackageJsonBase(change), mine, template, prefer });
+}
+
+function findPackageJsonBase({ record, currentHash, currentContent = "" }: FileChange) {
+  if (record?.base !== undefined || !record) {
+    return record?.base;
+  }
+  if (record.templateHash === currentHash) {
+    return currentContent;
+  }
+  return record.projectHash === currentHash ? withoutCreatedFields(currentContent) : undefined;
+}
+
+/** What to record for files in conflict that the project keeps as they are. */
+export function describeKept(change: PlannedChange): { base?: string } {
+  const { currentContent: mine, templateContent: template } = change;
+  return isPackageJson(change.path) && mine !== undefined && template !== undefined
+    ? { base: baseAfterKeeping({ base: findPackageJsonBase(change), mine, template }) }
+    : {};
 }
 
 function describeValueConflicts({ conflicts }: PackageJsonMerge): string | undefined {
@@ -168,6 +193,9 @@ function findConflictReason(change: FileChange, keepsZones: boolean): string | u
       const zones = keepsZones && !change.isBinary ? mergeZones(change).conflicts : [];
       if (zones.length > 0) {
         return zones.join(" ");
+      }
+      if (change.isUnverified) {
+        return "the record by 0.1.0 does not prove that it came from the Template, whose file differs";
       }
       if (!record) {
         return "it differs from the Template's, and there is no record of which side changed it";

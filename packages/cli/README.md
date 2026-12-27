@@ -82,6 +82,7 @@ pnpm dlx beztack template accept apps/ui/src/app.tsx   # take the Template's ver
 pnpm dlx beztack template keep apps/ui/src             # keep yours until the Template changes it again
 ```
 
+`keep` on a folder leaves out files you did not change that `custom-owned` holds back.
 `accept` takes a snapshot first, as `apply` does. It leaves out `custom-owned` files unless you name
 each one.
 
@@ -89,7 +90,7 @@ each one.
 Template's changes arrive, and only values both of you changed are conflicts. Run `pnpm install`
 after it.
 
-Modules you left out at `create` are not added back. They are listed in `excludedModules` in
+Modules you left out at `create` are not added back, and no dependency you have is removed. They are listed in `excludedModules` in
 `beztack.template.json`. To bring one in, take it off that list and apply again.
 
 `rollback` removes only files that `apply` added and you did not change. It keeps and lists what you

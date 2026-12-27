@@ -8,6 +8,7 @@ import {
   recordedProjectHash,
   writeOrigin,
 } from "./origin.js";
+import { describeKept } from "./planner.js";
 import type { PlannedChange, UpdatePlan } from "./types.js";
 
 interface ApplyInput {
@@ -89,7 +90,7 @@ export async function keepProjectVersions(
     }
     const template = describeTemplateFile(change.path, templateContentOf(change));
     const projectHash = recordedProjectHash(files[change.path], template.templateHash);
-    files[change.path] = { projectHash, ...template };
+    files[change.path] = { projectHash, ...template, ...describeKept(change) };
   }
   await writeOrigin(workspaceRoot, { ...origin, files });
 }
