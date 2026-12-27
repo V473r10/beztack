@@ -1,15 +1,16 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import {
   type AuthError,
-  getAuthErrorMessage,
   isPasswordError,
   isTotpCodeError,
+  readAuthError,
 } from "@/lib/auth-error-messages";
+import type { UserSession } from "./use-user-session";
 import type { SettingsAction } from "../types/settings-action";
-import { twoFactorErrorKey } from "@/lib/two-factor-errors";
+import { twoFactorErrorKey, twoFactorErrorMessage } from "@/lib/two-factor-errors";
 import { queryKeys } from "@/lib/query-keys";
 
 type TwoFactorEnableSuccessData = {
@@ -23,11 +24,33 @@ type TwoFactorMutationParams = {
   totpCode?: string;
 };
 
+/** Throws a failed better-auth result with its code and status, which decide what the person reads. */
+function throwIfFailed(result: unknown): void {
+  const error = readAuthError(result);
+  if (error) {
+    throw Object.assign(new Error(error.message), { code: error.code, status: error.status });
+  }
+}
+
+/**
+ * Puts the new two-factor state in the cached user, so that Settings never shows the old one,
+ * then asks the API for the session again.
+ */
+function twoFactorChanged(queryClient: QueryClient, twoFactorEnabled: boolean): void {
+  queryClient.setQueryData<UserSession>(
+    queryKeys.userSession.all(),
+    (user) => user && { ...user, twoFactorEnabled },
+  );
+  queryClient.invalidateQueries({ queryKey: queryKeys.userSession.all() });
+}
+
 export function useTwoFactorMutation(
   dispatch: React.Dispatch<SettingsAction>,
   currentAction: "enable" | "disable" | null,
   t: TFunction,
 ) {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: async ({ action, password, totpCode }: TwoFactorMutationParams) => {
       // When disabling 2FA, verify TOTP code first
@@ -41,9 +64,7 @@ export function useTwoFactorMutation(
           code: totpCode,
         });
 
-        if (verifyResponse.error) {
-          throw new Error(verifyResponse.error.message || "Invalid TOTP code");
-        }
+        throwIfFailed(verifyResponse);
       }
 
       // Proceed with enable/disable
@@ -52,9 +73,7 @@ export function useTwoFactorMutation(
           ? await authClient.twoFactor.enable({ password })
           : await authClient.twoFactor.disable({ password });
 
-      if (response.error) {
-        throw new Error(response.error.message || "Two-factor authentication operation failed");
-      }
+      throwIfFailed(response);
 
       return { action, data: response.data };
     },
@@ -73,6 +92,7 @@ export function useTwoFactorMutation(
         toast.success(t("notifications.twoFactor.enableSuccess"));
       } else {
         dispatch({ type: "SET_2FA_ENABLED", enabled: false });
+        twoFactorChanged(queryClient, false);
         dispatch({ type: "CLEAR_2FA_SETUP_DATA" });
         toast.success(t("notifications.twoFactor.disableSuccess"));
       }
@@ -83,8 +103,7 @@ export function useTwoFactorMutation(
         currentAction === "enable"
           ? "notifications.twoFactor.errors.enableFailed"
           : "notifications.twoFactor.errors.disableFailed";
-      const errorMessage = getAuthErrorMessage(t, error, fallbackKey);
-      toast.error(errorMessage);
+      toast.error(twoFactorErrorMessage(t, error, fallbackKey));
 
       if (isPasswordError(error)) {
         dispatch({ type: "SET_PASSWORD", value: "" });
@@ -110,9 +129,7 @@ export function useTotpVerification(dispatch: React.Dispatch<SettingsAction>, t:
   return useMutation({
     mutationFn: async (code: string) => {
       const response = await authClient.twoFactor.verifyTotp({ code });
-      if (response.error) {
-        throw Object.assign(new Error(), { code: response.error.code });
-      }
+      throwIfFailed(response);
       return response.data;
     },
     onMutate: () => {
@@ -122,7 +139,7 @@ export function useTotpVerification(dispatch: React.Dispatch<SettingsAction>, t:
       toast.success(t("notifications.twoFactor.verifySuccess"));
       dispatch({ type: "SET_2FA_ENABLED", enabled: true });
       dispatch({ type: "HIDE_TOTP_VERIFICATION" });
-      queryClient.invalidateQueries({ queryKey: queryKeys.userSession.all() });
+      twoFactorChanged(queryClient, true);
     },
     onError: (error: AuthError) => {
       toast.error(t(twoFactorErrorKey(error.code)));
@@ -144,9 +161,7 @@ export function useBackupCodesRegenerate(dispatch: React.Dispatch<SettingsAction
       const response = await authClient.twoFactor.generateBackupCodes({
         password,
       });
-      if (response.error) {
-        throw new Error(response.error.message || "Failed to regenerate backup codes");
-      }
+      throwIfFailed(response);
       return response.data as RegenerateBackupCodesResponse;
     },
     onMutate: () => {
@@ -158,12 +173,8 @@ export function useBackupCodesRegenerate(dispatch: React.Dispatch<SettingsAction
       toast.success(t("notifications.twoFactor.regenerateSuccess"));
     },
     onError: (error: AuthError) => {
-      const errorMessage = getAuthErrorMessage(
-        t,
-        error,
-        "notifications.twoFactor.errors.regenerateFailed",
-      );
-      toast.error(errorMessage);
+      const fallbackKey = "notifications.twoFactor.errors.regenerateFailed";
+      toast.error(twoFactorErrorMessage(t, error, fallbackKey));
 
       if (isPasswordError(error)) {
         dispatch({ type: "SET_PASSWORD", value: "" });

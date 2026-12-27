@@ -22,6 +22,8 @@ Each page must also have exactly one `<h1>`.
 
 `organization-members.e2e.ts` opens the Members tab with a member whose name is empty, as magic-link sign-ups have (BZ-199).
 
+`two-factor-settings.e2e.ts` turns two-factor on and off in Settings (BZ-200): Enter waits for the backup codes checkbox, a wrong password or code keeps the dialog open, and the switch is right after leaving the page and returning.
+
 The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 
 ## Run it

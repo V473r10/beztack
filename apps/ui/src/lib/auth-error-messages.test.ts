@@ -2,7 +2,12 @@ import i18next, { type TFunction } from "i18next";
 import { beforeAll, describe, expect, it } from "vitest";
 import en from "./i18n/locales/en.json";
 import es from "./i18n/locales/es.json";
-import { getAuthErrorMessage, readAuthError } from "./auth-error-messages";
+import {
+  getAuthErrorMessage,
+  isPasswordError,
+  isTotpCodeError,
+  readAuthError,
+} from "./auth-error-messages";
 
 let t: TFunction;
 
@@ -125,4 +130,21 @@ describe("readAuthError", () => {
     expect(readAuthError(undefined)).toBeNull();
     expect(readAuthError({ data: {} })).toBeNull();
   });
+});
+
+describe("isPasswordError and isTotpCodeError", () => {
+  it.each(["INVALID_PASSWORD", "PASSWORD_TOO_LONG"])("%s is a wrong password", (code) => {
+    expect([isPasswordError({ code }), isTotpCodeError({ code })]).toEqual([true, false]);
+  });
+
+  it.each(["INVALID_CODE", "INVALID_TOTP_CODE"])("%s is a wrong code", (code) => {
+    expect([isPasswordError({ code }), isTotpCodeError({ code })]).toEqual([false, true]);
+  });
+
+  it.each([{ status: 429 }, { status: 400 }, { status: 401 }, { code: "TOTP_NOT_ENABLED" }, {}])(
+    "%o is neither",
+    (error) => {
+      expect([isPasswordError(error), isTotpCodeError(error)]).toEqual([false, false]);
+    },
+  );
 });

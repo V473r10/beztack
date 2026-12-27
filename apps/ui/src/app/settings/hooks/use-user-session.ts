@@ -3,6 +3,8 @@ import { authClient } from "@/lib/auth-client";
 import { USER_QUERY_STALE_TIME } from "../lib/constants";
 import { queryKeys } from "@/lib/query-keys";
 
+export type UserSession = typeof authClient.$Infer.Session.user;
+
 export function useUserSession() {
   return useQuery({
     queryKey: queryKeys.userSession.all(),
