@@ -7,6 +7,7 @@ import { env } from "@/env";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { organizationAccess } from "@/server/domain/organization-access";
 import { type AuthenticatedUser, requireAuth } from "@/server/utils/membership";
+import { arePaymentsConfigured } from "@/server/utils/missing-credentials";
 import {
   requireOrganizationBillingManagerAccess,
   toOrganizationAccessActor,
@@ -37,7 +38,6 @@ function withSubscriptionOrganization(
 
 export default defineEventHandler(async (event) => {
   const auth = await requireAuth(event);
-  const provider = await ensurePaymentProvider();
 
   const query = getQuery(event);
   const limit = query.limit ? Number(query.limit) : undefined;
@@ -53,6 +53,14 @@ export default defineEventHandler(async (event) => {
   if (env.SUBSCRIPTION_MODE === "organization" && organizationId) {
     await requireOrganizationBillingManagerAccess(auth, organizationId);
   }
+
+  // Without credentials (`nitro dev` only) there is nothing to list: the billing
+  // page opens, and paying says what is missing.
+  if (!arePaymentsConfigured()) {
+    return { provider: env.PAYMENT_PROVIDER, subscriptions: [] };
+  }
+
+  const provider = await ensurePaymentProvider();
   const scopedAuth = withSubscriptionOrganization(auth, organizationId);
 
   // A provider 429 reaches the UI as `provider_rate_limited`, not a generic failure.

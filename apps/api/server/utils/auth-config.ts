@@ -191,6 +191,17 @@ function stringOr(value: unknown, fallback: string): string {
   return typeof value === "string" && value ? value : fallback;
 }
 
+/**
+ * Without email credentials (`nitro dev` only) no magic link can arrive, so the
+ * request fails naming them, for any address. Other failures stay silent.
+ */
+function refuseWithoutEmail(result: unknown): void {
+  const { notConfigured, error } = (result ?? {}) as { notConfigured?: true; error?: string };
+  if (notConfigured) {
+    throw new APIError("SERVICE_UNAVAILABLE", { code: "EMAIL_NOT_CONFIGURED", message: error });
+  }
+}
+
 /** Only production omits Better Auth's OpenAPI schema and reference routes. */
 export function shouldExposeAuthReference(nodeEnv: string | undefined): boolean {
   return nodeEnv !== "production";
@@ -332,11 +343,12 @@ export function createAuth(deps: AuthConfigDeps) {
         // leak does not hand out working links.
         storeToken: "hashed",
         async sendMagicLink({ email, url }) {
-          await deps.sendEmail({
+          const result = await deps.sendEmail({
             type: "magic-link",
             to: email,
             data: { loginUrl: url },
           });
+          refuseWithoutEmail(result);
         },
       }),
       twoFactor({ issuer: deps.appName }),

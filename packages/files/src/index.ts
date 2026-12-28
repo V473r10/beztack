@@ -15,7 +15,7 @@ export {
   type RecordAccess,
   type RecordTypeDeclaration,
   type StorageInstance,
-} from "./declaration";
+} from "./declaration.js";
 export {
   hmacLinkSigner,
   localDiskPrivateStorage,
@@ -24,4 +24,4 @@ export {
   memoryStorage,
   vercelBlobPrivateStorage,
   vercelBlobPublicStorage,
-} from "./storage";
+} from "./storage.js";

@@ -8,7 +8,7 @@ import {
   type LinkSigner,
   type PrivateStorageInstance,
   type PublicStorageInstance,
-} from "./declaration";
+} from "./declaration.js";
 
 /**
  * Public Files on Vercel Blob. Links write once (`allowOverwrite: false`) and

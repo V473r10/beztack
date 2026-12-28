@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   env: { SUBSCRIPTION_MODE: "organization" as "user" | "organization" },
   access: { current: undefined as unknown },
+  missing: { payments: [] as string[], email: [] as string[] },
 }));
 
 vi.mock("h3", () => ({
@@ -17,6 +18,10 @@ vi.mock("h3", () => ({
     return handler;
   },
   getQuery: mocks.getQuery,
+}));
+vi.mock("@beztack/env/credentials", () => ({
+  missingCredentials: mocks.missing,
+  notConfiguredMessage: vi.fn(),
 }));
 vi.mock("@/env", () => ({ env: mocks.env }));
 vi.mock("@/lib/payments", () => ({ ensurePaymentProvider: mocks.ensurePaymentProvider }));
@@ -108,6 +113,28 @@ describe("GET /api/subscriptions (organization mode)", () => {
     signIn("user_operator", "sudo");
 
     await expect(handler({})).resolves.toMatchObject({ subscriptions: [ORG_SUBSCRIPTION] });
+  });
+
+  describe("without payment credentials", () => {
+    beforeEach(() => {
+      mocks.missing.payments = ["POLAR_ACCESS_TOKEN"];
+      return () => {
+        mocks.missing.payments = [];
+      };
+    });
+
+    it("lists nothing and does not ask the provider", async () => {
+      signIn("user_owner");
+
+      await expect(handler({})).resolves.toMatchObject({ subscriptions: [] });
+      expect(mocks.ensurePaymentProvider).not.toHaveBeenCalled();
+    });
+
+    it("still refuses a member who is not a Billing manager", async () => {
+      signIn("user_member");
+
+      expect(await statusOf(handler({}))).toBe(403);
+    });
   });
 
   describe("when the Payment provider rate-limits", () => {

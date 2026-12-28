@@ -15,6 +15,7 @@
   "extends": "./tsconfig.json",
   "include": [
     "server/**/*.ts",
+    "dev-server.ts",
     "env.ts",
     "nitro.config.ts",
     "drizzle.config.ts",

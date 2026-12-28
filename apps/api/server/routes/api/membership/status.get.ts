@@ -4,6 +4,7 @@ import { ensurePaymentProvider } from "@/lib/payments";
 import { organizationAccess } from "@/server/domain/organization-access";
 import { getUserMembershipStatus, requireAuth } from "@/server/utils/membership";
 import { toOrganizationAccessActor } from "@/server/utils/organization-access";
+import { arePaymentsConfigured } from "@/server/utils/missing-credentials";
 import { isProviderUnavailableError } from "@/server/utils/provider-unavailable";
 
 export default defineEventHandler(async (event) => {
@@ -46,7 +47,9 @@ export default defineEventHandler(async (event) => {
 
     // What the configured Payment provider supports, so the UI offers only
     // what will be accepted, without naming the provider.
-    const provider = await ensurePaymentProvider();
+    const paymentCapabilities = arePaymentsConfigured()
+      ? (await ensurePaymentProvider()).capabilities
+      : undefined;
 
     return {
       success: true,
@@ -55,7 +58,7 @@ export default defineEventHandler(async (event) => {
         ...membershipStatus,
         organizationRole: membership?.role ?? null,
         canManageBilling,
-        paymentCapabilities: provider.capabilities,
+        paymentCapabilities,
       },
     };
   } catch (error) {

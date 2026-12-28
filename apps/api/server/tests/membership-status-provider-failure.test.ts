@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getAdminTierOverrideForMembershipTarget: vi.fn(),
   discoverSubscriptionsFromDb: vi.fn(),
   selectResults: [] as unknown[][],
+  missing: { payments: [] as string[], email: [] as string[] },
 }));
 
 vi.mock("h3", () => ({
@@ -24,6 +25,10 @@ vi.mock("h3", () => ({
     return handler;
   },
   getQuery: mocks.getQuery,
+}));
+vi.mock("@beztack/env/credentials", () => ({
+  missingCredentials: mocks.missing,
+  notConfiguredMessage: vi.fn(),
 }));
 vi.mock("@/env", () => ({ env: mocks.env }));
 vi.mock("@/lib/payments", () => ({
@@ -163,5 +168,18 @@ describe("GET /api/membership/status when the Payment provider fails", () => {
     await expect(handler({})).resolves.toMatchObject({
       data: { tier: "free", hasActiveSubscription: false },
     });
+  });
+
+  it("answers free without asking when the project has no payment credentials", async () => {
+    failingProvider(401);
+    mocks.missing.payments = ["POLAR_ACCESS_TOKEN"];
+    mocks.selectResults.push([{ subscriptionTier: null }], [{ email: "owner@example.com" }]);
+
+    const answer = handler({});
+
+    await expect(answer).resolves.toMatchObject({
+      data: { tier: "free", hasActiveSubscription: false },
+    });
+    mocks.missing.payments = [];
   });
 });

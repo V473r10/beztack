@@ -52,7 +52,14 @@ export const env = createEnv({
 });
 
 if (env.VITE_PAYMENT_PROVIDER === "mercadopago" && !env.VITE_MERCADO_PAGO_PUBLIC_KEY) {
-  throw new Error(
-    'Missing required environment variable "VITE_MERCADO_PAGO_PUBLIC_KEY" for PAYMENT_PROVIDER=mercadopago',
-  );
+  const message =
+    'Missing required environment variable "VITE_MERCADO_PAGO_PUBLIC_KEY" for PAYMENT_PROVIDER=mercadopago';
+  // Vite's config loads this file in Node, where there is no import.meta.env.
+  const isDevelopment = import.meta.env
+    ? import.meta.env.DEV === true
+    : process.env.NODE_ENV === "development";
+  if (!isDevelopment) {
+    throw new Error(message);
+  }
+  console.warn(message);
 }

@@ -11,6 +11,7 @@ import {
   type AdminTierOverrideRecord,
   getAdminTierOverrideForMembershipTarget,
 } from "./admin-tier-override";
+import { arePaymentsConfigured } from "./missing-credentials";
 import { providerUnavailableError } from "./provider-unavailable";
 import { mapTier } from "./membership-tier";
 import { discoverSubscriptionsFromDb } from "./subscription-discovery";
@@ -404,7 +405,8 @@ async function getMembershipInfoFromProvider(
     .where(eq(userTable.id, userId))
     .limit(1);
 
-  if (!dbUser?.email) {
+  // Without credentials (`nitro dev` only) nobody can have a Subscription.
+  if (!(dbUser?.email && arePaymentsConfigured())) {
     return {
       tier: "free",
       billingCadence: null,

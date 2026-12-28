@@ -36,6 +36,11 @@ const authSecret = env.BETTER_AUTH_SECRET;
 - Resend: Email service configuration
 - Node: `NODE_ENV`
 
+Under `nitro dev` only, missing payment and email credentials do not stop the
+start. `@beztack/env/credentials` lists them in `missingCredentials`, and the
+feature that needs them says so when it is used. An empty value and the example
+ones count as missing; any other wrong value is still an error.
+
 ### UI (Vite)
 
 For client-side applications using Vite:

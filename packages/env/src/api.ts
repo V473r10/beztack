@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
+import { missingCredentials } from "./credentials.js";
 import { assertDemoSandboxPayments } from "./demo.js";
 import { CURRENCY_CODE_SCHEMA, LOCALE_SCHEMA } from "./regional.js";
 
@@ -26,8 +27,17 @@ const BOOLEAN_FLAG_DEFAULT_TRUE_SCHEMA = z
 
 const PAYMENT_PROVIDERS = ["polar", "mercadopago"] as const;
 
+/** Reported by the feature that needs it instead of stopping `nitro dev`. */
+function isKnownMissing(name: string): boolean {
+  return missingCredentials.payments.includes(name) || missingCredentials.email.includes(name);
+}
+
+function emailCredential(name: string, schema: z.ZodString | z.ZodEmail) {
+  return isKnownMissing(name) ? z.string().default("") : schema;
+}
+
 function assertRequired(name: string, value: string): void {
-  if (!value) {
+  if (!(value || isKnownMissing(name))) {
     throw new Error(
       `Missing required environment variable "${name}" for the selected payment provider`,
     );
@@ -36,14 +46,14 @@ function assertRequired(name: string, value: string): void {
 
 function assertUrl(name: string, value: string): void {
   const parsed = URL_SCHEMA.safeParse(value);
-  if (!parsed.success) {
+  if (value && !parsed.success) {
     throw new Error(`Environment variable "${name}" must be a valid URL`);
   }
 }
 
 function assertUuid(name: string, value: string): void {
   const parsed = UUID_SCHEMA.safeParse(value);
-  if (!parsed.success) {
+  if (!(parsed.success || isKnownMissing(name))) {
     throw new Error(`Environment variable "${name}" must be a valid UUID`);
   }
 }
@@ -92,9 +102,9 @@ export const env = createEnv({
     PAYMENTS_CANCEL_URL: z.string().default(""),
 
     // Resend
-    RESEND_FROM_NAME: z.string().min(1),
-    RESEND_FROM_EMAIL: z.string().email(),
-    RESEND_API_KEY: z.string().min(1),
+    RESEND_FROM_NAME: emailCredential("RESEND_FROM_NAME", z.string().min(1)),
+    RESEND_FROM_EMAIL: emailCredential("RESEND_FROM_EMAIL", z.string().email()),
+    RESEND_API_KEY: emailCredential("RESEND_API_KEY", z.string().min(1)),
 
     // MercadoPago
     MERCADO_PAGO_ACCESS_TOKEN: z.string().default(""),
@@ -179,8 +189,12 @@ const activePaymentProvider = env.PAYMENT_PROVIDER;
 const successUrl = env.PAYMENTS_SUCCESS_URL || env.POLAR_SUCCESS_URL;
 const cancelUrl = env.PAYMENTS_CANCEL_URL || env.POLAR_CANCEL_URL;
 
-assertRequired("PAYMENTS_SUCCESS_URL or POLAR_SUCCESS_URL", successUrl);
-assertRequired("PAYMENTS_CANCEL_URL or POLAR_CANCEL_URL", cancelUrl);
+if (!isKnownMissing("PAYMENTS_SUCCESS_URL")) {
+  assertRequired("PAYMENTS_SUCCESS_URL or POLAR_SUCCESS_URL", successUrl);
+}
+if (!isKnownMissing("PAYMENTS_CANCEL_URL")) {
+  assertRequired("PAYMENTS_CANCEL_URL or POLAR_CANCEL_URL", cancelUrl);
+}
 assertUrl("PAYMENTS_SUCCESS_URL/POLAR_SUCCESS_URL", successUrl);
 assertUrl("PAYMENTS_CANCEL_URL/POLAR_CANCEL_URL", cancelUrl);
 

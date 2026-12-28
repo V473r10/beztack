@@ -10,6 +10,7 @@ import { createPaymentProvider, getPaymentProvider as getCoreProvider } from "@b
 import { env } from "@/env";
 import { withDemoSubscriptions } from "@/server/utils/demo-payment-provider";
 import { createDbDemoSubscriptionStore } from "@/server/utils/demo-subscription-store";
+import { requirePaymentCredentials } from "@/server/utils/missing-credentials";
 
 // Re-export all types from core so existing imports keep working
 export type {
@@ -86,6 +87,7 @@ function getEnvConfig(): Record<string, string> {
  * Initializes lazily on first call using env vars.
  */
 export function getPaymentProvider(): PaymentProviderAdapter {
+  requirePaymentCredentials();
   if (!initialized) {
     const provider = (env.PAYMENT_PROVIDER ?? "polar") as PaymentProviderName;
     // Fire-and-forget async init — the core factory caches the result
@@ -104,6 +106,7 @@ export function getPaymentProvider(): PaymentProviderAdapter {
  * this awaits initialization so the adapter is guaranteed ready.
  */
 export async function ensurePaymentProvider(): Promise<PaymentProviderAdapter> {
+  requirePaymentCredentials();
   if (!initialized) {
     const provider = (env.PAYMENT_PROVIDER ?? "polar") as PaymentProviderName;
     await createPaymentProvider(provider, getEnvConfig());

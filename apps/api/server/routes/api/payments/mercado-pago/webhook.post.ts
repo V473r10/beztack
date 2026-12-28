@@ -6,6 +6,7 @@
 import { createMercadoPagoClient, type WebhookPayload } from "@beztack/mercadopago/server";
 import { createError, defineEventHandler, getHeader, readBody } from "h3";
 import { env } from "@/env";
+import { requirePaymentCredentials } from "@/server/utils/missing-credentials";
 import {
   createMercadoPagoProjectionEventEnvelope,
   getDefaultSubscriptionProjectionDependencies,
@@ -19,6 +20,7 @@ const mp = createMercadoPagoClient({
 });
 
 export default defineEventHandler(async (event) => {
+  requirePaymentCredentials();
   const body = await readBody<WebhookPayload>(event);
   const xSignature = getHeader(event, "x-signature");
   const xRequestId = getHeader(event, "x-request-id");

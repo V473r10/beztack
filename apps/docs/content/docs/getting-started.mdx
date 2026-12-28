@@ -56,11 +56,17 @@ cp apps/docs/.env.example apps/docs/.env
 
 ### 2. Configure Required Variables
 
-Open the `.env` files in each app directory and set the required variables.
-At minimum, configure the database, `BETTER_AUTH_SECRET`, `APP_NAME`,
-`DEFAULT_CURRENCY`, `DEFAULT_LOCALE`, the Resend settings, and the credentials
-of the payment provider you plan to use (Polar or Mercado Pago, selected with
-`PAYMENT_PROVIDER`).
+In `apps/api/.env`, set `DATABASE_URL` and `BETTER_AUTH_SECRET`
+(`openssl rand -base64 32`). The CLI already wrote the currency and the locale;
+in a clone of Beztack, set `DEFAULT_CURRENCY` and `DEFAULT_LOCALE` there, and
+`VITE_DEFAULT_CURRENCY` and `VITE_DEFAULT_LOCALE` in `apps/ui/.env`.
+
+That is enough for `pnpm dev`. Payments and email stay off while their
+credentials are empty or still the example values: the API log names the missing
+ones when it starts, and so does each feature that needs them. To turn them on,
+set the Resend variables and those of your payment provider (Polar or Mercado
+Pago, selected with `PAYMENT_PROVIDER`). A build and a production server refuse
+to start without them.
 
 ### 3. Initialize the Database
 
