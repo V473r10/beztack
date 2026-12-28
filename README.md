@@ -35,8 +35,9 @@ pnpm install
 cp apps/api/.env.example apps/api/.env
 cp apps/ui/.env.example apps/ui/.env
 cp apps/docs/.env.example apps/docs/.env
-# Edit them: at least DATABASE_URL, BETTER_AUTH_SECRET, APP_NAME, DEFAULT_CURRENCY,
-# DEFAULT_LOCALE and the credentials of your payment provider
+# Edit apps/api/.env: DATABASE_URL, and BETTER_AUTH_SECRET (openssl rand -base64 32).
+# Only in a clone, where the CLI did not write them: DEFAULT_CURRENCY and DEFAULT_LOCALE
+# in apps/api/.env, VITE_DEFAULT_CURRENCY and VITE_DEFAULT_LOCALE in apps/ui/.env
 
 # Create the database tables
 pnpm db:migrate
@@ -44,6 +45,8 @@ pnpm db:migrate
 # Start the UI (5173), API (3000) and docs (3002)
 pnpm dev
 ```
+
+That is enough to sign up. Payments and email stay off until you replace the example credentials: `pnpm dev` names the missing ones, and so does each feature that needs them. A build or a production server refuses to start without them.
 
 `pnpm create beztack` runs the `beztack` CLI, which clones this repository and applies your answers. Its closing "Next steps" message prints `pnpm run push`, which is not a script in this repo. Use `pnpm db:migrate`, or `pnpm db:push` to sync the schema without migration files.
 
@@ -232,7 +235,7 @@ npx nx affected -t build
 
 ## Environment Variables
 
-Each app has its own `.env.example`: `apps/api/.env.example`, `apps/ui/.env.example` and `apps/docs/.env.example`. The API refuses to start without the required ones. The main ones:
+Each app has its own `.env.example`: `apps/api/.env.example`, `apps/ui/.env.example` and `apps/docs/.env.example`. The API refuses to start without the required ones; only `pnpm dev` starts without the payment and email credentials. The main ones:
 
 ```bash
 # Database and auth

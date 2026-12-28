@@ -81,6 +81,14 @@ jobs:
           pnpm exec vp test run \
             --reporter=github-actions \
             --reporter=default
+      # A fresh project: `pnpm dev` with .env.example, on a database of its own.
+      - name: Fresh project starts
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/fresh_start
+        run: |
+          psql "$TEST_DATABASE_URL" -c "create database fresh_start"
+          pnpm db:migrate
+          pnpm --filter @beztack/api exec tsx scripts/check-fresh-start.mts
 
   test-ui:
     name: Test apps/ui
