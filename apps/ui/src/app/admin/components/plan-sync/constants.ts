@@ -9,9 +9,6 @@ export const TIER_OPTIONS = [
   { value: "custom", label: "Custom" },
 ];
 
-/** Tiers a plan can really give. "Custom" gives nothing, so no plan is imported or corrected to it. */
-export const KNOWN_TIER_OPTIONS = TIER_OPTIONS.filter((tier) => tier.value !== "custom");
-
 /** Read after "Not for sale: ". */
 export const SALE_BLOCKER_TEXT: Record<SaleBlocker, string> = {
   not_imported: "import it to sell it.",

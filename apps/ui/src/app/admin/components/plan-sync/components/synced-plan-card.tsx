@@ -13,7 +13,7 @@ import { formatPrice } from "@/lib/format";
 import { SALE_BLOCKER_TEXT } from "../constants";
 import { getPlanDisplayName } from "../helpers";
 import { useDeletePlanMutation, useImportMutation, useSyncMutation } from "../hooks";
-import type { SaleBlocker, SyncedPlanView } from "../types";
+import type { SaleBlocker, SyncedPlanView, TierChoice } from "../types";
 import { DiffTable } from "./diff-table";
 import { PlanEditCard } from "./plan-edit-card";
 import { SyncStatusBadge } from "./sync-status-badge";
@@ -36,11 +36,13 @@ function SaleBlockerNote({ blocker }: { blocker: SaleBlocker | null }) {
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Card renders different layouts per sync status
 export function SyncedPlanCard({
   view,
+  tiers,
   isEditing,
   onStartEdit,
   onCancelEdit,
 }: {
   view: SyncedPlanView;
+  tiers: TierChoice[];
   isEditing: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
@@ -158,7 +160,7 @@ export function SyncedPlanCard({
             </div>
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t bg-muted/10 pt-4">
-            <TierSelect onChange={setImportTier} value={importTier} />
+            <TierSelect onChange={setImportTier} tiers={tiers} value={importTier} />
             <Button
               className="gap-1.5"
               disabled={importMutation.isPending || !importTier}
@@ -236,7 +238,7 @@ export function SyncedPlanCard({
             >
               ID: {view.localPlan.id}
             </div>
-            <TierCorrection plan={view.localPlan} />
+            <TierCorrection plan={view.localPlan} tiers={tiers} />
             <div className="text-muted-foreground text-xs">
               Resolve differences above to edit the rest
             </div>

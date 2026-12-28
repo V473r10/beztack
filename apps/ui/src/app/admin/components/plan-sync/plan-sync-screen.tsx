@@ -178,6 +178,7 @@ export function PlanSyncScreen() {
                   setEditingPlanId(view.localPlan.id);
                 }
               }}
+              tiers={data?.tiers ?? []}
               view={view}
             />
           );

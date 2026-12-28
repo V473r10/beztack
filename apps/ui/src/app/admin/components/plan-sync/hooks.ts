@@ -5,13 +5,13 @@ import { adminApi, adminUrl } from "@/lib/admin-api";
 import { requestJson } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { quotaChangePreview } from "./helpers";
-import type { QuotaChangePreview, SyncedPlanView } from "./types";
+import type { QuotaChangePreview, SyncedPlanView, TierChoice } from "./types";
 
 export function useSyncStatusQuery() {
   return useQuery({
     queryKey: queryKeys.admin.plansSync(),
     queryFn: async () => {
-      return requestJson<{ plans: SyncedPlanView[]; provider: string }>(
+      return requestJson<{ plans: SyncedPlanView[]; provider: string; tiers: TierChoice[] }>(
         adminUrl(adminApi.planSyncStatus),
       );
     },

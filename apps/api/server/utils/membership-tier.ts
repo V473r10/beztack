@@ -1,11 +1,11 @@
+import { BASE_TIERS } from "@beztack/db/plan-catalog";
 import type { MembershipTier } from "./membership";
 
-/** The tier ids of the Pricing catalog (`packages/db/src/plan-catalog.ts`). */
-const CATALOG_TIERS = ["free", "basic", "pro", "ultimate"] as const;
-
-export type CatalogTier = (typeof CATALOG_TIERS)[number];
-
-/** The Membership a plan's tier (or a product's name) gives. Anything unknown is Free. */
+/**
+ * The Membership a plan's tier (or a product's name) gives. Anything unknown is
+ * Free, and checkout sells no Free plan: a project that adds a tier to
+ * `plan-catalog.ts` must map it here to sell it.
+ */
 export function mapTier(value: string | undefined): MembershipTier {
   const normalized = value?.trim().toLowerCase() ?? "";
 
@@ -30,13 +30,16 @@ export function grantsMembership(tier: unknown): tier is string {
 }
 
 /**
- * The catalog tier with exactly this id, ignoring case and outer spaces, or
- * null. Stricter than `mapTier`, which would read a tier into a product name.
+ * The tier of `plan-catalog.ts` with exactly this id, ignoring case and outer
+ * spaces, or null. Stricter than `mapTier`, which would read a tier into a product name.
  */
-export function knownTier(value: unknown): CatalogTier | null {
+export function knownTier(value: unknown): string | null {
   if (typeof value !== "string") {
     return null;
   }
   const normalized = value.trim().toLowerCase();
-  return CATALOG_TIERS.find((tier) => tier === normalized) ?? null;
+  return (
+    BASE_TIERS.find((tier) => tier.canonicalTierId.toLowerCase() === normalized)?.canonicalTierId ??
+    null
+  );
 }

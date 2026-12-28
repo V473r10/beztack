@@ -53,6 +53,9 @@ export type SaleBlocker =
   | "unsupported_interval"
   | "coming_soon";
 
+/** A tier of the project's plan catalog, as the API lists it. */
+export type TierChoice = { id: string; name: string };
+
 export type SyncedPlanView = {
   localPlan: DbPlan | null;
   remoteProduct: Product | null;

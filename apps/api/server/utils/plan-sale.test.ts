@@ -1,3 +1,4 @@
+import { BASE_TIERS } from "@beztack/db/plan-catalog";
 import { describe, expect, it } from "vitest";
 import { grantsMembership, knownTier } from "./membership-tier";
 import { type SaleBlocker, planSaleBlocker } from "./plan-sale";
@@ -69,6 +70,17 @@ describe("tiers", () => {
 
   it.each(["free", "custom", "gold", "", undefined, 3])("%s grants nothing", (tier) => {
     expect(grantsMembership(tier)).toBe(false);
+  });
+
+  it("knows a tier the project added to its catalog", () => {
+    const [free] = BASE_TIERS;
+    BASE_TIERS.push({ ...free, canonicalTierId: "gold" } as (typeof BASE_TIERS)[number]);
+    try {
+      expect(knownTier("Gold")).toBe("gold");
+    } finally {
+      BASE_TIERS.pop();
+    }
+    expect(knownTier("Gold")).toBeNull();
   });
 
   it("knows only the catalog's tiers, by their exact name", () => {

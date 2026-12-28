@@ -250,6 +250,12 @@ const basicMonthlyPlan = {
 
 export const syncStatus = {
   provider: "polar",
+  tiers: [
+    { id: "free", name: "Free" },
+    { id: "basic", name: "Basic" },
+    { id: "pro", name: "Pro" },
+    { id: "ultimate", name: "Ultimate" },
+  ],
   plans: [
     {
       localPlan: basicMonthlyPlan,

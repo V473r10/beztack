@@ -2,6 +2,7 @@
  * GET /api/auth/admin/plans/sync-status — Compare DB plans with remote provider products
  */
 import { db, plan } from "@beztack/db";
+import { BASE_TIERS } from "@beztack/db/plan-catalog";
 import { defineEventHandler } from "h3";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { buildSyncView } from "@/lib/payments/sync";
@@ -26,5 +27,8 @@ export default defineEventHandler(async (event) => {
     remoteTier: knownTier(view.remoteProduct?.metadata?.tier),
   }));
 
-  return { plans, provider: adapter.provider };
+  // The tiers a plan can be imported with or corrected to.
+  const tiers = BASE_TIERS.map((tier) => ({ id: tier.canonicalTierId, name: tier.displayName }));
+
+  return { plans, provider: adapter.provider, tiers };
 });

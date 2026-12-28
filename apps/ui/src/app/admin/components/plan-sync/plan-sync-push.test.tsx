@@ -69,6 +69,7 @@ describe("Plan Sync pushes prices to the payment provider", () => {
         isEditing={false}
         onCancelEdit={() => {}}
         onStartEdit={() => {}}
+        tiers={[{ id: "pro", name: "Pro" }]}
         view={view}
       />,
     );
@@ -123,6 +124,7 @@ describe("Plan Sync imports a product with a tier", () => {
         isEditing={false}
         onCancelEdit={() => {}}
         onStartEdit={() => {}}
+        tiers={[{ id: "pro", name: "Pro" }]}
         view={view}
       />,
     );

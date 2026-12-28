@@ -5,26 +5,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { KNOWN_TIER_OPTIONS } from "../constants";
+import type { TierChoice } from "../types";
 
-/** Chooses the tier a plan gives. Starts empty when `value` is not a tier buyers can get. */
+/** Chooses the tier a plan gives. Starts empty when `value` is not one of `tiers`. */
 export function TierSelect({
+  tiers,
   value,
   onChange,
 }: {
+  tiers: TierChoice[];
   value: string | null;
   onChange: (tier: string) => void;
 }) {
-  const known = KNOWN_TIER_OPTIONS.some((tier) => tier.value === value);
+  const known = tiers.some((tier) => tier.id === value);
   return (
     <Select onValueChange={onChange} value={known && value ? value : ""}>
       <SelectTrigger aria-label="Tier" size="sm">
         <SelectValue placeholder="Choose the tier" />
       </SelectTrigger>
       <SelectContent>
-        {KNOWN_TIER_OPTIONS.map((tier) => (
-          <SelectItem key={tier.value} value={tier.value}>
-            {tier.label}
+        {tiers.map((tier) => (
+          <SelectItem key={tier.id} value={tier.id}>
+            {tier.name}
           </SelectItem>
         ))}
       </SelectContent>
