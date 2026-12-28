@@ -1,8 +1,8 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { glob } from "glob";
-import pc from "picocolors";
 import { modules } from "./modules.js";
+import { removeModuleCode } from "./remove-module-code.js";
 import { getNxProjectsRootsForModule } from "./utils/get-nx-project-roots.js";
 import { removeDepsFromPackageJson } from "./utils/remove-deps.js";
 import { getWorkspaceRoot } from "./utils/workspace.js";
@@ -11,7 +11,11 @@ interface RemoveModuleOptions {
   skipInstall?: boolean; // Reserved for future use
 }
 
-export async function removeModule(name: string, _options: RemoveModuleOptions = {}) {
+/** Returns the files it changed, besides each package.json. */
+export async function removeModule(
+  name: string,
+  _options: RemoveModuleOptions = {},
+): Promise<string[]> {
   const mod = modules.find((m) => m.name === name);
   if (!mod) {
     throw new Error(`Unknown module: ${name}`);
@@ -22,17 +26,18 @@ export async function removeModule(name: string, _options: RemoveModuleOptions =
 
   const workspaceRoot = getWorkspaceRoot();
 
-  // 1. Remove package directory
+  // 1. Remove the code that uses it. First, because it stops when it cannot.
+  const changed = await removeModuleCode(workspaceRoot, mod);
+
+  // 2. Remove package directory
   await removePackageDir(workspaceRoot, mod.packageDir);
 
-  // 2. Clean package.json from affected Nx projects
+  // 3. Clean package.json from affected Nx projects
   await cleanProjectDependencies(mod);
 
-  // 3. Remove related files
+  // 4. Remove related files
   await removeModuleFiles(workspaceRoot, mod.fileGlobs);
-
-  // 4. Run codemods
-  await runCodemods(mod.codemods);
+  return changed;
 }
 
 async function removePackageDir(workspaceRoot: string, packageDir?: string): Promise<void> {
@@ -72,22 +77,6 @@ async function removeModuleFiles(workspaceRoot: string, fileGlobs?: string[]): P
         recursive: true,
         force: true,
       });
-    }
-  }
-}
-
-async function runCodemods(codemods?: string[]): Promise<void> {
-  if (!codemods?.length) {
-    return;
-  }
-
-  for (const codemod of codemods) {
-    try {
-      const { run } = await import(`./codemods/${codemod}.js`);
-      await run();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(pc.yellow(`Warning: Failed to run codemod ${codemod}: ${message}\n`));
     }
   }
 }

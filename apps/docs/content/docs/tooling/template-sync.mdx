@@ -119,6 +119,10 @@ out which modules it has, writes the list, and explains each decision in the rep
 if one is wrong. Leaving a module out never removes a file or a dependency you have. To bring one in, take it
 off the list and apply again, then add its routes and imports yourself.
 
+Version 0.1.0 left the code that used those modules, so the project did not typecheck. After its
+first update, run `beztack init` with the modules you do have, for example
+`pnpm dlx beztack@0.2.0 init --modules email`. It removes that code, or stops and names the place.
+
 ### First update of a project made by 0.1.0
 
 1. Commit everything, then run `template plan` without `--offline`, and read the report. This record

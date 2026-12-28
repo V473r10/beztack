@@ -1,5 +1,17 @@
+import { EMAIL_STAND_IN } from "./email-stand-in.js";
+
 export type AppName = "api" | "ui" | "docs";
 export type PaymentProvider = "polar" | "mercadopago";
+
+/** A small file that takes the place of a removed package. */
+export interface StandIn {
+  /** The package it replaces. */
+  replaces: string;
+  path: string;
+  /** How the app imports it. */
+  specifier: string;
+  content: string;
+}
 
 export interface ModuleDefinition {
   name: string; // 'auth', 'payments', etc.
@@ -10,7 +22,8 @@ export interface ModuleDefinition {
   npmDeps?: string[]; // deps to remove from package.json
   nxProjects?: string[]; // Nx projects affected
   fileGlobs?: string[]; // files to delete when removing module
-  codemods?: string[]; // codemods to execute
+  wrappers?: string[]; // components around the app that are safe to take off
+  standIn?: StandIn; // for a package the core cannot do without
   hasApiModule?: boolean; // has apps/api/server/modules/{name}/
   hasUiFeature?: boolean; // has apps/ui/src/features/{name}/
 }
@@ -45,37 +58,30 @@ export const modules: ModuleDefinition[] = [
     nxProjects: ["api", "ui"],
     hasApiModule: true,
     hasUiFeature: true,
-    npmDeps: [
-      "@polar-sh/sdk",
-      "@polar-sh/better-auth",
-      "@beztack/mercadopago",
-      "@mercadopago/sdk-react",
-      "mercadopago",
-    ],
+    // Membership decides who can do what, so its code and the payment packages it
+    // reads stay. What goes is what charges: pages, checkout, plan changes, webhooks.
+    npmDeps: ["@mercadopago/sdk-react", "mercadopago"],
     fileGlobs: [
       "apps/api/server/modules/payments/**/*",
       "apps/api/server/routes/api/subscriptions/**/*",
       "apps/api/server/routes/api/polar/**/*",
       "apps/api/server/routes/api/payments/mercado-pago/**/*",
-      "apps/api/lib/payments/**/*",
-      "apps/api/lib/webhooks.ts",
-      "apps/api/server/utils/mercadopago.ts",
-      "apps/api/server/utils/payment-events.ts",
+      "apps/api/server/tests/money-end-to-end.db.test.ts",
+      "apps/api/server/tests/plan-change-*.test.ts",
+      "apps/api/server/tests/subscriptions-*.test.ts",
       "apps/ui/src/features/payments/**/*",
       "apps/ui/src/app/billing/**/*",
-      "apps/ui/src/components/payments/**/*",
-      "apps/ui/src/contexts/membership-context.tsx",
-      "apps/ui/src/hooks/use-subscriptions.ts",
-      "apps/ui/src/hooks/use-polar-products.tsx",
-      "apps/ui/src/hooks/use-pricing-tiers.tsx",
-      "apps/ui/src/hooks/use-subscription-details.ts",
-      "apps/ui/src/hooks/use-payment-events.ts",
-      "apps/ui/src/types/membership.ts",
-      "apps/ui/src/types/polar-pricing.ts",
-      "apps/ui/src/types/pricing.ts",
       "apps/ui/src/app/examples/mercado-pago-demo.tsx",
+      "apps/ui/src/components/payments/**/*",
+      "apps/ui/src/hooks/use-payment-events.ts",
+      "apps/ui/src/hooks/use-polar-products.tsx",
+      "apps/ui/src/hooks/use-subscription-details.test.ts",
+      "apps/ui/src/hooks/use-subscription-details.ts",
+      "apps/ui/src/hooks/use-subscriptions.test.ts",
+      "apps/ui/src/hooks/use-subscriptions.ts",
+      "apps/ui/src/lib/money-surfaces.test.tsx",
+      "apps/ui/src/types/polar-pricing.ts",
     ],
-    codemods: ["remove-payments-imports"],
   },
   {
     name: "email",
@@ -88,7 +94,7 @@ export const modules: ModuleDefinition[] = [
     hasApiModule: true,
     hasUiFeature: false,
     fileGlobs: ["apps/api/server/modules/email/**/*", "apps/api/server/routes/api/email/**/*"],
-    codemods: ["remove-email-imports"],
+    standIn: EMAIL_STAND_IN,
   },
   {
     name: "ai",
@@ -105,7 +111,6 @@ export const modules: ModuleDefinition[] = [
       "apps/ui/src/features/ai/**/*",
       "apps/ui/src/app/ai/**/*",
     ],
-    codemods: ["remove-ai-imports"],
   },
   {
     name: "ocr",
@@ -122,7 +127,6 @@ export const modules: ModuleDefinition[] = [
       "apps/ui/src/features/ocr/**/*",
       "apps/ui/src/app/ocr/**/*",
     ],
-    codemods: ["remove-ocr-imports"],
   },
   {
     name: "state",
@@ -131,10 +135,10 @@ export const modules: ModuleDefinition[] = [
     required: false,
     packageDir: "packages/state",
     npmDeps: ["@beztack/state", "nuqs"],
+    wrappers: ["NuqsAdapter"],
     nxProjects: ["ui", "docs"],
     hasApiModule: false,
     hasUiFeature: true,
     fileGlobs: ["apps/ui/src/features/state/**/*", "apps/ui/src/app/examples/nuqs-demo.tsx"],
-    codemods: ["remove-state-imports"],
   },
 ];

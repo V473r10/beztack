@@ -1,6 +1,6 @@
 import { type ModuleDefinition, modules, PAYMENT_PROVIDER_FILES } from "../../modules.js";
 import { matchesGlob } from "./ownership.js";
-import { hasDependency, withoutDependencies } from "./package-json.js";
+import { hasDependency, isPackageJson, withoutDependencies } from "./package-json.js";
 
 interface OptionalPart {
   /** A module, or one payment provider as `payments:<provider>`. */
@@ -107,11 +107,41 @@ export function findExcludedModule(path: string, excluded: string[]): string | u
 }
 
 /**
- * The Template's file as the project would get it: without the dependencies of
- * left-out modules, except those the project has. Leaving a module out only
- * stops additions.
+ * The text of a Template's file as a project gets it, from `create` and from
+ * every update. Both record this text, so what differs is not a change of theirs.
  */
-export function withoutExcludedDependencies(
+export function asProjectGetsIt(
+  path: string,
+  content: string,
+  excluded: string[],
+  mine?: string,
+): string {
+  if (path === "nx.json") {
+    // Beztack's own workspace in Nx Cloud, which would get the project's logs.
+    return content.replace(/^[ \t]*"nxCloudId":\s*"[^"]*",?\r?\n/m, "");
+  }
+  if (isPackageJson(path)) {
+    return withoutExcludedDependencies(path, content, excluded, mine);
+  }
+  if (/^apps\/api\/.*\.tsx?$/.test(path)) {
+    return modules
+      .filter((module) => excluded.includes(module.name))
+      .reduce(
+        (text, { standIn }) =>
+          standIn
+            ? text.replaceAll(`from "${standIn.replaces}"`, `from "${standIn.specifier}"`)
+            : text,
+        content,
+      );
+  }
+  return content;
+}
+
+/**
+ * Without the dependencies of left-out modules, except those the project has.
+ * Leaving a module out only stops additions.
+ */
+function withoutExcludedDependencies(
   path: string,
   content: string,
   excluded: string[],
