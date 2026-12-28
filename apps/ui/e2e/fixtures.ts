@@ -4,7 +4,8 @@
  */
 
 const NOW = "2026-11-01T12:00:00.000Z";
-const RENEWAL = "2026-12-01T12:00:00.000Z";
+/** Later than any day this runs: a date that passes changes what the pages say. */
+const RENEWAL = "2099-12-01T12:00:00.000Z";
 
 export const adminUser = {
   id: "user_admin",
@@ -28,7 +29,7 @@ export const session = {
   id: "session_1",
   userId: adminUser.id,
   token: "e2e-session-token",
-  expiresAt: "2027-11-01T12:00:00.000Z",
+  expiresAt: RENEWAL,
   ipAddress: "127.0.0.1",
   userAgent: "playwright",
   activeOrganizationId: "org_1",
@@ -197,22 +198,31 @@ export const planChangePreview = {
   firstPayment: { amount: 8450, credit: 1450, currency: "USD", fullAmount: 9900 },
 };
 
-export const subscriptions = {
-  provider: "polar",
-  subscriptions: [
-    {
-      id: "sub_1",
-      status: "active",
-      productId: "prod_pro_month",
-      productName: "Pro - Monthly",
-      customerId: "cus_1",
-      customerEmail: adminUser.email,
-      currentPeriodStart: NOW,
-      currentPeriodEnd: RENEWAL,
-      cancelAtPeriodEnd: false,
-      createdAt: NOW,
-    },
-  ],
+export const subscription = {
+  id: "sub_1",
+  status: "active",
+  productId: "prod_pro_month",
+  productName: "Pro - Monthly",
+  customerId: "cus_1",
+  customerEmail: adminUser.email,
+  currentPeriodStart: NOW,
+  currentPeriodEnd: RENEWAL,
+  cancelAtPeriodEnd: false,
+  createdAt: NOW,
+};
+
+/** `GET /api/subscriptions/plan-change/pending`: a Downgrade from Pro to Basic at renewal. */
+export const pendingDowngrade = {
+  id: "ppc_pending",
+  direction: "downgrade",
+  effectiveAt: RENEWAL,
+  subscriptionId: subscription.id,
+  targetPlan: {
+    id: "polar_basic_month",
+    tierId: "basic",
+    billingCadence: "monthly",
+    price: { amount: 900, currency: "USD" },
+  },
 };
 
 export const metrics = {

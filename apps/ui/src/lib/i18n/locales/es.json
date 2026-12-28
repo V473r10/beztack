@@ -476,30 +476,46 @@
       "portalOnlyPolar": "El portal de facturación solo está disponible con Polar.",
       "portalUnavailable": "El portal de facturación no está disponible."
     },
+    "plan": {
+      "status": {
+        "adminOverride": "Definido por un admin",
+        "free": "Sin suscripción",
+        "noSubscription": "Sin suscripción activa",
+        "active": "Activo",
+        "trialing": "En prueba",
+        "canceling": "Se cancela",
+        "canceledWithAccess": "Cancelado, sigue activo",
+        "canceled": "Cancelado",
+        "past_due": "Pago vencido",
+        "paused": "Pausado",
+        "pending": "Pendiente",
+        "inactive": "Inactivo",
+        "unknown": "Estado desconocido"
+      },
+      "date": {
+        "renews": "Se renueva el {{date}}",
+        "planUntil": "Plan actual hasta el {{date}}",
+        "trialEnds": "La prueba termina el {{date}}",
+        "endsOn": "Termina el {{date}}. No se renueva.",
+        "accessUntil": "Mantenés el acceso hasta el {{date}}",
+        "periodEnds": "El período actual termina el {{date}}",
+        "ended": "El último período terminó el {{date}}"
+      }
+    },
     "dashboard": {
       "currentPlan": "Plan actual",
-      "currentPlanDescription": "Administrá tu suscripción y tus preferencias de facturación",
-      "noActiveSubscription": "Sin suscripción activa",
       "noActiveSubscriptions": "No hay suscripciones activas",
       "manageBilling": "Administrar facturación",
       "manageBillingError": "Hubo un error al administrar tu facturación",
       "changePlan": "Cambiar de plan",
       "choosePlan": "Elegir un plan",
       "tabs": {
-        "usage": "Uso",
         "subscriptions": "Suscripciones",
         "orders": "Pedidos"
       },
       "subscription": {
         "title": "Suscripción",
         "planName": "Plan {{tier}}",
-        "active": "Suscripción activa",
-        "unknown": "Suscripción desconocida",
-        "statusActive": "Activa",
-        "statusCanceledUntil": "Cancelada (activa hasta el {{date}})",
-        "statusCanceled": "Cancelada",
-        "graceNotice": "Tu suscripción está cancelada pero sigue activa hasta el {{date}}. Podés reactivarla cuando quieras antes de esa fecha.",
-        "nextBilling": "Próximo cobro",
         "started": "Inicio",
         "manage": "Administrar",
         "upgrade": "Mejorar"
@@ -531,7 +547,8 @@
       "hintExceeded": "Mejorá tu plan para recuperar todas las funciones",
       "hintNear": "Considerá mejorar tu plan para evitar interrupciones del servicio",
       "upgradePlan": "Mejorar plan",
-      "enterpriseUnlimited": "El plan Enterprise incluye uso ilimitado en todas las métricas"
+      "enterpriseUnlimited": "El plan Enterprise incluye uso ilimitado en todas las métricas",
+      "notMeasured": "Sin medir"
     },
     "upgradeDialog": {
       "noChangesTitle": "No hay cambios de plan disponibles",
@@ -1087,14 +1104,7 @@
       "basic": "Básico",
       "pro": "Pro",
       "ultimate": "Ultimate"
-    },
-    "status": {
-      "active": "Activa",
-      "inactive": "Inactiva",
-      "expired": "Vencida"
-    },
-    "renews": "Se renueva el {{date}}",
-    "keepsUntil": "Mantenés tu membresía hasta el {{date}}"
+    }
   },
   "demo": {
     "banner": {

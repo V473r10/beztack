@@ -1,7 +1,6 @@
 import { hasAuthRole } from "@beztack/auth";
 import { CalendarClock, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { CreateOrganizationDialog } from "@/components/organizations/create-organization-dialog";
@@ -17,6 +16,7 @@ import { useMembership } from "@/contexts/membership-context";
 import { env } from "@/env";
 import { useActiveOrganization, useOrganizationMembers } from "@/hooks/use-organizations";
 import { usePendingPlanChange } from "@/hooks/use-pending-plan-change";
+import { type PlanStatus, planStatusOf, tierName } from "@/lib/current-plan";
 import { formatDate, formatPrice } from "@/lib/format";
 import { getInitials } from "@/lib/initials";
 import type { OrganizationMember } from "@/lib/organization-types";
@@ -25,40 +25,20 @@ import { TOUR_STEP_IDS } from "@/lib/tour-constants";
 const TOUR_OPEN_DELAY = 100;
 const MEMBERS_SHOWN = 5;
 const PERCENT = 100;
-const KNOWN_STATUSES = ["active", "inactive", "pending", "canceled", "paused", "past_due"];
+/** Statuses Home has no words of its own for yet (BZ-186): it keeps showing the closest one. */
+const HOME_STATUS: Partial<Record<PlanStatus, PlanStatus>> = {
+  trialing: "active",
+  canceledWithAccess: "canceled",
+  noSubscription: "active",
+  unknown: "active",
+};
 
 type Cadence = "monthly" | "yearly";
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-/** The tier's name in the user's language; an unknown tier keeps the given fallback. */
-function tierName(t: TFunction, tierId: string, fallback?: string): string {
-  return t(`membership.tiers.${tierId}`, { defaultValue: fallback ?? capitalize(tierId) });
-}
 
 /** A plan limit of -1, or no limit at all, means the plan does not cap the number. */
 function seatLimitOf(limits: Record<string, number> | undefined): number | null {
   const limit = limits?.users;
   return typeof limit === "number" && limit >= 0 ? limit : null;
-}
-
-function planStatusOf(args: {
-  isFree: boolean;
-  hasAdminOverride: boolean;
-  subscription: { status: string; cancelAtPeriodEnd?: boolean } | null;
-}): string {
-  if (args.hasAdminOverride) {
-    return "adminOverride";
-  }
-  if (args.subscription) {
-    if (args.subscription.cancelAtPeriodEnd) {
-      return "canceling";
-    }
-    return KNOWN_STATUSES.includes(args.subscription.status) ? args.subscription.status : "active";
-  }
-  return args.isFree ? "free" : "active";
 }
 
 function HomeSkeleton() {
@@ -215,11 +195,12 @@ function HomeBody() {
   const isFree = currentTier === "free";
   const cadence: Cadence | null = membership.billingCadence;
   const planPrice = cadence ? (tierConfig?.price[cadence] ?? 0) : 0;
-  const status = planStatusOf({
+  const planStatus = planStatusOf({
     isFree,
     hasAdminOverride: membership.adminTierOverride !== null,
     subscription: activeSubscription,
   });
+  const status = HOME_STATUS[planStatus] ?? planStatus;
   const periodEnd = activeSubscription?.currentPeriodEnd;
 
   const seatLimit = seatLimitOf(tierConfig?.limits);
