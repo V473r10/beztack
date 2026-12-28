@@ -449,7 +449,7 @@ importers:
         version: 7.0.170(zod@4.6.7)
       typescript:
         specifier: ^5
-        version: 5.8.3
+        version: 5.9.3
 
   packages/auth:
     devDependencies:
@@ -595,7 +595,7 @@ importers:
         version: 6.0.1
       typescript:
         specifier: ^5
-        version: 5.8.3
+        version: 5.9.3
 
   packages/payments/core:
     dependencies:

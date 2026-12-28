@@ -6,7 +6,6 @@
  */
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { parseEnv } from "node:util";
 
@@ -14,32 +13,23 @@ const START_TIMEOUT_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const RETRY_MS = 500;
 
+const port = process.env.CHECK_PORT ?? "3999";
+const origin = `http://localhost:${port}`;
+
 const apiDirectory = resolve(import.meta.dirname, "..");
 
 type Answer = { status: number; body: string };
-
-function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer().once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => done(typeof address === "object" && address ? address.port : 0));
-    });
-  });
-}
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error("Set DATABASE_URL to a migrated throwaway database");
 }
 
-const port = await freePort();
-const origin = `http://localhost:${port}`;
 const example = parseEnv(await readFile(resolve(apiDirectory, ".env.example"), "utf8"));
 
 let log = "";
 // These win over a local .env, whose credentials this check must not use.
-const api = spawn("pnpm", ["dev", "--port", String(port)], {
+const api = spawn("pnpm", ["dev", "--port", port], {
   cwd: apiDirectory,
   detached: true,
   env: {
@@ -108,7 +98,7 @@ try {
     await request("/api/auth/sign-in/magic-link", {
       method: "POST",
       headers: { "content-type": "application/json", origin: example.APP_URL ?? "" },
-      body: JSON.stringify({ email: "visitor@example.test" }),
+      body: JSON.stringify({ email: `visitor-${Date.now()}@example.test` }),
     }),
     503,
     "RESEND_API_KEY",
