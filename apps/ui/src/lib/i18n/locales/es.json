@@ -1073,8 +1073,7 @@
       "cancelConfirm": "¿Seguro que querés cancelar la invitación de {{email}}? No va a poder unirse con este enlace.",
       "keep": "No, mantenerla",
       "cancelAction": "Sí, cancelar invitación",
-      "userEmptyTitle": "No hay invitaciones pendientes",
-      "userEmptyDescription": "Por ahora no tenés invitaciones pendientes a organizaciones.",
+      "userEmptyDescription": "No tenés invitaciones pendientes.",
       "userTitle": "Invitaciones a organizaciones ({{count}})",
       "userDescription": "Te invitaron a unirte a estas organizaciones.",
       "organization": "Organización",
@@ -1085,7 +1084,10 @@
       "acceptConfirm": "¿Seguro que querés unirte a \"{{organization}}\" como {{role}}?",
       "declineTitle": "Rechazar invitación",
       "declineConfirm": "¿Seguro que querés rechazar la invitación para unirte a \"{{organization}}\"? Podés pedir que te inviten de nuevo más adelante si cambiás de idea.",
-      "keepInvitation": "Mantener invitación"
+      "keepInvitation": "Mantener invitación",
+      "userSectionTitle": "Invitaciones a organizaciones",
+      "userLoadError": "No se pudieron cargar tus invitaciones.",
+      "userRetry": "Reintentar"
     }
   },
   "commandPalette": {

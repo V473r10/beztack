@@ -1073,8 +1073,7 @@
       "cancelConfirm": "Are you sure you want to cancel the invitation for {{email}}? They will not be able to join using this invitation link.",
       "keep": "No, keep it",
       "cancelAction": "Yes, cancel invitation",
-      "userEmptyTitle": "No Pending Invitations",
-      "userEmptyDescription": "You don't have any pending organization invitations at the moment.",
+      "userEmptyDescription": "You have no pending invitations.",
       "userTitle": "Organization Invitations ({{count}})",
       "userDescription": "You have been invited to join these organizations.",
       "organization": "Organization",
@@ -1085,7 +1084,10 @@
       "acceptConfirm": "Are you sure you want to join \"{{organization}}\" as {{role}}?",
       "declineTitle": "Decline Invitation",
       "declineConfirm": "Are you sure you want to decline the invitation to join \"{{organization}}\"? You can ask to be invited again later if you change your mind.",
-      "keepInvitation": "Keep invitation"
+      "keepInvitation": "Keep invitation",
+      "userSectionTitle": "Organization Invitations",
+      "userLoadError": "Your invitations could not be loaded.",
+      "userRetry": "Try again"
     }
   },
   "commandPalette": {
