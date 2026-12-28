@@ -494,6 +494,7 @@
       },
       "date": {
         "renews": "Renews on {{date}}",
+        "planUntil": "Current plan until {{date}}",
         "trialEnds": "Trial ends on {{date}}",
         "endsOn": "Ends on {{date}}. It will not renew.",
         "accessUntil": "You keep access until {{date}}",

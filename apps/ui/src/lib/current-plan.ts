@@ -43,7 +43,7 @@ const STATUS_BY_PROVIDER_STATUS: Record<string, PlanStatus | undefined> = {
   inactive: "inactive",
 };
 
-/** Subscriptions that are over: they say nothing about an account that is on the Free plan. */
+/** Subscriptions that are over: they explain a paid tier only when nothing else does. */
 const ENDED_STATUSES: readonly PlanStatus[] = ["canceled", "inactive"];
 
 export function subscriptionStatusOf(
@@ -79,7 +79,9 @@ export function planStatusOf(
 
 /**
  * The Subscription that explains the Current plan: the Current Subscription, or else one that still
- * needs attention (an overdue payment, a pause). One that ended only explains a paid tier.
+ * needs attention. The Free plan is explained only by an overdue payment, which can be what caused
+ * it. A first payment that failed can stay `pending` forever, and a paused Subscription is not what
+ * the account is using.
  */
 export function subscriptionBehindPlan<T extends PlanSubscription>(
   subscriptions: readonly T[],
@@ -87,20 +89,43 @@ export function subscriptionBehindPlan<T extends PlanSubscription>(
   now: Date = new Date(),
 ): T | null {
   const current = subscriptions.find((subscription) => isCurrentSubscription(subscription, now));
-  const unresolved = subscriptions.find(
-    (subscription) => !ENDED_STATUSES.includes(subscriptionStatusOf(subscription, now)),
+  if (current) {
+    return current;
+  }
+  const statusOf = (subscription: T) => subscriptionStatusOf(subscription, now);
+  if (isFree) {
+    return subscriptions.find((subscription) => statusOf(subscription) === "past_due") ?? null;
+  }
+  return (
+    subscriptions.find((subscription) => !ENDED_STATUSES.includes(statusOf(subscription))) ??
+    subscriptions.at(0) ??
+    null
   );
-  return current ?? unresolved ?? (isFree ? null : (subscriptions.at(0) ?? null));
 }
 
-/** Key of the sentence about the end of the paid period: only a plan that renews says "renews". */
+type PeriodEndOptions = {
+  now?: Date;
+  /** A Pending Plan change starts another plan on that date. */
+  changesPlan?: boolean;
+};
+
+/**
+ * Key of the sentence about the end of the paid period: only a plan that renews as it is says
+ * "renews". `null` when no period is running: a Subscription that never started, or is paused.
+ */
 export function periodEndKeyOf(
   status: PlanStatus,
   periodEnd: Date | string,
-  now: Date = new Date(),
-): string {
+  { now = new Date(), changesPlan = false }: PeriodEndOptions = {},
+): string | null {
+  if (status === "pending" || status === "paused") {
+    return null;
+  }
   if (new Date(periodEnd).getTime() <= now.getTime()) {
     return "billing.plan.date.ended";
+  }
+  if (changesPlan && (status === "active" || status === "trialing")) {
+    return "billing.plan.date.planUntil";
   }
   switch (status) {
     case "active":

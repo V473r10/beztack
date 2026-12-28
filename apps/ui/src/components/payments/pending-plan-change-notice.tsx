@@ -54,17 +54,27 @@ export function PendingPlanChangeNoticeView({
   );
 }
 
-/** Shows the Membership target's Pending Plan change, if any. */
-export function PendingPlanChangeNotice() {
-  const { t } = useTranslation();
+/** The Organization whose Pending Plan change this page shows; none in user mode. */
+function useBilledOrganizationId(): string | undefined {
   const { data: activeOrganization } = useActiveOrganization();
-  const organizationId =
-    env.VITE_SUBSCRIPTION_MODE === "organization" ? activeOrganization?.id : undefined;
-  const { data: pendingPlanChange } = usePendingPlanChange(
+  return env.VITE_SUBSCRIPTION_MODE === "organization" ? activeOrganization?.id : undefined;
+}
+
+/** The Membership target's Pending Plan change: one request, however many components ask. */
+export function useMembershipPendingPlanChange(): PendingPlanChange | null {
+  const organizationId = useBilledOrganizationId();
+  const { data } = usePendingPlanChange(
     organizationId,
     env.VITE_SUBSCRIPTION_MODE !== "organization" || Boolean(organizationId),
   );
-  const cancel = useCancelPendingPlanChange(organizationId);
+  return data ?? null;
+}
+
+/** Shows the Membership target's Pending Plan change, if any. */
+export function PendingPlanChangeNotice() {
+  const { t } = useTranslation();
+  const pendingPlanChange = useMembershipPendingPlanChange();
+  const cancel = useCancelPendingPlanChange(useBilledOrganizationId());
 
   if (!pendingPlanChange) {
     return null;

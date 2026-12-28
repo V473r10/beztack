@@ -97,6 +97,14 @@ describe("Billing page Pending Plan change", () => {
     expect(html).toContain("billing.pendingPlanChange.cancel");
   });
 
+  it("tells the dashboard too, so its dates agree with the notice", () => {
+    mocks.pendingPlanChange = { data: DOWNGRADE };
+
+    renderToStaticMarkup(<Billing />);
+
+    expect(mocks.dashboardProps.at(-1)?.pendingPlanChange).toEqual(DOWNGRADE);
+  });
+
   it("shows nothing when no change is pending", () => {
     const html = renderToStaticMarkup(<Billing />);
 

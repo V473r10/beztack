@@ -6,7 +6,7 @@ import type { Subscription } from "@/contexts/membership-context";
 import { planStatusOf, subscriptionBehindPlan, tierName } from "@/lib/current-plan";
 import { formatPrice } from "@/lib/format";
 import type { MembershipTier, MembershipTierConfig } from "@/types/membership";
-import { PlanPeriodEnd, PlanStatusBadge } from "./plan-status";
+import { type PlanChangeDate, PlanPeriodEnd, PlanStatusBadge } from "./plan-status";
 
 type Cadence = "monthly" | "yearly";
 
@@ -16,6 +16,7 @@ type CurrentPlanTileProps = {
   subscriptions: Subscription[];
   billingCadence: Cadence | null;
   hasAdminOverride: boolean;
+  pendingPlanChange?: PlanChangeDate | null;
   isLoading: boolean;
   onManageBilling: () => void;
   onChangePlan: () => void;
@@ -45,6 +46,7 @@ export function CurrentPlanTile({
   subscriptions,
   billingCadence,
   hasAdminOverride,
+  pendingPlanChange,
   isLoading,
   onManageBilling,
   onChangePlan,
@@ -74,8 +76,12 @@ export function CurrentPlanTile({
         {hasAdminOverride ? (
           <p className="text-muted-foreground text-sm">{t("adminOverride.unchanged")}</p>
         ) : null}
-        {!hasAdminOverride && subscription?.currentPeriodEnd ? (
-          <PlanPeriodEnd periodEnd={subscription.currentPeriodEnd} status={status} />
+        {!hasAdminOverride && subscription ? (
+          <PlanPeriodEnd
+            pendingPlanChange={pendingPlanChange}
+            status={status}
+            subscription={subscription}
+          />
         ) : null}
         {status === "free" ? (
           <p className="text-muted-foreground text-sm">{t("home.plan.freeDescription")}</p>

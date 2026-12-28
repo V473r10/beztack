@@ -166,8 +166,6 @@ describe("Current plan tile", () => {
       "The last period ended on January 2, 2020",
     ],
     [{ status: "past_due" }, "Payment overdue", "The current period ends on March 5, 2099"],
-    [{ status: "paused" }, "Paused", "The current period ends on March 5, 2099"],
-    [{ status: "pending" }, "Pending", "The current period ends on March 5, 2099"],
     [{ status: "inactive" }, "Inactive", "The current period ends on March 5, 2099"],
     [{ status: "on_hold" }, "Unknown status", "The current period ends on March 5, 2099"],
   ])("says what is true for %o", (changes, status, date) => {
@@ -179,6 +177,50 @@ describe("Current plan tile", () => {
       return;
     }
     expect(html).not.toContain("Renews");
+  });
+
+  it.each([
+    ["pending", "Pending"],
+    ["paused", "Paused"],
+  ])("gives a %s Subscription its status and no date", (status, text) => {
+    const html = dashboard("en", [subscription({ status })]);
+
+    expect(html.split(`${text}</span>`)).toHaveLength(3);
+    expect(html).not.toContain("March 5, 2099");
+  });
+
+  it("keeps the Free plan free of a Subscription that never started", () => {
+    const html = dashboard("en", [subscription({ status: "pending" })], { currentTier: "free" });
+
+    expect(html).toContain("No subscription");
+    // Only the Subscriptions tab still lists it.
+    expect(html.split("Pending</span>")).toHaveLength(2);
+    expect(html).not.toContain("March 5, 2099");
+  });
+
+  it.each([
+    ["en", "Current plan until March 5, 2099", "Renews on"],
+    ["es", "Plan actual hasta el March 5, 2099", "Se renueva"],
+  ] as const)(
+    "does not promise a renewal when another plan starts then (%s)",
+    (lang, date, renews) => {
+      const html = dashboard(lang, [subscription()], {
+        pendingPlanChange: { subscriptionId: "sub_1", effectiveAt: "2099-03-05T12:00:00Z" },
+      });
+
+      expect(html.split(date)).toHaveLength(3);
+      expect(html).not.toContain(renews);
+    },
+  );
+
+  it("uses the period end when the change has no date, and ignores another Subscription's", () => {
+    const pendingPlanChange = { subscriptionId: "sub_1", effectiveAt: null };
+    const other = { ...pendingPlanChange, subscriptionId: "sub_2" };
+
+    expect(dashboard("en", [subscription()], { pendingPlanChange })).toContain(
+      "Current plan until March 5, 2099",
+    );
+    expect(dashboard("en", [subscription()], { pendingPlanChange: other })).toContain("Renews on");
   });
 
   it("shows no price while an Admin tier override sets the tier", () => {

@@ -15,7 +15,7 @@ import { formatDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MembershipTier, MembershipTierConfig } from "@/types/membership";
 import { CurrentPlanTile } from "./current-plan-tile";
-import { PlanPeriodEnd, PlanStatusBadge } from "./plan-status";
+import { type PlanChangeDate, PlanPeriodEnd, PlanStatusBadge } from "./plan-status";
 import { UpgradeDialog } from "./upgrade-dialog";
 import { UsageMetrics } from "./usage-metrics";
 
@@ -31,6 +31,8 @@ export type BillingDashboardProps = {
   billingCadence?: "monthly" | "yearly" | null;
   /** An App admin set the tier, whatever the Subscriptions say. */
   hasAdminOverride?: boolean;
+  /** With one, the Current plan ends at renewal instead of renewing. */
+  pendingPlanChange?: PlanChangeDate | null;
   onUpgrade?: (tierId: string, billingPeriod: "monthly" | "yearly") => void;
   onManageBilling?: () => void;
   isLoading?: boolean;
@@ -39,11 +41,17 @@ export type BillingDashboardProps = {
 
 type SubscriptionCardProps = {
   subscription: Subscription;
+  pendingPlanChange?: PlanChangeDate | null;
   onManage?: () => void;
   onUpgrade?: () => void;
 };
 
-function SubscriptionCard({ subscription, onManage, onUpgrade }: SubscriptionCardProps) {
+function SubscriptionCard({
+  subscription,
+  pendingPlanChange,
+  onManage,
+  onUpgrade,
+}: SubscriptionCardProps) {
   const { t } = useTranslation();
   const status = subscriptionStatusOf(subscription);
   const isActive = subscription.status === "active";
@@ -62,9 +70,11 @@ function SubscriptionCard({ subscription, onManage, onUpgrade }: SubscriptionCar
       </CardHeader>
 
       <CardContent className="space-y-1 text-sm">
-        {subscription.currentPeriodEnd ? (
-          <PlanPeriodEnd periodEnd={subscription.currentPeriodEnd} status={status} />
-        ) : null}
+        <PlanPeriodEnd
+          pendingPlanChange={pendingPlanChange}
+          status={status}
+          subscription={subscription}
+        />
         <p className="text-muted-foreground">
           {t("billing.dashboard.subscription.started")}
           {": "}
@@ -166,6 +176,7 @@ export function BillingDashboard({
   tierConfig,
   billingCadence = null,
   hasAdminOverride = false,
+  pendingPlanChange,
   onUpgrade,
   onManageBilling,
   isLoading = false,
@@ -197,6 +208,7 @@ export function BillingDashboard({
             isLoading={isLoading}
             onChangePlan={() => setShowUpgradeDialog(true)}
             onManageBilling={handleManageBilling}
+            pendingPlanChange={pendingPlanChange}
             subscriptions={subscriptions}
             tier={currentTier}
             tierConfig={tierConfig}
@@ -225,6 +237,7 @@ export function BillingDashboard({
                   key={subscription.id}
                   onManage={handleManageBilling}
                   onUpgrade={() => setShowUpgradeDialog(true)}
+                  pendingPlanChange={pendingPlanChange}
                   subscription={subscription}
                 />
               ))

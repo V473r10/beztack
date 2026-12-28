@@ -228,7 +228,7 @@ export function UsageMetrics({
       </CardHeader>
 
       <CardContent className="space-y-8">
-        <div className="grid auto-rows-fr gap-x-8 gap-y-6 sm:grid-cols-2">
+        <div className="grid gap-x-8 gap-y-6 sm:auto-rows-fr sm:grid-cols-2">
           {usageData.map((item) => (
             <UsageItem
               current={item.current}

@@ -494,6 +494,7 @@
       },
       "date": {
         "renews": "Se renueva el {{date}}",
+        "planUntil": "Plan actual hasta el {{date}}",
         "trialEnds": "La prueba termina el {{date}}",
         "endsOn": "Termina el {{date}}. No se renueva.",
         "accessUntil": "Mantenés el acceso hasta el {{date}}",

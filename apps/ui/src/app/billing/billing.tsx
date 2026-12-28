@@ -1,7 +1,13 @@
 import { AlertCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { BillingDashboard } from "@/components/payments/billing-dashboard";
-import { PendingPlanChangeNotice } from "@/components/payments/pending-plan-change-notice";
+import {
+  BillingDashboard,
+  type BillingDashboardProps,
+} from "@/components/payments/billing-dashboard";
+import {
+  PendingPlanChangeNotice,
+  useMembershipPendingPlanChange,
+} from "@/components/payments/pending-plan-change-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -78,6 +84,11 @@ function BillingSkeleton() {
       </Card>
     </div>
   );
+}
+
+/** Asks for the Pending Plan change only once there is a dashboard to show it on. */
+function DashboardWithPendingChange(props: BillingDashboardProps) {
+  return <BillingDashboard {...props} pendingPlanChange={useMembershipPendingPlanChange()} />;
 }
 
 export default function Billing() {
@@ -157,7 +168,7 @@ export default function Billing() {
       <PendingPlanChangeNotice />
 
       {/* Main Dashboard */}
-      <BillingDashboard
+      <DashboardWithPendingChange
         billingCadence={billingCadence}
         currentTier={currentTier}
         hasAdminOverride={Boolean(adminTierOverride)}

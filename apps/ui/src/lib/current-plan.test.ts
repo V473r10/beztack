@@ -88,6 +88,16 @@ describe("subscriptionBehindPlan", () => {
     expect(subscriptionBehindPlan([ended], false, NOW)).toBe(ended);
     expect(subscriptionBehindPlan([ended], true, NOW)).toBeNull();
   });
+
+  // A first payment that failed stays "pending" forever with some Payment providers.
+  it.each(["pending", "paused", "on_hold"])(
+    "lets a %s Subscription describe a paid tier, never the Free plan",
+    (status) => {
+      const waiting = subscription({ status });
+      expect(subscriptionBehindPlan([ended, waiting], false, NOW)).toBe(waiting);
+      expect(subscriptionBehindPlan([waiting], true, NOW)).toBeNull();
+    },
+  );
 });
 
 describe("periodEndKeyOf", () => {
@@ -98,11 +108,24 @@ describe("periodEndKeyOf", () => {
     ["canceledWithAccess", "accessUntil"],
     ["past_due", "periodEnds"],
   ] as const)("%s uses %s", (status, key) => {
-    expect(periodEndKeyOf(status, FUTURE, NOW)).toBe(`billing.plan.date.${key}`);
+    expect(periodEndKeyOf(status, FUTURE, { now: NOW })).toBe(`billing.plan.date.${key}`);
+  });
+
+  it.each(["pending", "paused"] as const)("gives no date to a %s Subscription", (status) => {
+    expect(periodEndKeyOf(status, FUTURE, { now: NOW })).toBeNull();
+    expect(periodEndKeyOf(status, PAST, { now: NOW })).toBeNull();
+  });
+
+  it("says the plan lasts until the date when another one starts then", () => {
+    const options = { now: NOW, changesPlan: true };
+    expect(periodEndKeyOf("active", FUTURE, options)).toBe("billing.plan.date.planUntil");
+    expect(periodEndKeyOf("trialing", FUTURE, options)).toBe("billing.plan.date.planUntil");
+    expect(periodEndKeyOf("canceling", FUTURE, options)).toBe("billing.plan.date.endsOn");
+    expect(periodEndKeyOf("active", PAST, options)).toBe("billing.plan.date.ended");
   });
 
   it("never announces a renewal that already passed", () => {
-    expect(periodEndKeyOf("active", PAST, NOW)).toBe("billing.plan.date.ended");
+    expect(periodEndKeyOf("active", PAST, { now: NOW })).toBe("billing.plan.date.ended");
   });
 });
 
