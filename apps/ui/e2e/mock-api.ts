@@ -1,6 +1,7 @@
 import type { Page, Request, Route } from "@playwright/test";
 import {
   adminUser,
+  backupCodes,
   failedPlanChanges,
   membershipStatus,
   membershipStatusWithOverride,
@@ -9,6 +10,7 @@ import {
   pendingDowngrade,
   planChangePreview,
   products,
+  receivedInvitation,
   session,
   storageUsage,
   subscriberUser,
@@ -77,6 +79,45 @@ function memberRoutes(): Record<string, Handler> {
   };
 }
 
+/** What the two-factor mock takes for a wrong password and a wrong code. Any other is right. */
+export const WRONG_PASSWORD = "wrong-password";
+export const WRONG_CODE = "000000";
+
+/** Two-factor and profile requests of one page, which change the person its session returns. */
+function accountRoutes(user: { name: string; twoFactorEnabled: boolean }): Record<string, Handler> {
+  const wrongPassword = new ApiFailure(400, "INVALID_PASSWORD", "Invalid password");
+
+  return {
+    "POST /api/auth/two-factor/enable": (_url, { password }) =>
+      password === WRONG_PASSWORD
+        ? wrongPassword
+        : {
+            totpURI: "otpauth://totp/Beztack:ada@example.com?secret=JBSWY3DPEHPK3PXP",
+            backupCodes,
+          },
+    "POST /api/auth/two-factor/verify-totp": (_url, { code }) => {
+      if (code === WRONG_CODE) {
+        return new ApiFailure(401, "INVALID_CODE", "Invalid code");
+      }
+      user.twoFactorEnabled = true;
+      return { token: session.token, user };
+    },
+    "POST /api/auth/two-factor/disable": (_url, { password }) => {
+      if (password === WRONG_PASSWORD) {
+        return wrongPassword;
+      }
+      user.twoFactorEnabled = false;
+      return { status: true };
+    },
+    "POST /api/auth/two-factor/generate-backup-codes": (_url, { password }) =>
+      password === WRONG_PASSWORD ? wrongPassword : { status: true, backupCodes },
+    "POST /api/auth/update-user": (_url, { name }) => {
+      user.name = String(name);
+      return { status: true };
+    },
+  };
+}
+
 const JSON_HEADERS = { "content-type": "application/json" };
 
 export type MockOptions = {
@@ -88,6 +129,10 @@ export type MockOptions = {
   subscription?: Partial<typeof subscription> | null;
   /** A Downgrade waits for the renewal, until the page cancels it. */
   pendingPlanChange?: boolean;
+  /** The person already has two-factor on. */
+  twoFactorEnabled?: boolean;
+  /** Invitations the person received, or `"fail"` for a request that always fails. */
+  receivedInvitations?: "none" | "one" | "fail";
 };
 
 /** `METHOD /path` -> response body. Paths are matched exactly, query strings ignored. */
@@ -97,9 +142,11 @@ function buildRoutes({
   appAdmin = true,
   subscription: subscriptionChanges = {},
   pendingPlanChange = false,
+  twoFactorEnabled = false,
+  receivedInvitations = "none",
 }: MockOptions): Record<string, Handler> {
   const isSignedIn = typeof signedIn === "function" ? signedIn : () => signedIn;
-  const user = appAdmin ? adminUser : subscriberUser;
+  const user = { ...(appAdmin ? adminUser : subscriberUser), twoFactorEnabled };
   const status = tierOverride ? membershipStatusWithOverride : membershipStatus;
   const freePlan = { tier: "free", hasActiveSubscription: false, billingCadence: null };
   let isChangePending = pendingPlanChange;
@@ -109,6 +156,7 @@ function buildRoutes({
     "GET /api/auth/organization/list": () => (isSignedIn() ? [organization] : []),
     "GET /api/auth/organization/get-full-organization": () => (isSignedIn() ? organization : null),
     ...memberRoutes(),
+    ...accountRoutes(user),
     "GET /api/auth/organization/list-invitations": () => [],
     "GET /api/auth/organization/list-teams": () => [],
     "POST /api/auth/sign-in/magic-link": () => ({ status: true }),
@@ -145,7 +193,12 @@ function buildRoutes({
     "POST /api/subscriptions/plan-change/accept": () => ({
       planChangeAcceptance: { kind: "plan-change-acceptance", direction: "upgrade" },
     }),
-    "GET /api/invitations/me": () => [],
+    "GET /api/invitations/me": () =>
+      receivedInvitations === "fail"
+        ? new ApiFailure(500, "INTERNAL_SERVER_ERROR", "Internal server error")
+        : receivedInvitations === "one"
+          ? [receivedInvitation]
+          : [],
 
     // Files
     "GET /api/files/storage": (url) =>

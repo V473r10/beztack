@@ -68,6 +68,27 @@ export const organization = {
   teams: [],
 };
 
+/** An invitation the signed-in person received, as `GET /api/invitations/me` returns it. */
+export const receivedInvitation = {
+  id: "invitation_1",
+  organizationId: "org_2",
+  email: adminUser.email,
+  role: "admin",
+  status: "pending",
+  expiresAt: RENEWAL,
+  inviterId: "user_2",
+  createdAt: NOW,
+  organization: {
+    id: "org_2",
+    name: "Analytical Engine Research Cooperative",
+    slug: "engine",
+    logo: null,
+  },
+};
+
+/** As many as better-auth generates. */
+export const backupCodes = Array.from({ length: 10 }, (_, index) => `aBcD${index}-XyZw${index}`);
+
 export const users = [
   adminUser,
   {
