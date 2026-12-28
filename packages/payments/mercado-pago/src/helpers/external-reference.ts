@@ -24,7 +24,8 @@ function isTruthy(value: unknown): boolean {
 
 function pushStringPart(parts: string[], key: string, value: string | undefined): void {
   if (value) {
-    parts.push(`${key}=${value}`);
+    // The decoder splits on `&` and `=`, so a value must not carry its own.
+    parts.push(`${key}=${encodeURIComponent(value)}`);
   }
 }
 
@@ -52,7 +53,7 @@ function buildReferenceParts(
 
   const fullAmount = metadata?.fullAmount;
   if (typeof fullAmount === "number" || typeof fullAmount === "string") {
-    parts.push(`fullamt=${fullAmount}`);
+    pushStringPart(parts, "fullamt", String(fullAmount));
   }
 
   pushStringPart(parts, "tplan", readString(metadata, "targetPlanId"));

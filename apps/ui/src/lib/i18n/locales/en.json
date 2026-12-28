@@ -445,6 +445,9 @@
     "errors": {
       "customer_email_rejected": "The payment provider rejected your email address. Use a different email.",
       "payment_provider_unavailable": "The payment provider is unavailable. Try again in a moment.",
+      "plan_not_for_sale": "This plan is not for sale. Choose another plan.",
+      "plan_coming_soon": "This plan is not available yet.",
+      "plans_unavailable": "Plans are unavailable right now. Try again in a moment.",
       "provider_rate_limited": "The payment provider is busy right now. Try again in a few seconds.",
       "organization_required": "Create an organization first: this action bills an organization.",
       "upgrade_unavailable": "Changing to a higher plan isn't available yet. Your current plan stays as it is.",

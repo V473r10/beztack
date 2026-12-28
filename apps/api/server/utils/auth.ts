@@ -3,22 +3,17 @@ import { sendEmail } from "@beztack/email";
 import { createPolarAuthPlugin } from "@beztack/payments-polar/auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { env } from "@/env";
-import { getPolarProductMappings } from "@/lib/payments/config";
 import { files } from "../domain/files";
 import { getAppAdminEmails } from "../domain/organization-access";
 import { createAuth, shouldCreatePersonalOrganization } from "./auth-config";
 import { guardEmailSender } from "./demo-guards";
 
 const isPolarProvider = env.PAYMENT_PROVIDER === "polar";
-const paymentsSuccessUrl = env.PAYMENTS_SUCCESS_URL || env.POLAR_SUCCESS_URL;
 
 const polarPlugin = isPolarProvider
   ? createPolarAuthPlugin({
       accessToken: env.POLAR_ACCESS_TOKEN,
       server: env.POLAR_SERVER,
-      products: getPolarProductMappings(),
-      successUrl: paymentsSuccessUrl,
-      authenticatedUsersOnly: true,
       createCustomerOnSignUp: true,
       getCustomerCreateParams: async (data) => {
         return {

@@ -445,6 +445,9 @@
     "errors": {
       "customer_email_rejected": "El proveedor de pagos rechazó tu correo electrónico. Usá otro correo.",
       "payment_provider_unavailable": "El proveedor de pagos no está disponible. Probá de nuevo en un momento.",
+      "plan_not_for_sale": "Este plan no está a la venta. Elegí otro plan.",
+      "plan_coming_soon": "Este plan todavía no está disponible.",
+      "plans_unavailable": "Los planes no están disponibles en este momento. Probá de nuevo en un rato.",
       "provider_rate_limited": "El proveedor de pagos está ocupado en este momento. Reintentá en unos segundos.",
       "organization_required": "Primero creá una organización: esta acción se cobra a una organización.",
       "upgrade_unavailable": "Todavía no se puede cambiar a un plan superior. Tu plan actual queda como está.",

@@ -88,7 +88,7 @@ export function PlanSyncScreen() {
             </div>
           )}
           {remoteOnlyCount > 0 && (
-            <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+            <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
               <Cloud className="h-4 w-4" />
               <span>{remoteOnlyCount} Remote Only</span>
             </div>
@@ -178,6 +178,7 @@ export function PlanSyncScreen() {
                   setEditingPlanId(view.localPlan.id);
                 }
               }}
+              tiers={data?.tiers ?? []}
               view={view}
             />
           );

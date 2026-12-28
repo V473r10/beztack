@@ -66,8 +66,6 @@ function setup() {
       createPolarAuthPlugin({
         accessToken: "polar_test_token",
         server: "sandbox",
-        products: [],
-        successUrl: "https://app.example.test/checkout/success",
         createCustomerOnSignUp: true,
       }),
     ],
@@ -188,5 +186,64 @@ describe("sign-up with the Polar plugin", () => {
     const output = logged.join("\n");
     expect(output).toMatch(/customer/i);
     expect(output).not.toContain(EMAIL);
+  });
+});
+
+describe("routes of the Polar plugin", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function signedInCaller() {
+    const fetchMock = vi.fn(async (input: Request | URL | string) =>
+      String(input).startsWith("https://api.pwnedpasswords.com/range/")
+        ? new Response("ABCDE:0")
+        : jsonResponse(200, EMPTY_PAGE),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { auth } = setup();
+    const signUp = await auth.handler(signUpRequest(EMAIL));
+    const cookie = signUp.headers
+      .getSetCookie()
+      .map((entry) => entry.split(";")[0])
+      .join("; ");
+    fetchMock.mockClear();
+    const call = (method: string, path: string, body?: unknown) =>
+      auth.handler(
+        new Request(`https://app.example.test/api/auth${path}`, {
+          method,
+          headers: {
+            "content-type": "application/json",
+            cookie,
+            origin: "https://app.example.test",
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      );
+    return { call, fetchMock };
+  }
+
+  // Checkout and the Subscription list are `/api/subscriptions` routes; usage
+  // is the server's to report.
+  it.each([
+    ["POST", "/checkout", { products: ["prod_basic"] }],
+    ["GET", "/customer/subscriptions/list", undefined],
+    ["POST", "/usage/ingest", { event: "call", metadata: {} }],
+  ])("does not offer %s %s", async (method, path, body) => {
+    const { call, fetchMock } = await signedInCaller();
+
+    const response = await call(method, path, body);
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("still offers the customer state", async () => {
+    const { call, fetchMock } = await signedInCaller();
+
+    const response = await call("GET", "/customer/state");
+
+    expect(response.status).not.toBe(404);
+    expect(fetchMock).toHaveBeenCalled();
   });
 });

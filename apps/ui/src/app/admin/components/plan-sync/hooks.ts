@@ -1,16 +1,17 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { adminApi, adminUrl } from "@/lib/admin-api";
 import { requestJson } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { quotaChangePreview } from "./helpers";
-import type { SyncedPlanView } from "./types";
+import type { QuotaChangePreview, SyncedPlanView, TierChoice } from "./types";
 
 export function useSyncStatusQuery() {
   return useQuery({
     queryKey: queryKeys.admin.plansSync(),
     queryFn: async () => {
-      return requestJson<{ plans: SyncedPlanView[]; provider: string }>(
+      return requestJson<{ plans: SyncedPlanView[]; provider: string; tiers: TierChoice[] }>(
         adminUrl(adminApi.planSyncStatus),
       );
     },
@@ -135,4 +136,39 @@ export function useUpdatePlanMutation() {
       toast.error("Failed to update plan");
     },
   });
+}
+
+/**
+ * Saves changes to a plan. Changes that lower Storage quotas are held in
+ * `preview` until the App admin confirms or cancels them.
+ */
+export function usePlanSave(planId: string, onSaved?: () => void) {
+  const mutation = useUpdatePlanMutation();
+  const [held, setHeld] = useState<{
+    data: Record<string, unknown>;
+    preview: QuotaChangePreview;
+  } | null>(null);
+
+  const save = (data: Record<string, unknown>) => {
+    mutation.mutate(
+      { planId, data },
+      {
+        onSuccess: () => onSaved?.(),
+        onError: (error) => {
+          const preview = quotaChangePreview(error);
+          if (preview) {
+            setHeld({ data, preview });
+          }
+        },
+      },
+    );
+  };
+
+  return {
+    save,
+    isPending: mutation.isPending,
+    preview: held?.preview ?? null,
+    confirm: () => held && save({ ...held.data, confirm: true }),
+    cancel: () => setHeld(null),
+  };
 }

@@ -93,7 +93,7 @@ const ROUTES = [
   {
     name: "import",
     load: () => import("../routes/api/auth/admin/plans/import.post"),
-    body: { remoteProductId: "prod_1" },
+    body: { remoteProductId: "prod_1", canonicalTierId: "pro" },
   },
 ];
 

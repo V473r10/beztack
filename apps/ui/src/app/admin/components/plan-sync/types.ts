@@ -41,11 +41,30 @@ export type DbPlan = {
   updatedAt: string;
 };
 
+/** Why checkout refuses a plan (`apps/api/server/utils/plan-sale.ts`). */
+export type SaleBlocker =
+  | "not_imported"
+  | "other_provider"
+  | "unlinked"
+  | "missing_at_provider"
+  | "tier_grants_nothing"
+  | "inactive"
+  | "hidden"
+  | "unsupported_interval"
+  | "coming_soon";
+
+/** A tier of the project's plan catalog, as the API lists it. */
+export type TierChoice = { id: string; name: string };
+
 export type SyncedPlanView = {
   localPlan: DbPlan | null;
   remoteProduct: Product | null;
   syncStatus: SyncStatus;
   diffs: SyncDiff[];
+  /** Null when checkout sells the plan, and for the free plan. */
+  saleBlocker: SaleBlocker | null;
+  /** The tier an import takes from the product; null when the App admin must choose it. */
+  remoteTier: string | null;
 };
 
 export type EditState = {

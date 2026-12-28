@@ -9,11 +9,17 @@ import { z } from "zod";
 import { env } from "@/env";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { resolveProductByCanonicalPlan } from "@/lib/payments/catalog";
-import { enrichProductWithCatalog } from "@/lib/payments/catalog-mp";
+import { getCatalogProducts } from "@/lib/payments/catalog-mp";
 import type { Product } from "@/lib/payments/types";
 import { applyAdminTierOverride } from "@/server/utils/admin-tier-override";
 import { resolveCheckoutCallbackUrls } from "@/server/utils/checkout-callback-urls";
+import {
+  planComingSoonError,
+  planNotForSaleError,
+  plansUnavailableError,
+} from "@/server/utils/checkout-errors";
 import { type AuthenticatedUser, requireAuth } from "@/server/utils/membership";
+import { grantsMembership } from "@/server/utils/membership-tier";
 import { getAppAdminEmails, organizationAccess } from "@/server/domain/organization-access";
 import { requireOrganizationBillingManagerAccess } from "@/server/utils/organization-access";
 import { organizationRequiredError } from "@/server/utils/organization-required";
@@ -21,6 +27,11 @@ import { ensureProviderCustomer } from "@/server/utils/provider-customer";
 
 const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
 
+/**
+ * Keys that are not listed are dropped, not rejected: clients already in use
+ * send a `metadata` object, and billing metadata is the server's to decide
+ * (`buildCheckoutMetadata`).
+ */
 const checkoutSchema = z.object({
   productId: z.string().min(1).optional(),
   planId: z.enum(TIER_IDS).optional(),
@@ -28,7 +39,6 @@ const checkoutSchema = z.object({
   successUrl: z.string().url().optional(),
   cancelUrl: z.string().url().optional(),
   organizationId: z.string().optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
   upgrade: z.boolean().optional(),
 });
 
@@ -89,28 +99,76 @@ function validateCheckoutInput(parsed: CheckoutInput, providerName: string): voi
   }
 }
 
-async function resolveProducts(provider: PaymentProviderAdapter): Promise<Product[]> {
-  const providerProducts = await provider.listProducts();
-  if (provider.provider === "polar") {
-    return providerProducts;
+async function readCatalog(paymentProvider: string): Promise<Product[]> {
+  try {
+    return await getCatalogProducts(paymentProvider);
+  } catch (error) {
+    console.error(
+      "[checkout] Could not read the Pricing catalog:",
+      error instanceof Error ? error.message : error,
+    );
+    throw plansUnavailableError();
   }
-  return Promise.all(providerProducts.map(enrichProductWithCatalog));
 }
 
-function buildCheckoutMetadata(
-  parsed: CheckoutInput,
-  userId: string,
-  organizationId: string | undefined,
-  productTierId: string | undefined,
-): Record<string, unknown> {
+type OfferedProduct = { product: Product; tier: string };
+
+type Offer = {
+  products: OfferedProduct[];
+  /** Why a product is not among `products`, for the server log. */
+  refusalReason: (productId: string) => string;
+};
+
+/**
+ * The provider's products that the Pricing catalog offers (active and visible
+ * plans), with the catalog's plan data. The catalog alone names the tier, and
+ * a tier that gives no Membership is not for sale: the buyer would pay and
+ * stay on Free.
+ */
+async function resolveOffer(provider: PaymentProviderAdapter): Promise<Offer> {
+  const [providerProducts, catalog] = await Promise.all([
+    provider.listProducts(),
+    readCatalog(provider.provider),
+  ]);
+  const plans = new Map(catalog.map((plan) => [plan.id, plan]));
+
   return {
-    ...parsed.metadata,
-    userId,
-    ...(organizationId ? { organizationId } : {}),
-    tier:
-      parsed.planId ??
-      productTierId ??
-      (typeof parsed.metadata?.tier === "string" ? parsed.metadata.tier : undefined),
+    products: providerProducts.flatMap((product) => {
+      const plan = plans.get(product.id);
+      const tier = plan?.metadata?.tier;
+      if (!(plan && grantsMembership(tier))) {
+        return [];
+      }
+      return [
+        { product: { ...product, metadata: { ...product.metadata, ...plan.metadata } }, tier },
+      ];
+    }),
+    refusalReason: (productId) => {
+      if (!providerProducts.some((product) => product.id === productId)) {
+        return "the payment provider does not list it";
+      }
+      const plan = plans.get(productId);
+      return plan
+        ? `its plan's tier "${plan.metadata?.tier}" grants no Membership`
+        : "no active, visible plan is linked to it in the Pricing catalog";
+    },
+  };
+}
+
+/**
+ * Everything the provider will echo back to the Subscription projection. It
+ * comes from the session, the billing gate and the product being charged,
+ * never from the request.
+ */
+function buildCheckoutMetadata(input: {
+  userId: string;
+  organizationId: string | undefined;
+  tier: string;
+}): Record<string, string> {
+  return {
+    userId: input.userId,
+    ...(input.organizationId ? { organizationId: input.organizationId } : {}),
+    tier: input.tier,
   };
 }
 
@@ -192,40 +250,30 @@ export default defineEventHandler(async (event) => {
 
     validateCheckoutInput(parsed, provider.provider);
 
-    const products = await resolveProducts(provider);
+    const offer = await resolveOffer(provider);
     const selectedProduct = resolveCheckoutProduct(
-      products,
+      offer.products.map(({ product }) => product),
       parsed.productId,
       parsed.planId,
       parsed.billingPeriod,
     );
+    const selected = offer.products.find(({ product }) => product === selectedProduct);
 
-    if (!selectedProduct) {
-      throw createError({
-        statusCode: 400,
-        message: "Could not resolve checkout product for the selected plan and billing period",
+    if (!(selectedProduct && selected)) {
+      console.warn("[checkout] Refused a plan that is not for sale:", {
+        productId: parsed.productId,
+        planId: parsed.planId,
+        billingPeriod: parsed.billingPeriod,
+        reason: parsed.productId
+          ? offer.refusalReason(parsed.productId)
+          : "no plan for sale has this tier and billing period",
       });
+      throw planNotForSaleError();
     }
 
-    // A "coming soon" plan is shown on the pricing page but cannot be bought.
     if (selectedProduct.metadata?.soon === true) {
-      throw createError({
-        statusCode: 409,
-        message: "This plan is not available yet",
-      });
+      throw planComingSoonError();
     }
-
-    const productTierId =
-      typeof selectedProduct.metadata?.tier === "string"
-        ? selectedProduct.metadata.tier
-        : undefined;
-
-    const checkoutMetadata = buildCheckoutMetadata(
-      parsed,
-      auth.user.id,
-      organizationId,
-      productTierId,
-    );
 
     if (parsed.upgrade) {
       throw createError({
@@ -246,7 +294,11 @@ export default defineEventHandler(async (event) => {
       customerId: auth.user.id,
       successUrl: checkoutUrls.successUrl,
       cancelUrl: checkoutUrls.cancelUrl,
-      metadata: checkoutMetadata,
+      metadata: buildCheckoutMetadata({
+        userId: auth.user.id,
+        organizationId,
+        tier: selected.tier,
+      }),
     });
 
     return {

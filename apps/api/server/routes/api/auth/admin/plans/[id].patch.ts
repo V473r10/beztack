@@ -54,8 +54,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: "Plan not found" });
   }
 
-  // If linked to a provider, check sync status before editing
-  if (existing.providerPlanId) {
+  // If linked to a provider, check sync status before editing. The tier is
+  // Beztack's own data, so correcting it alone never waits for the provider.
+  const { canonicalTierId, ...otherFields } = data;
+  const onlyTier = canonicalTierId !== undefined && Object.keys(otherFields).length === 0;
+  if (existing.providerPlanId && !onlyTier) {
     const adapter = await ensurePaymentProvider();
     const remoteProduct = await adapter.getProduct(existing.providerPlanId);
     if (remoteProduct) {
