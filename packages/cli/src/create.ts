@@ -1,4 +1,5 @@
-import { exec } from "node:child_process";
+import { exec, execFile } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -35,13 +36,16 @@ import {
   type OriginFileEntry,
   writeOrigin,
 } from "./template-sync/core/origin.js";
-import { withoutExcludedDependencies } from "./template-sync/core/left-out-modules.js";
+import { asProjectGetsIt } from "./template-sync/core/left-out-modules.js";
 import { readManifest } from "./template-sync/core/manifest.js";
+import { TEMPLATE_REPOSITORY } from "./template-sync/core/post-checks.js";
 import { isBinaryFileContent } from "./utils/file-content.js";
 
-type TemplateFileRecord = Omit<OriginFileEntry, "projectHash">;
+/** What the Template has, by path. */
+type TemplateFiles = Map<string, string | Buffer>;
 
 const execAsyncBase = promisify(exec);
+const execFileAsync = promisify(execFile);
 const PROJECT_NAME_REGEX = /^[a-z0-9-]+$/;
 const BYTES_PER_KB = 1024;
 const KB_PER_MB = 1024;
@@ -78,6 +82,8 @@ interface ProjectConfig {
   initializeModules: boolean;
   nonInteractive: boolean;
   templateSource: string;
+  /** The tag or branch of the Template. Without it, what a custom source has checked out. */
+  templateRef?: string;
   selectedModules?: string[];
   paymentProvider?: PaymentProvider;
   regionalDefaults: RegionalDefaults;
@@ -91,6 +97,7 @@ export interface CreateProjectOptions {
   initializeModules?: boolean;
   nonInteractive?: boolean;
   templateSource?: string;
+  templateRef?: string;
   selectedModules?: string[];
   paymentProvider?: PaymentProvider;
   /** ISO 4217 code written as DEFAULT_CURRENCY. Required when non-interactive. */
@@ -102,40 +109,130 @@ export interface CreateProjectOptions {
 export async function createProject(options: CreateProjectOptions = {}) {
   const config = await getProjectConfig(options);
   const projectDir = resolve(process.cwd(), config.name);
-
-  const templateFiles = await createProjectStructure(projectDir, config);
-
-  if (config.installDependencies) {
-    await installDependencies(projectDir);
+  const problem = findFolderProblem(config.name);
+  if (problem) {
+    throw new Error(problem);
   }
 
-  if (config.initializeModules) {
-    await configureModules(projectDir, {
-      nonInteractive: config.nonInteractive,
-      selectedModules: config.selectedModules,
-      paymentProvider: config.paymentProvider,
-    });
+  const templateDir = await mkdtemp(join(tmpdir(), "beztack-template-"));
+  try {
+    await cloneTemplate(templateDir, config);
+    await buildProject(projectDir, templateDir, config);
+  } finally {
+    await rm(templateDir, { recursive: true, force: true });
   }
 
-  await generateOrigin(projectDir, templateFiles);
+  const steps = [
+    `cd ${config.name}`,
+    // Configuring the modules installs too.
+    ...(config.installDependencies || config.initializeModules ? [] : ["pnpm install"]),
+    "cp apps/api/.env.example apps/api/.env",
+    "cp apps/ui/.env.example apps/ui/.env",
+    "cp apps/docs/.env.example apps/docs/.env",
+    "# Fill in the .env files. The next command needs DATABASE_URL in apps/api/.env",
+    "pnpm db:migrate",
+    "pnpm dev",
+  ];
+  process.stdout.write(`\nNext steps:\n${steps.map((step) => `  ${step}\n`).join("")}\n`);
+}
+
+async function buildProject(
+  projectDir: string,
+  templateDir: string,
+  config: ProjectConfig,
+): Promise<void> {
+  try {
+    const templateFiles = await createProjectStructure(projectDir, templateDir, config);
+    if (config.installDependencies) {
+      await installDependencies(projectDir);
+    }
+    if (config.initializeModules) {
+      await configureModules(projectDir, config);
+    }
+    await generateOrigin(projectDir, templateFiles);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `${message}\n\nThe project in ${projectDir} is not finished. Delete it before you run create again.`,
+      { cause: error },
+    );
+  }
 
   if (config.initializeGit) {
     await initializeGit(projectDir);
   }
+}
 
-  process.stdout.write("\nNext steps:\n");
-  process.stdout.write(`  cd ${config.name}\n`);
-  process.stdout.write("  cp apps/api/.env.example apps/api/.env\n");
-  process.stdout.write("  cp apps/ui/.env.example apps/ui/.env\n");
-  process.stdout.write("  cp apps/docs/.env.example apps/docs/.env\n");
-  process.stdout.write("  # Configure your .env files\n");
-  process.stdout.write("  pnpm run push\n");
-  process.stdout.write("  pnpm run dev\n\n");
+/** Creating over someone's files would replace or delete them. */
+function findFolderProblem(name: string): string | undefined {
+  const path = resolve(process.cwd(), name);
+  try {
+    return readdirSync(path).length > 0
+      ? `${path} already exists and is not empty. Use another name, or an empty folder`
+      : undefined;
+  } catch (error) {
+    const isFree = (error as NodeJS.ErrnoException).code === "ENOENT";
+    return isFree ? undefined : `${path} cannot be used: ${String(error)}`;
+  }
+}
+
+/** Each version of the CLI knows the Template of its own release, not what main has later. */
+async function getReleaseTag(): Promise<string> {
+  const manifest = await readFile(new URL("../package.json", import.meta.url), "utf-8");
+  return `v${JSON.parse(manifest).version}`;
+}
+
+async function cloneTemplate(
+  templateDir: string,
+  { templateSource, templateRef }: ProjectConfig,
+): Promise<void> {
+  const spin = spinner();
+  spin.start(`Cloning ${templateSource}${templateRef ? ` at ${templateRef}` : ""}`);
+  try {
+    const ref = templateRef ? [`--branch=${templateRef}`] : [];
+    await execFileAsync(
+      "git",
+      ["clone", "--quiet", "--depth", "1", ...ref, "--", templateSource, templateDir],
+      { env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" } },
+    );
+    spin.stop("Template cloned");
+  } catch (error) {
+    spin.stop("Failed to clone the Template");
+    const { stderr = "", message } = error as Error & { stderr?: string };
+    if (/Remote branch .* not found/.test(stderr)) {
+      throw new Error(
+        `${templateSource} has no tag or branch "${templateRef}". Nothing was created. ` +
+          "Choose one it has with --template-ref, such as --template-ref main, " +
+          "or use a released version of beztack.",
+        { cause: error },
+      );
+    }
+    throw new Error(`Could not clone ${templateSource}: ${stderr.trim() || message}`, {
+      cause: error,
+    });
+  }
+}
+
+/** What to clone: a custom source is used as it is, unless a ref is given. */
+async function chooseTemplate(options: CreateProjectOptions) {
+  const { templateSource, templateRef } = options;
+  return {
+    templateSource: templateSource ?? TEMPLATE_REPOSITORY,
+    templateRef: templateRef ?? (templateSource ? undefined : await getReleaseTag()),
+  };
 }
 
 async function getProjectConfig(options: CreateProjectOptions): Promise<ProjectConfig> {
   if (options.nonInteractive === true) {
     const name = options.name ?? "my-beztack-app";
+    const initializeModules = options.initializeModules ?? true;
+    if (
+      initializeModules &&
+      options.selectedModules?.includes("payments") &&
+      !options.paymentProvider
+    ) {
+      throw new Error("Payments module requires --payment-provider (polar or mercadopago)");
+    }
     const validationError = validateProjectName(name);
     if (typeof validationError === "string") {
       throw new Error(`Invalid project name "${name}": ${validationError}`);
@@ -152,9 +249,9 @@ async function getProjectConfig(options: CreateProjectOptions): Promise<ProjectC
       description: options.description ?? "",
       initializeGit: options.initializeGit ?? true,
       installDependencies: options.installDependencies ?? true,
-      initializeModules: options.initializeModules ?? true,
+      initializeModules,
       nonInteractive: true,
-      templateSource: options.templateSource ?? "https://github.com/V473r10/beztack.git",
+      ...(await chooseTemplate(options)),
       selectedModules: options.selectedModules,
       paymentProvider: options.paymentProvider,
       regionalDefaults,
@@ -167,7 +264,7 @@ async function getProjectConfig(options: CreateProjectOptions): Promise<ProjectC
         text({
           message: "Project name:",
           placeholder: "my-beztack-app",
-          validate: validateProjectName,
+          validate: (value) => validateProjectName(value) ?? findFolderProblem(value),
         }),
       description: () =>
         text({
@@ -214,7 +311,7 @@ async function getProjectConfig(options: CreateProjectOptions): Promise<ProjectC
 
   const { defaultCurrency, defaultLocale, ...answers } = config as Omit<
     ProjectConfig,
-    "nonInteractive" | "templateSource" | "regionalDefaults"
+    "nonInteractive" | "templateSource" | "templateRef" | "regionalDefaults"
   > & { defaultCurrency: string; defaultLocale: string };
 
   return {
@@ -224,7 +321,9 @@ async function getProjectConfig(options: CreateProjectOptions): Promise<ProjectC
       locale: defaultLocale.trim(),
     },
     nonInteractive: false,
-    templateSource: "https://github.com/V473r10/beztack.git",
+    ...(await chooseTemplate(options)),
+    // Asked before anything is created, so that cancelling leaves nothing behind.
+    ...(answers.initializeModules ? await askForModules() : {}),
   };
 }
 
@@ -238,137 +337,85 @@ function validateProjectName(value: string): string | undefined {
   return;
 }
 
-async function configureModules(
-  projectDir: string,
-  options: {
-    nonInteractive: boolean;
-    selectedModules?: string[];
-    paymentProvider?: PaymentProvider;
-  },
-) {
+async function configureModules(projectDir: string, config: ProjectConfig): Promise<void> {
   process.chdir(projectDir);
-
-  const requiredModuleNames = modules
-    .filter((moduleDefinition) => moduleDefinition.required)
-    .map((moduleDefinition) => moduleDefinition.name);
-
-  if (options.nonInteractive) {
-    const enabledModuleNames = [...requiredModuleNames, ...(options.selectedModules ?? [])];
-
-    if (enabledModuleNames.includes("payments") && !options.paymentProvider) {
-      throw new Error("Payments module requires --payment-provider (polar or mercadopago)");
-    }
-
-    const spin = spinner();
-    spin.start("Configuring modules...");
-    try {
-      await initProject({
-        enabledModules: enabledModuleNames,
-        paymentProvider: options.paymentProvider,
-      });
-      spin.stop("Modules configured");
-    } catch (error) {
-      spin.stop("Failed to configure modules");
-      throw error;
-    }
-    return;
-  }
-
-  const optionalModules = modules.filter((moduleDefinition) => !moduleDefinition.required);
-
-  if (optionalModules.length === 0) {
-    return;
-  }
-
-  const selected = await multiselect({
-    message: "Select the modules you want to include:",
-    options: optionalModules.map((moduleDefinition) => ({
-      value: moduleDefinition.name,
-      label: moduleDefinition.label,
-      hint: moduleDefinition.description,
-    })),
-    required: false,
-  });
-
-  if (isCancel(selected)) {
-    cancel("Operation cancelled.");
-    process.exit(0);
-  }
-
-  const enabledModuleNames = [...requiredModuleNames, ...(selected as string[])];
-
-  let paymentProvider: PaymentProvider | undefined;
-  if (enabledModuleNames.includes("payments")) {
-    const provider = await select({
-      message: "Select the payment provider:",
-      options: [
-        {
-          value: "polar",
-          label: "Polar",
-          hint: "Better Auth checkout + portal workflow",
-        },
-        {
-          value: "mercadopago",
-          label: "Mercado Pago",
-          hint: "Mercado Pago native plans and payment flows",
-        },
-      ],
-    });
-
-    if (isCancel(provider)) {
-      cancel("Operation cancelled.");
-      process.exit(0);
-    }
-
-    paymentProvider = provider as PaymentProvider;
-  }
+  const required = modules.filter((module) => module.required).map((module) => module.name);
 
   const spin = spinner();
   spin.start("Configuring modules...");
-
   try {
     await initProject({
-      enabledModules: enabledModuleNames,
-      paymentProvider,
+      enabledModules: [...required, ...(config.selectedModules ?? [])],
+      paymentProvider: config.paymentProvider,
     });
-    spin.stop("Modules configured.");
+    spin.stop("Modules configured");
   } catch (error) {
-    spin.stop("Failed to configure modules.");
+    spin.stop("Failed to configure modules");
     throw error;
   }
 }
 
+async function askForModules(): Promise<
+  Pick<ProjectConfig, "selectedModules" | "paymentProvider">
+> {
+  const selectedModules = await multiselect({
+    message: "Select the modules you want to include:",
+    options: modules
+      .filter((module) => !module.required)
+      .map((module) => ({ value: module.name, label: module.label, hint: module.description })),
+    required: false,
+  });
+  if (isCancel(selectedModules)) {
+    cancel("Operation cancelled.");
+    process.exit(0);
+  }
+  if (!selectedModules.includes("payments")) {
+    return { selectedModules };
+  }
+
+  const paymentProvider = await select<PaymentProvider>({
+    message: "Select the payment provider:",
+    options: [
+      { value: "polar", label: "Polar", hint: "Better Auth checkout + portal workflow" },
+      {
+        value: "mercadopago",
+        label: "Mercado Pago",
+        hint: "Mercado Pago native plans and payment flows",
+      },
+    ],
+  });
+  if (isCancel(paymentProvider)) {
+    cancel("Operation cancelled.");
+    process.exit(0);
+  }
+  return { selectedModules, paymentProvider };
+}
+
 async function createProjectStructure(
   projectDir: string,
+  templateDir: string,
   config: ProjectConfig,
-): Promise<Map<string, TemplateFileRecord>> {
-  const templateRepoUrl = config.templateSource;
-  let tempDir: string | undefined;
+): Promise<TemplateFiles> {
   const spin = spinner();
   spin.start("Creating project structure");
 
   try {
     await mkdir(projectDir, { recursive: true });
-
-    tempDir = await mkdtemp(join(tmpdir(), "beztack-template-"));
-    spin.message(`Cloning template from ${templateRepoUrl}...`);
-    await execAsync(`git clone --depth 1 ${templateRepoUrl} ${tempDir}`);
-    spin.message("Copying project files...");
-
-    const templateFiles = new Map<string, TemplateFileRecord>();
-    await copyDir({
-      src: tempDir,
-      dest: projectDir,
-      config,
-      templateFiles,
-    });
+    const templateFiles: TemplateFiles = new Map();
+    await copyDir({ src: templateDir, dest: projectDir, config, templateFiles });
 
     // Update package.json with project info
     const packageJsonPath = join(projectDir, "package.json");
-    const packageJson = JSON.parse(await readFile(packageJsonPath, "utf-8"));
-
-    packageJson.name = config.name;
-    packageJson.description = config.description || "";
+    const template = JSON.parse(await readFile(packageJsonPath, "utf-8"));
+    // In the order the project's formatter wants.
+    const order = { name: "", version: "", description: "" };
+    const packageJson = {
+      ...order,
+      ...template,
+      name: config.name,
+      version: template.version,
+      description: config.description || "",
+    };
 
     await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf-8");
 
@@ -377,10 +424,6 @@ async function createProjectStructure(
   } catch (error) {
     spin.stop("Failed to create project structure");
     throw error;
-  } finally {
-    if (tempDir) {
-      await rm(tempDir, { recursive: true, force: true });
-    }
   }
 }
 
@@ -389,7 +432,7 @@ interface CopyDirOptions {
   dest: string;
   config: ProjectConfig;
   relativePath?: string;
-  templateFiles: Map<string, TemplateFileRecord>;
+  templateFiles: TemplateFiles;
 }
 
 async function copyDir(options: CopyDirOptions) {
@@ -420,15 +463,15 @@ async function copyDir(options: CopyDirOptions) {
       const isBinary = isBinaryFileContent(normalizedRelPath, rawBuffer);
 
       if (isBinary) {
-        templateFiles.set(normalizedRelPath, describeTemplateFile(normalizedRelPath, rawBuffer));
+        templateFiles.set(normalizedRelPath, rawBuffer);
         await writeFile(destPath, rawBuffer);
         continue;
       }
 
       const rawContent = rawBuffer.toString("utf-8");
-      templateFiles.set(normalizedRelPath, describeTemplateFile(normalizedRelPath, rawContent));
+      templateFiles.set(normalizedRelPath, rawContent);
 
-      let content = rawContent;
+      let content = asProjectGetsIt(normalizedRelPath, rawContent, []);
 
       if (shouldApplyTemplateInterpolation(normalizedRelPath)) {
         content = content
@@ -496,10 +539,7 @@ const ORIGIN_EXCLUDED_SEGMENTS = new Set([
   "beztack-sync-report.md",
 ]);
 
-async function generateOrigin(
-  projectDir: string,
-  templateFiles: Map<string, TemplateFileRecord>,
-): Promise<void> {
+async function generateOrigin(projectDir: string, templateFiles: TemplateFiles): Promise<void> {
   const files: Record<string, OriginFileEntry> = {};
   const { excludedModules = [] } = await readManifest(projectDir);
   const pending = [projectDir];
@@ -530,12 +570,12 @@ async function generateOrigin(
         const content = await readFile(absPath);
         files[relPath] = {
           projectHash: hashContent(content),
-          ...(templateFile.base === undefined
-            ? templateFile
-            : describeTemplateFile(
-                relPath,
-                withoutExcludedDependencies(relPath, templateFile.base, excludedModules),
-              )),
+          ...describeTemplateFile(
+            relPath,
+            typeof templateFile === "string"
+              ? asProjectGetsIt(relPath, templateFile, excludedModules)
+              : templateFile,
+          ),
         };
       }
     }

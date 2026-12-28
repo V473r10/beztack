@@ -128,7 +128,7 @@ describe("finding out what a project left out", () => {
       "v1\n",
     ]),
   );
-  const template = { "a.ts": "v2\n", ...PAYMENTS, "apps/ui/src/types/pricing.ts": "t\n" };
+  const template = { "a.ts": "v2\n", ...PAYMENTS, "apps/ui/src/types/polar-pricing.ts": "t\n" };
 
   it.each([
     ["a record", originOf({ "a.ts": "v1\n" })],
@@ -136,7 +136,7 @@ describe("finding out what a project left out", () => {
   ])("does not take one own file for a whole module, with %s", async (_case, origin: Files) => {
     const workspace = await tree({
       "a.ts": "v1\n",
-      "apps/ui/src/types/pricing.ts": "mine\n",
+      "apps/ui/src/types/polar-pricing.ts": "mine\n",
       ...origin,
     });
 
@@ -156,6 +156,27 @@ describe("finding out what a project left out", () => {
 
     expect(existsSync(join(workspace, "apps/ui/src/app/billing/b.tsx"))).toBe(true);
     expect(report).toMatch(/- payments: in the project, .*1 of 1 files it was given/);
+  });
+
+  it("gives a project without email the core files with its own sender", async () => {
+    const auth = (body: string) => `import { sendEmail } from "@beztack/email";\n${body}\n`;
+    const own = (body: string) => auth(body).replace("@beztack/email", "@/lib/email");
+    const files = { "apps/api/auth.ts": own("v1"), "apps/api/lib/email.ts": "mine\n" };
+    const workspace = await tree({
+      ...files,
+      ...originOf({ "apps/api/auth.ts": own("v1") }),
+      "beztack.template.json": JSON.stringify({ excludedModules: ["email"] }),
+    });
+
+    await apply(
+      workspace,
+      await tree({ "apps/api/auth.ts": auth("v2"), "apps/api/new.ts": auth("new") }),
+    );
+
+    expect(await read(workspace, "apps/api/auth.ts")).toBe(own("v2"));
+    expect(await read(workspace, "apps/api/new.ts")).toBe(own("new"));
+    expect(await read(workspace, "apps/api/lib/email.ts")).toBe("mine\n");
+    expect(printed()).toContain("Conflicts: 0");
   });
 
   it("never removes a dependency the project has, whatever is left out", async () => {

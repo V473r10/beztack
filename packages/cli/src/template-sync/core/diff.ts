@@ -14,12 +14,11 @@ import {
   recordedProjectHash,
 } from "./origin.js";
 import {
+  asProjectGetsIt,
   type DetectedModule,
   detectModules,
   findExcludedModule,
-  withoutExcludedDependencies,
 } from "./left-out-modules.js";
-import { isPackageJson } from "./package-json.js";
 import { readTemplateHistory } from "./template-history.js";
 import type { FileChange } from "./types.js";
 
@@ -91,7 +90,7 @@ export async function computeDiff(input: DiffInput): Promise<DiffComputationResu
     input.excludedModules ??
     detectedModules.filter((module) => !module.isPresent).map((module) => module.name);
   const excludedFileCounts: Record<string, number> = {};
-  removeExcludedDependencies(templateFiles, currentFiles, excludedModules);
+  useProjectTexts(templateFiles, currentFiles, excludedModules);
   const allPaths = new Set([...currentFiles.keys(), ...templateFiles.keys()]);
   const changes: FileChange[] = [];
   let skippedUnchangedTemplateFiles = 0;
@@ -227,20 +226,22 @@ async function verifyOldRecord(
   return hasShipped !== null;
 }
 
-function removeExcludedDependencies(
+function useProjectTexts(
   templateFiles: Map<string, FileMapEntry>,
   currentFiles: Map<string, FileMapEntry>,
   excludedModules: string[],
 ): void {
   for (const [path, file] of templateFiles) {
-    if (isPackageJson(path) && file.textContent !== undefined) {
-      const content = withoutExcludedDependencies(
+    if (file.textContent !== undefined) {
+      const content = asProjectGetsIt(
         path,
         file.textContent,
         excludedModules,
         currentFiles.get(path)?.textContent,
       );
-      templateFiles.set(path, { ...file, textContent: content, rawHash: hashContent(content) });
+      if (content !== file.textContent) {
+        templateFiles.set(path, { ...file, textContent: content, rawHash: hashContent(content) });
+      }
     }
   }
 }
