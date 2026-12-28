@@ -145,6 +145,18 @@ describe("the created project", () => {
     expect(await read("nx.json")).toBe('{\n  "plugins": ["new"]\n}\n');
   });
 
+  it("has its name and description where the formatter wants them", async () => {
+    await writeFiles(template, { "package.json": '{"name":"b","version":"1.0.0","private":true}' });
+    commitAll(template);
+    await create({ templateSource: template, description: "My shop" });
+    expect(Object.keys(JSON.parse(await read("package.json")))).toEqual([
+      "name",
+      "version",
+      "description",
+      "private",
+    ]);
+  });
+
   it("is given next steps that are scripts of the Template", async () => {
     await create({ templateSource: template });
     const { scripts } = JSON.parse(await readFile(join(REPOSITORY, "package.json"), "utf8"));

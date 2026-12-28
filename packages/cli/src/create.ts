@@ -406,10 +406,16 @@ async function createProjectStructure(
 
     // Update package.json with project info
     const packageJsonPath = join(projectDir, "package.json");
-    const packageJson = JSON.parse(await readFile(packageJsonPath, "utf-8"));
-
-    packageJson.name = config.name;
-    packageJson.description = config.description || "";
+    const template = JSON.parse(await readFile(packageJsonPath, "utf-8"));
+    // In the order the project's formatter wants.
+    const order = { name: "", version: "", description: "" };
+    const packageJson = {
+      ...order,
+      ...template,
+      name: config.name,
+      version: template.version,
+      description: config.description || "",
+    };
 
     await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf-8");
 

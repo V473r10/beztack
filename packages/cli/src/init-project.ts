@@ -10,7 +10,7 @@ import type { PaymentProvider } from "./modules.js";
 import { modules, PAYMENT_PROVIDER_FILES } from "./modules.js";
 import { removeModule } from "./remove-module.js";
 import { GENERATED } from "./remove-module-code.js";
-import { readManifest, writeManifest } from "./template-sync/core/manifest.js";
+import { MANIFEST_FILE, readManifest, writeManifest } from "./template-sync/core/manifest.js";
 import { getWorkspaceRoot } from "./utils/workspace.js";
 
 const exec = promisify(execCb);
@@ -106,7 +106,7 @@ export async function initProject(input: string[] | InitProjectConfig) {
   const disabled = allModules.filter((m) => !(m.required || enabledSet.has(m.name)));
 
   // 1. Remove disabled modules (skip pnpm install for each)
-  const changed = new Set(GENERATED);
+  const changed = new Set([...GENERATED, MANIFEST_FILE]);
   for (const mod of disabled) {
     for (const path of await removeModule(mod.name, { skipInstall: true })) {
       changed.add(path);
