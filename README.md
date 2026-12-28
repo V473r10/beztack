@@ -45,7 +45,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-`pnpm create beztack` runs the `beztack` CLI, which clones this repository and applies your answers. Its closing "Next steps" message prints `pnpm run push`, which is not a script in this repo. Use `pnpm db:migrate`, or `pnpm db:push` to sync the schema without migration files.
+`pnpm create beztack` runs the `beztack` CLI, which clones this repository and applies your answers. It uses the tag of its own version, such as `v0.2.0`; `--template-ref main` takes the latest instead. To sync the schema without migration files, use `pnpm db:push`.
 
 Upgrading a database that already has plans? Migration `0009` rewrites stored prices to integer minor units. Take a `pg_dump` backup first: see [docs/price-migration.md](docs/price-migration.md).
 

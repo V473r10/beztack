@@ -11,7 +11,11 @@ interface RemoveModuleOptions {
   skipInstall?: boolean; // Reserved for future use
 }
 
-export async function removeModule(name: string, _options: RemoveModuleOptions = {}) {
+/** Returns the files it changed, besides each package.json. */
+export async function removeModule(
+  name: string,
+  _options: RemoveModuleOptions = {},
+): Promise<string[]> {
   const mod = modules.find((m) => m.name === name);
   if (!mod) {
     throw new Error(`Unknown module: ${name}`);
@@ -23,7 +27,7 @@ export async function removeModule(name: string, _options: RemoveModuleOptions =
   const workspaceRoot = getWorkspaceRoot();
 
   // 1. Remove the code that uses it. First, because it stops when it cannot.
-  await removeModuleCode(workspaceRoot, mod);
+  const changed = await removeModuleCode(workspaceRoot, mod);
 
   // 2. Remove package directory
   await removePackageDir(workspaceRoot, mod.packageDir);
@@ -33,6 +37,7 @@ export async function removeModule(name: string, _options: RemoveModuleOptions =
 
   // 4. Remove related files
   await removeModuleFiles(workspaceRoot, mod.fileGlobs);
+  return changed;
 }
 
 async function removePackageDir(workspaceRoot: string, packageDir?: string): Promise<void> {

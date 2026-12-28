@@ -36,6 +36,12 @@ locale (BCP 47, e.g. `en-US`) and writes them to every `.env.example` as
 start without them, and non-interactive mode requires `--currency` and
 `--locale`. A price or Payment that carries its own currency always keeps it.
 
+`create` uses the Template at the tag of its own version (`v0.2.0` for `beztack` 0.2.0), because each
+version knows how to take the modules out of that one. `--template-ref <tag-or-branch>` chooses
+another, such as `main`. A custom `--template-source` is used as it is.
+
+It refuses a folder that has files. If it stops midway it says so: delete that folder and run it again.
+
 ### Configure modules in existing project
 
 ```bash
@@ -144,7 +150,8 @@ Two of them leave something behind, because the core of the app needs it:
   because it decides who can do what, and so do the payment packages it reads and the App admin's
   plan screens. The API still asks for the credentials of a payment provider when it starts.
 - Without **email**, `apps/api/lib/email.ts` takes its place: it sends nothing and logs that it did
-  not, so magic links and invitations do not arrive until you send them from there. The API still
+  not, so magic links and invitations do not arrive until you send them from there. The file is
+  yours: neither `init` nor `template apply` writes it again. The API still
   asks for the `RESEND_*` variables when it starts.
 
 The Template's tests of the sidebar and other shared screens expect every module.
@@ -236,7 +243,8 @@ src/
 
 2. Use it from the apps in ways the CLI can undo: a page in a `<Route>`, a component around
    others, an entry in the sidebar. `src/remove-module-code.ts` removes those, and stops at any
-   other use. `src/remove-module.test.ts` removes every module from the Template in this repository,
+   other use. A component that wraps others must be named in `wrappers`, because taking off a guard
+   would show what it protects. `src/remove-module.test.ts` removes every module from the Template in this repository,
    so it fails when a new use cannot be undone.
 
 3. Create module files:

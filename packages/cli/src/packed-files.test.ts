@@ -16,13 +16,13 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, posix, resolve } from "node:path";
 import { Node, Project, type SourceFile, SyntaxKind } from "ts-morph";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { copyTemplate } from "./test-support.js";
 
 /**
  * Builds and packs the CLI as a release does, then uses only what is in the
  * tarball. Tests of `src/` cannot see a file that the build or `files` leaves out.
  */
 const CLI = resolve(import.meta.dirname, "..");
-const REPOSITORY = resolve(CLI, "../..");
 const manifest = JSON.parse(readFileSync(join(CLI, "package.json"), "utf8"));
 
 let work: string;
@@ -104,16 +104,7 @@ describe("the packed CLI", () => {
 
   it("leaves modules out of a project, and stops when it cannot", { timeout: 60_000 }, () => {
     const project = join(work, "project");
-    const listed = execFileSync(
-      "git",
-      ["ls-files", "-z", "apps/api", "apps/ui", "packages/ai", "tsconfig.json", "package.json"],
-      { cwd: REPOSITORY, encoding: "utf8" },
-    );
-    for (const path of listed.split("\0").filter(Boolean)) {
-      if (existsSync(join(REPOSITORY, path))) {
-        cpSync(join(REPOSITORY, path), join(project, path));
-      }
-    }
+    copyTemplate(project, ["apps/api", "apps/ui", "packages/ai", "tsconfig.json", "package.json"]);
     // Installing is not what this checks.
     const bin = join(work, "bin");
     mkdirSync(bin);

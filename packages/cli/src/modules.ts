@@ -22,6 +22,7 @@ export interface ModuleDefinition {
   npmDeps?: string[]; // deps to remove from package.json
   nxProjects?: string[]; // Nx projects affected
   fileGlobs?: string[]; // files to delete when removing module
+  wrappers?: string[]; // components around the app that are safe to take off
   standIn?: StandIn; // for a package the core cannot do without
   hasApiModule?: boolean; // has apps/api/server/modules/{name}/
   hasUiFeature?: boolean; // has apps/ui/src/features/{name}/
@@ -134,6 +135,7 @@ export const modules: ModuleDefinition[] = [
     required: false,
     packageDir: "packages/state",
     npmDeps: ["@beztack/state", "nuqs"],
+    wrappers: ["NuqsAdapter"],
     nxProjects: ["ui", "docs"],
     hasApiModule: false,
     hasUiFeature: true,

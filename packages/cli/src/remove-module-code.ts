@@ -1,4 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
 import { glob } from "glob";
 import {
@@ -9,7 +10,7 @@ import {
   type SourceFile,
   SyntaxKind,
 } from "ts-morph";
-import type { ModuleDefinition } from "./modules.js";
+import type { ModuleDefinition, StandIn } from "./modules.js";
 import { matchesGlob } from "./template-sync/core/ownership.js";
 
 type JsxTag = JsxElement | JsxSelfClosingElement;
@@ -18,7 +19,7 @@ const IGNORED = ["node_modules", "dist", ".next", ".nitro", ".output"].map(
   (name) => `**/${name}/**`,
 );
 /** Written again from the modules that are left, after the removal. */
-const GENERATED = ["apps/ui/src/routes.tsx", "apps/api/server/modules/index.ts"];
+export const GENERATED = ["apps/ui/src/routes.tsx", "apps/api/server/modules/index.ts"];
 /** What `@/` stands for in each app. */
 const ALIAS_ROOTS: Record<string, string> = { "apps/ui/": "apps/ui/src", "apps/api/": "apps/api" };
 const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
@@ -28,8 +29,9 @@ const SCRIPT_EXTENSION = /\.(js|jsx|ts|tsx)$/;
  * Removes the code of the apps that uses a module: its routes, the links to
  * them, the components around the app, and its entries in the configuration.
  * Throws, before it writes anything, when some use is left that it cannot remove.
+ * Returns the files it wrote.
  */
-export async function removeModuleCode(root: string, module: ModuleDefinition): Promise<void> {
+export async function removeModuleCode(root: string, module: ModuleDefinition): Promise<string[]> {
   const paths = await glob("apps/**/*.{ts,tsx}", { cwd: root, ignore: IGNORED, posix: true });
   const project = new Project({
     skipAddingFilesFromTsConfig: true,
@@ -53,11 +55,50 @@ export async function removeModuleCode(root: string, module: ModuleDefinition): 
     }
   }
 
+  const standIn = module.standIn && (await planStandIn(root, module.standIn, files));
+  const changed = [...files].filter(([, file]) => !file.isSaved()).map(([path]) => path);
   await project.save();
-  await removeTsconfigReferences(root, module);
-  if (module.standIn) {
-    await writeFile(join(root, module.standIn.path), module.standIn.content);
+  if (standIn) {
+    await mkdir(dirname(join(root, standIn.path)), { recursive: true });
+    await writeFile(join(root, standIn.path), standIn.content);
   }
+  return [...changed, ...(await removeTsconfigReferences(root, module))];
+}
+
+/**
+ * What to write in place of the package: nothing when the apps do not import it,
+ * or when the file is there, because people send their own email from it. Throws
+ * when the file lacks something they import.
+ */
+async function planStandIn(
+  root: string,
+  standIn: StandIn,
+  files: Map<string, SourceFile>,
+): Promise<StandIn | undefined> {
+  const imported = [...files.values()].flatMap((file) =>
+    file
+      .getImportDeclarations()
+      .filter((declaration) => declaration.getModuleSpecifierValue() === standIn.specifier)
+      .flatMap((declaration) => [
+        ...(declaration.getDefaultImport() ? ["default"] : []),
+        ...declaration.getNamedImports().map((name) => name.getName()),
+      ]),
+  );
+  const path = join(root, standIn.path);
+  const own = existsSync(path) ? await readFile(path, "utf8") : undefined;
+  const exported = new Project({ useInMemoryFileSystem: true })
+    .createSourceFile("stand-in.ts", own ?? standIn.content)
+    .getExportedDeclarations();
+  const missing = [...new Set(imported)].filter((name) => !exported.has(name));
+  if (missing.length > 0) {
+    throw new Error(
+      `Cannot leave out ${standIn.replaces}: the apps import ${missing.join(", ")} from it, which ` +
+        (own === undefined
+          ? `the ${standIn.path} of this version of beztack lacks. Include the module, or update beztack.`
+          : `your ${standIn.path} lacks. Export it there, or include the module.`),
+    );
+  }
+  return own === undefined && imported.length > 0 ? standIn : undefined;
 }
 
 function removeUses(
@@ -76,7 +117,7 @@ function removeUses(
       if (!isGone(specifier)) {
         continue;
       }
-      if (specifier === standIn?.replaces) {
+      if (specifier === standIn?.replaces && !declaration.getNamespaceImport()) {
         declaration.setModuleSpecifier(standIn.specifier);
         continue;
       }
@@ -156,7 +197,11 @@ function removeOneUse(
   } else if (!(tag && isJsxChild(tag))) {
     throw cannotRemove(path, use, name, module);
   } else if (Node.isJsxElement(tag)) {
-    // It wraps part of the app, which stays.
+    // It wraps part of the app, which stays. A guard must not go like this: it
+    // would show what it protects.
+    if (!module.wrappers?.includes(name)) {
+      throw cannotRemove(path, use, name, module);
+    }
     const children = file
       .getFullText()
       .slice(tag.getOpeningElement().getEnd(), tag.getClosingElement().getStart());
@@ -202,7 +247,9 @@ function isJsxChild(tag: JsxTag): boolean {
 function findRouteOf(tag: JsxTag): JsxTag | undefined {
   const attribute = tag.getFirstAncestor(Node.isJsxAttribute);
   const route = attribute?.getFirstAncestor(isTag);
-  if (!(attribute && route) || getTagName(route) !== "Route" || !isJsxChild(route)) {
+  // One with children has the routes of other pages inside.
+  const isPage = Node.isJsxSelfClosingElement(route) && getTagName(route) === "Route";
+  if (!(attribute && isPage && isJsxChild(route))) {
     return undefined;
   }
   const leaves = attribute.getDescendants().filter(Node.isJsxSelfClosingElement);
@@ -254,9 +301,15 @@ function findLinkOwner(link: Node): Node | undefined {
     return Node.isArrayLiteralExpression(user) ? parent.getParent() : findPush(user);
   }
   if (Node.isCallExpression(parent) && parent.getExpression().getText() === "navigate") {
+    const handler = parent.getParent();
     const attribute = link.getFirstAncestor(Node.isJsxAttribute);
     const tag = attribute?.getFirstAncestor(isTag);
-    const isMenuItem = tag && attribute?.getNameNode().getText() === "onClick" && isJsxChild(tag);
+    // Only when that is all it does: `onClick={() => navigate("/page")}`.
+    const isMenuItem =
+      tag &&
+      Node.isArrowFunction(handler) &&
+      attribute?.getNameNode().getText() === "onClick" &&
+      isJsxChild(tag);
     return isMenuItem ? tag : undefined;
   }
   return undefined;
@@ -346,10 +399,11 @@ function cut(file: SourceFile, node: Node): void {
   file.replaceText(isAlone ? [lineStart, lineEnd] : [start, end], "");
 }
 
-async function removeTsconfigReferences(root: string, module: ModuleDefinition): Promise<void> {
+async function removeTsconfigReferences(root: string, module: ModuleDefinition): Promise<string[]> {
   if (!module.packageDir) {
-    return;
+    return [];
   }
+  const changed: string[] = [];
   const reference = new RegExp(
     `\\{\\s*"path":\\s*"[./]*${module.packageDir}(/[^"]*)?"\\s*\\}\\s*,?\\s*`,
     "g",
@@ -359,8 +413,10 @@ async function removeTsconfigReferences(root: string, module: ModuleDefinition):
     const after = before.replace(reference, "");
     if (after !== before) {
       await writeFile(join(root, path), after.replace(/,(\s*\])/g, "$1"));
+      changed.push(path);
     }
   }
+  return changed;
 }
 
 function cannotRemove(path: string, node: Node, name: string, module: ModuleDefinition): Error {

@@ -271,7 +271,7 @@ describe("the origin record `create` writes", () => {
     git("init", "-q");
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "template");
-    const parent = await tree({ "my-app/notes.ts": "already here\n" });
+    const parent = await tree({});
     vi.spyOn(process, "cwd").mockReturnValue(parent);
 
     await createProject({

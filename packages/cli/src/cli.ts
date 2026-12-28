@@ -206,6 +206,7 @@ ${pc.bold("Create Flags:")}
   --modules <list>               Comma-separated optional modules
   --payment-provider <provider>  Payment provider: polar|mercadopago
   --template-source <path-or-url>  Custom template source
+  --template-ref <tag-or-branch>  Template version (default: the tag of this CLI's version)
   --currency <code>              Default currency, ISO 4217 (required with --yes)
   --locale <tag>                 Default locale, BCP 47 (required with --yes)
 
@@ -333,6 +334,7 @@ function parseCreateCommandOptions(args: string[]): CreateProjectOptions {
       token === "--modules" ||
       token === "--payment-provider" ||
       token === "--template-source" ||
+      token === "--template-ref" ||
       token === "--currency" ||
       token === "--locale"
     ) {
@@ -349,6 +351,8 @@ function parseCreateCommandOptions(args: string[]): CreateProjectOptions {
         options.paymentProvider = parsePaymentProvider(value);
       } else if (token === "--template-source") {
         options.templateSource = value;
+      } else if (token === "--template-ref") {
+        options.templateRef = value;
       } else if (token === "--currency") {
         options.defaultCurrency = value;
       } else if (token === "--locale") {

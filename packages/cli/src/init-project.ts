@@ -1,16 +1,20 @@
-import { exec as execCb } from "node:child_process";
+import { exec as execCb, execFile as execFileCb } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { glob } from "glob";
+import { debugLog } from "./debug.js";
 import { regenerateEntrypoints } from "./generate-entrypoints.js";
 import type { PaymentProvider } from "./modules.js";
 import { modules, PAYMENT_PROVIDER_FILES } from "./modules.js";
 import { removeModule } from "./remove-module.js";
+import { GENERATED } from "./remove-module-code.js";
 import { readManifest, writeManifest } from "./template-sync/core/manifest.js";
 import { getWorkspaceRoot } from "./utils/workspace.js";
 
 const exec = promisify(execCb);
+const execFile = promisify(execFileCb);
 
 export interface InitProjectConfig {
   enabledModules: string[];
@@ -102,8 +106,11 @@ export async function initProject(input: string[] | InitProjectConfig) {
   const disabled = allModules.filter((m) => !(m.required || enabledSet.has(m.name)));
 
   // 1. Remove disabled modules (skip pnpm install for each)
+  const changed = new Set(GENERATED);
   for (const mod of disabled) {
-    await removeModule(mod.name, { skipInstall: true });
+    for (const path of await removeModule(mod.name, { skipInstall: true })) {
+      changed.add(path);
+    }
   }
 
   // 2. If payments is enabled, prune non-selected provider routes and sync env examples
@@ -128,4 +135,16 @@ export async function initProject(input: string[] | InitProjectConfig) {
   const workspaceRoot = getWorkspaceRoot();
   // In CI, pnpm freezes the lockfile, which still has the dependencies just removed.
   await exec("pnpm install --no-frozen-lockfile", { cwd: workspaceRoot });
+  await formatFiles(workspaceRoot, [...changed]);
+}
+
+/** Leaves the changed files as the project's own `vp check` wants them. */
+async function formatFiles(workspaceRoot: string, paths: string[]): Promise<void> {
+  const existing = paths.filter((path) => existsSync(join(workspaceRoot, path)));
+  try {
+    await execFile("pnpm", ["exec", "vp", "fmt", ...existing], { cwd: workspaceRoot });
+  } catch (error) {
+    // Projects made by 0.1.0 may not have this formatter, and the code works without it.
+    debugLog(`Could not format the changed files: ${String(error)}`);
+  }
 }

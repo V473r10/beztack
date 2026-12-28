@@ -158,6 +158,27 @@ describe("finding out what a project left out", () => {
     expect(report).toMatch(/- payments: in the project, .*1 of 1 files it was given/);
   });
 
+  it("gives a project without email the core files with its own sender", async () => {
+    const auth = (body: string) => `import { sendEmail } from "@beztack/email";\n${body}\n`;
+    const own = (body: string) => auth(body).replace("@beztack/email", "@/lib/email");
+    const files = { "apps/api/auth.ts": own("v1"), "apps/api/lib/email.ts": "mine\n" };
+    const workspace = await tree({
+      ...files,
+      ...originOf({ "apps/api/auth.ts": own("v1") }),
+      "beztack.template.json": JSON.stringify({ excludedModules: ["email"] }),
+    });
+
+    await apply(
+      workspace,
+      await tree({ "apps/api/auth.ts": auth("v2"), "apps/api/new.ts": auth("new") }),
+    );
+
+    expect(await read(workspace, "apps/api/auth.ts")).toBe(own("v2"));
+    expect(await read(workspace, "apps/api/new.ts")).toBe(own("new"));
+    expect(await read(workspace, "apps/api/lib/email.ts")).toBe("mine\n");
+    expect(printed()).toContain("Conflicts: 0");
+  });
+
   it("never removes a dependency the project has, whatever is left out", async () => {
     const mine = { dependencies: { "@beztack/ai": "1", ai: "5" } };
     const old = { [API]: text(mine), "packages/ai/package.json": "{}\n" };
