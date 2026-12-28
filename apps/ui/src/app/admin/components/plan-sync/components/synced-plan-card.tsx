@@ -10,21 +10,39 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatPrice } from "@/lib/format";
+import { SALE_BLOCKER_TEXT } from "../constants";
 import { getPlanDisplayName } from "../helpers";
 import { useDeletePlanMutation, useImportMutation, useSyncMutation } from "../hooks";
-import type { SyncedPlanView } from "../types";
+import type { SaleBlocker, SyncedPlanView, TierChoice } from "../types";
 import { DiffTable } from "./diff-table";
 import { PlanEditCard } from "./plan-edit-card";
 import { SyncStatusBadge } from "./sync-status-badge";
+import { TierCorrection } from "./tier-correction";
+import { TierSelect } from "./tier-select";
+
+/** Tells the App admin why checkout refuses this plan; nothing when it is sold. */
+function SaleBlockerNote({ blocker }: { blocker: SaleBlocker | null }) {
+  if (!blocker) {
+    return null;
+  }
+  return (
+    <span className="text-muted-foreground text-xs">
+      <span className="font-medium text-foreground">Not for sale:</span>{" "}
+      {SALE_BLOCKER_TEXT[blocker]}
+    </span>
+  );
+}
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Card renders different layouts per sync status
 export function SyncedPlanCard({
   view,
+  tiers,
   isEditing,
   onStartEdit,
   onCancelEdit,
 }: {
   view: SyncedPlanView;
+  tiers: TierChoice[];
   isEditing: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
@@ -33,6 +51,7 @@ export function SyncedPlanCard({
   const importMutation = useImportMutation();
   const deleteMutation = useDeletePlanMutation();
   const [showDiffs, setShowDiffs] = useState(false);
+  const [importTier, setImportTier] = useState(view.remoteTier);
 
   const handleDelete = () => {
     if (view.localPlan) {
@@ -44,8 +63,9 @@ export function SyncedPlanCard({
   if (view.syncStatus === "synced" && view.localPlan) {
     return (
       <div className="space-y-2">
-        <div className="flex items-center gap-2 px-1">
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <SyncStatusBadge status="synced" />
+          <SaleBlockerNote blocker={view.saleBlocker} />
         </div>
         <PlanEditCard
           isEditing={isEditing}
@@ -62,7 +82,7 @@ export function SyncedPlanCard({
   if (view.syncStatus === "local-only" && view.localPlan) {
     return (
       <div className="space-y-2">
-        <div className="flex items-center gap-2 px-1">
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <SyncStatusBadge status="local-only" />
           <Button
             className="h-7 gap-1.5 text-xs"
@@ -84,6 +104,7 @@ export function SyncedPlanCard({
             )}
             Push to Provider
           </Button>
+          <SaleBlockerNote blocker={view.saleBlocker} />
         </div>
         <PlanEditCard
           isEditing={isEditing}
@@ -101,8 +122,9 @@ export function SyncedPlanCard({
     const product = view.remoteProduct;
     return (
       <div className="space-y-2">
-        <div className="flex items-center gap-2 px-1">
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <SyncStatusBadge status="remote-only" />
+          <SaleBlockerNote blocker={view.saleBlocker} />
         </div>
         <Card className="flex flex-col border-amber-500/30 border-dashed transition-all duration-200">
           <CardHeader className="pb-4">
@@ -138,10 +160,16 @@ export function SyncedPlanCard({
             </div>
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t bg-muted/10 pt-4">
+            <TierSelect onChange={setImportTier} tiers={tiers} value={importTier} />
             <Button
               className="gap-1.5"
-              disabled={importMutation.isPending}
-              onClick={() => importMutation.mutate({ remoteProductId: product.id })}
+              disabled={importMutation.isPending || !importTier}
+              onClick={() =>
+                importMutation.mutate({
+                  remoteProductId: product.id,
+                  canonicalTierId: importTier ?? undefined,
+                })
+              }
               size="sm"
               type="button"
             >
@@ -162,7 +190,7 @@ export function SyncedPlanCard({
   if (view.syncStatus === "out-of-sync" && view.localPlan) {
     return (
       <div className="space-y-2">
-        <div className="flex items-center gap-2 px-1">
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <SyncStatusBadge status="out-of-sync" />
           <Button
             className="h-7 gap-1.5 text-xs"
@@ -173,6 +201,7 @@ export function SyncedPlanCard({
           >
             {showDiffs ? "Hide" : "Show"} Differences ({view.diffs.length})
           </Button>
+          <SaleBlockerNote blocker={view.saleBlocker} />
         </div>
         <Card className="border-red-500/30 ring-1 ring-red-500/10">
           <CardHeader className="pb-4">
@@ -202,15 +231,16 @@ export function SyncedPlanCard({
               <DiffTable diffs={view.diffs} planId={view.localPlan.id} />
             </CardContent>
           )}
-          <CardFooter className="justify-between gap-2 border-t bg-muted/10 pt-4">
+          <CardFooter className="flex-wrap justify-between gap-2 border-t bg-muted/10 pt-4">
             <div
               className="max-w-[200px] truncate font-mono text-muted-foreground text-xs"
               title={view.localPlan.id}
             >
               ID: {view.localPlan.id}
             </div>
+            <TierCorrection plan={view.localPlan} tiers={tiers} />
             <div className="text-muted-foreground text-xs">
-              Resolve differences above to enable editing
+              Resolve differences above to edit the rest
             </div>
           </CardFooter>
         </Card>

@@ -136,7 +136,10 @@ describe("every error code the billing API sends has a translation", () => {
     const required = readFileSync(path.join(apiUtils, "organization-required.ts"), "utf8");
     const requiredCodes = [...required.matchAll(/_CODE = "([a-z_]+)"/g)].map((match) => match[1]);
 
-    return [...new Set([...planChangeCodes, ...customerCodes, ...requiredCodes])];
+    const checkout = readFileSync(path.join(apiUtils, "checkout-errors.ts"), "utf8");
+    const checkoutCodes = [...checkout.matchAll(/_CODE = "([a-z_]+)"/g)].map((match) => match[1]);
+
+    return [...new Set([...planChangeCodes, ...customerCodes, ...requiredCodes, ...checkoutCodes])];
   }
 
   it("finds the codes (guards the scanner itself)", () => {
@@ -147,6 +150,8 @@ describe("every error code the billing API sends has a translation", () => {
         "provider_did_not_apply",
         "customer_email_rejected",
         "organization_required",
+        "plan_not_for_sale",
+        "plans_unavailable",
       ]),
     );
     expect(codes.length).toBeGreaterThanOrEqual(12);

@@ -19,6 +19,13 @@ import type { Files } from "../domain/files";
 import { resolveAllowedOrigins } from "./cors-origins";
 
 /**
+ * Routes of the Polar plugin that Beztack does not offer. Subscriptions are
+ * listed by `/api/subscriptions`, behind the billing gate, and usage is the
+ * server's to report. The plugin has no option to leave them out.
+ */
+const DISABLED_AUTH_PATHS = ["/customer/subscriptions/list", "/usage/ingest"];
+
+/**
  * Everything the better-auth config needs from the outside world. `auth.ts`
  * wires the real database, env and email sender; tests pass `memoryAdapter`
  * and a fake sender, so they exercise this exact config.
@@ -307,6 +314,7 @@ export function createAuth(deps: AuthConfigDeps) {
 
   const auth = betterAuth({
     database: deps.database,
+    disabledPaths: DISABLED_AUTH_PATHS,
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,

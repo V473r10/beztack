@@ -1,5 +1,9 @@
 /**
  * POST /api/auth/admin/plans/import — Import a remote provider product into the DB
+ *
+ * The tier is the one the App admin chose, else the one in the product's own
+ * metadata. Without a known tier the answer is a 400 `plan_tier_required`:
+ * the product's name is never read for one.
  */
 import { randomUUID } from "node:crypto";
 import { db, plan } from "@beztack/db";
@@ -7,6 +11,7 @@ import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { ensurePaymentProvider } from "@/lib/payments";
 import { invalidateProductsCache } from "@/server/utils/products-cache";
+import { knownTier } from "@/server/utils/membership-tier";
 import { requireAdmin } from "@/server/utils/require-auth";
 
 const importSchema = z.object({
@@ -32,6 +37,15 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const canonicalTierId = knownTier(body.canonicalTierId ?? remoteProduct.metadata?.tier);
+  if (!canonicalTierId) {
+    throw createError({
+      statusCode: 400,
+      message: "Choose the tier this plan gives before importing it",
+      data: { code: "plan_tier_required" },
+    });
+  }
+
   const planId = randomUUID();
 
   const [newPlan] = await db
@@ -40,7 +54,7 @@ export default defineEventHandler(async (event) => {
       id: planId,
       provider: adapter.provider,
       providerPlanId: remoteProduct.id,
-      canonicalTierId: body.canonicalTierId ?? "custom",
+      canonicalTierId,
       displayName: remoteProduct.name,
       description: remoteProduct.description ?? null,
       price: remoteProduct.price.amount,

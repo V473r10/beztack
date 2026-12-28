@@ -36,8 +36,9 @@ function computeDiffs(local: DbPlan, remote: Product): SyncDiff[] {
 
   // displayName (local) vs name (remote). A product named "<Tier> - <Period>" is the
   // plan called "<Tier>": the pricing page names a tier from the text before " - ".
+  // Import and pull store the full name, which is the same plan too.
   const remoteName = remote.name.split(" - ")[0] || remote.name;
-  if (local.displayName !== remoteName) {
+  if (local.displayName !== remoteName && local.displayName !== remote.name) {
     diffs.push({
       field: "displayName",
       localValue: local.displayName,

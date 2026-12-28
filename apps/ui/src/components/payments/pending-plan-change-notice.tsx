@@ -10,6 +10,7 @@ import {
   useCancelPendingPlanChange,
   usePendingPlanChange,
 } from "@/hooks/use-pending-plan-change";
+import { tierName } from "@/lib/current-plan";
 import { formatDate, formatPrice } from "@/lib/format";
 
 type PendingPlanChangeNoticeViewProps = {
@@ -27,14 +28,14 @@ export function PendingPlanChangeNoticeView({
   const { t } = useTranslation();
   const { targetPlan } = pendingPlanChange;
   const values = {
-    tier: targetPlan.tierId.charAt(0).toUpperCase() + targetPlan.tierId.slice(1),
+    tier: tierName(t, targetPlan.tierId),
     cadence: t(`billing.${targetPlan.billingCadence}`),
     price: formatPrice(targetPlan.price.amount, targetPlan.price.currency),
   };
 
   return (
     <Alert className="mb-6">
-      <CalendarClock className="h-4 w-4" />
+      <CalendarClock aria-hidden="true" />
       <AlertTitle>{t("billing.pendingPlanChange.title")}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
         <span>
@@ -53,17 +54,27 @@ export function PendingPlanChangeNoticeView({
   );
 }
 
-/** Shows the Membership target's Pending Plan change, if any. */
-export function PendingPlanChangeNotice() {
-  const { t } = useTranslation();
+/** The Organization whose Pending Plan change this page shows; none in user mode. */
+function useBilledOrganizationId(): string | undefined {
   const { data: activeOrganization } = useActiveOrganization();
-  const organizationId =
-    env.VITE_SUBSCRIPTION_MODE === "organization" ? activeOrganization?.id : undefined;
-  const { data: pendingPlanChange } = usePendingPlanChange(
+  return env.VITE_SUBSCRIPTION_MODE === "organization" ? activeOrganization?.id : undefined;
+}
+
+/** The Membership target's Pending Plan change: one request, however many components ask. */
+export function useMembershipPendingPlanChange(): PendingPlanChange | null {
+  const organizationId = useBilledOrganizationId();
+  const { data } = usePendingPlanChange(
     organizationId,
     env.VITE_SUBSCRIPTION_MODE !== "organization" || Boolean(organizationId),
   );
-  const cancel = useCancelPendingPlanChange(organizationId);
+  return data ?? null;
+}
+
+/** Shows the Membership target's Pending Plan change, if any. */
+export function PendingPlanChangeNotice() {
+  const { t } = useTranslation();
+  const pendingPlanChange = useMembershipPendingPlanChange();
+  const cancel = useCancelPendingPlanChange(useBilledOrganizationId());
 
   if (!pendingPlanChange) {
     return null;

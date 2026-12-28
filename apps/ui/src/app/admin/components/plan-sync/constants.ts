@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import type { CreatePlanState } from "./types";
+import type { CreatePlanState, SaleBlocker } from "./types";
 
 export const TIER_OPTIONS = [
   { value: "free", label: "Free" },
@@ -8,6 +8,19 @@ export const TIER_OPTIONS = [
   { value: "ultimate", label: "Ultimate" },
   { value: "custom", label: "Custom" },
 ];
+
+/** Read after "Not for sale: ". */
+export const SALE_BLOCKER_TEXT: Record<SaleBlocker, string> = {
+  not_imported: "import it to sell it.",
+  other_provider: "it belongs to another payment provider.",
+  unlinked: "no product of the payment provider is linked to it.",
+  missing_at_provider: "the payment provider no longer lists its product.",
+  tier_grants_nothing: "its tier gives buyers nothing. Choose the right tier.",
+  inactive: "it is not active.",
+  hidden: "it is hidden.",
+  unsupported_interval: "only monthly and yearly plans can be sold.",
+  coming_soon: "it is marked as coming soon.",
+};
 
 export const INTERVAL_OPTIONS = [
   { value: "month", label: "Month" },

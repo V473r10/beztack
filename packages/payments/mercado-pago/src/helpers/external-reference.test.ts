@@ -85,4 +85,41 @@ describe("encodeExternalReference / decodeExternalReference", () => {
     expect(decoded?.userId).toBe("raw_user_id");
     expect(decoded?.referenceId).toBe("raw_user_id");
   });
+
+  it("keeps a value that contains separators inside its own field", () => {
+    const encoded = encodeExternalReference({
+      metadata: { userId: "user_1", tier: "a&b=c", referenceId: "d=e&f" },
+    });
+
+    expect(decodeExternalReference(encoded)).toEqual({
+      userId: "user_1",
+      tier: "a&b=c",
+      referenceId: "d=e&f",
+    });
+  });
+
+  it("writes ordinary ids as before, so issued references still read the same", () => {
+    const reference = "beztack_uid=user_1&org=org-2&tier=pro&prev=sub_3&fullamt=6000&tplan=plan_4";
+
+    expect(
+      encodeExternalReference({
+        metadata: {
+          userId: "user_1",
+          organizationId: "org-2",
+          tier: "pro",
+          previousSubscriptionId: "sub_3",
+          fullAmount: PRO_PLAN_AMOUNT,
+          targetPlanId: "plan_4",
+        },
+      }),
+    ).toBe(reference);
+    expect(decodeExternalReference(reference)).toEqual({
+      userId: "user_1",
+      organizationId: "org-2",
+      tier: "pro",
+      previousSubscriptionId: "sub_3",
+      fullAmount: PRO_PLAN_AMOUNT,
+      targetPlanId: "plan_4",
+    });
+  });
 });

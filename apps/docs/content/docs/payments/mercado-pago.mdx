@@ -77,7 +77,7 @@ Implementation references:
 These routes are provider-agnostic and work with whichever provider is active:
 
 - `GET /api/subscriptions/products` — List products/plans from the active provider.
-- `POST /api/subscriptions/checkout` — Create a checkout session.
+- `POST /api/subscriptions/checkout` — Create a checkout session. Only active, visible Pricing catalog plans linked to a Mercado Pago plan can be bought.
 - `GET /api/subscriptions` — List subscriptions for the current user.
 - `GET /api/subscriptions/:id` — Get a specific subscription.
 - `PATCH /api/subscriptions/:id` — Update a subscription.
@@ -92,10 +92,10 @@ These routes are provider-agnostic and work with whichever provider is active:
 
 - `GET /api/auth/admin/plans` — List all plans from the local DB.
 - `POST /api/auth/admin/plans` — Create a new plan.
-- `POST /api/auth/admin/plans/import` — Import plans from the provider.
+- `POST /api/auth/admin/plans/import` — Import a plan from the provider. Mercado Pago plans carry no tier, so send `canonicalTierId` (`free`, `basic`, `pro` or `ultimate`).
 - `POST /api/auth/admin/plans/sync` — Sync all plans from the provider into the local DB.
 - `GET /api/auth/admin/plans/sync-status` — Check the current sync status.
-- `PATCH /api/auth/admin/plans/:id` — Update a plan.
+- `PATCH /api/auth/admin/plans/:id` — Update a plan. While it is out of sync with the provider, only its tier can change.
 - `DELETE /api/auth/admin/plans/:id` — Delete a plan.
 
 ## Plan sync flow

@@ -114,6 +114,24 @@ describe.skipIf(!TEST_DATABASE_URL)("Catalog products on Postgres", () => {
     });
   });
 
+  it("offers no hidden or archived plan, even one linked to a provider product", async () => {
+    const { db, plan } = modules.dbModule;
+    await db
+      .insert(plan)
+      .values([
+        planRow({ id: "polar_private", providerPlanId: "prod_private", visible: false }),
+        planRow({ id: "polar_retired", providerPlanId: "prod_retired", status: "inactive" }),
+      ]);
+
+    const products = await modules.catalog.getCatalogProducts("polar");
+
+    expect(products.map((product) => product.id)).toEqual([
+      "polar_free_month",
+      "polar_basic_month",
+      "prod_pro_month",
+    ]);
+  });
+
   it("marks a catalog plan without a remote product when the provider is down", async () => {
     const products = await modules.catalog.getCatalogProducts("polar");
 

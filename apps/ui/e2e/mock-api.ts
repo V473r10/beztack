@@ -6,12 +6,13 @@ import {
   membershipStatusWithOverride,
   metrics,
   organization,
+  pendingDowngrade,
   planChangePreview,
   products,
   session,
   storageUsage,
   subscriberUser,
-  subscriptions,
+  subscription,
   syncStatus,
   users,
 } from "./fixtures";
@@ -78,14 +79,30 @@ function memberRoutes(): Record<string, Handler> {
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
+export type MockOptions = {
+  signedIn: boolean | (() => boolean);
+  tierOverride?: boolean;
+  /** An App admin, or a subscriber who owns the organization. */
+  appAdmin?: boolean;
+  /** Changes to the Pro Subscription, or `null` for an organization on the Free plan. */
+  subscription?: Partial<typeof subscription> | null;
+  /** A Downgrade waits for the renewal, until the page cancels it. */
+  pendingPlanChange?: boolean;
+};
+
 /** `METHOD /path` -> response body. Paths are matched exactly, query strings ignored. */
-function buildRoutes(
-  isSignedIn: () => boolean,
-  tierOverride: boolean,
-  appAdmin: boolean,
-): Record<string, Handler> {
+function buildRoutes({
+  signedIn,
+  tierOverride = false,
+  appAdmin = true,
+  subscription: subscriptionChanges = {},
+  pendingPlanChange = false,
+}: MockOptions): Record<string, Handler> {
+  const isSignedIn = typeof signedIn === "function" ? signedIn : () => signedIn;
   const user = appAdmin ? adminUser : subscriberUser;
   const status = tierOverride ? membershipStatusWithOverride : membershipStatus;
+  const freePlan = { tier: "free", hasActiveSubscription: false, billingCadence: null };
+  let isChangePending = pendingPlanChange;
   return {
     // better-auth client
     "GET /api/auth/get-session": () => (isSignedIn() ? { session, user } : null),
@@ -105,11 +122,25 @@ function buildRoutes(
     // subscriptions and membership
     "GET /api/membership/status": () => ({
       ...status,
-      data: { ...status.data, isAppAdmin: appAdmin },
+      data: {
+        ...status.data,
+        ...(subscriptionChanges === null ? freePlan : {}),
+        isAppAdmin: appAdmin,
+      },
     }),
     "GET /api/subscriptions/products": () => products,
-    "GET /api/subscriptions": () => subscriptions,
-    "GET /api/subscriptions/plan-change/pending": () => ({ pendingPlanChange: null }),
+    "GET /api/subscriptions": () => ({
+      provider: "polar",
+      subscriptions:
+        subscriptionChanges === null ? [] : [{ ...subscription, ...subscriptionChanges }],
+    }),
+    "GET /api/subscriptions/plan-change/pending": () => ({
+      pendingPlanChange: isChangePending ? pendingDowngrade : null,
+    }),
+    "DELETE /api/subscriptions/plan-change/pending": () => {
+      isChangePending = false;
+      return { provider: "polar", pendingPlanChangeCancellation: { kind: "canceled" } };
+    },
     "POST /api/subscriptions/plan-change/preview": () => ({ planChangePreview }),
     "POST /api/subscriptions/plan-change/accept": () => ({
       planChangeAcceptance: { kind: "plan-change-acceptance", direction: "upgrade" },
@@ -145,19 +176,8 @@ export type UnmockedRequest = `${Method} ${string}`;
  * The person is an App admin unless `appAdmin` is false: then, a subscriber who owns the organization.
  * Returns the list of requests that had no fixture (they get a 404).
  */
-export async function mockApi(
-  page: Page,
-  {
-    signedIn,
-    tierOverride = false,
-    appAdmin = true,
-  }: { signedIn: boolean | (() => boolean); tierOverride?: boolean; appAdmin?: boolean },
-): Promise<UnmockedRequest[]> {
-  const routes = buildRoutes(
-    typeof signedIn === "function" ? signedIn : () => signedIn,
-    tierOverride,
-    appAdmin,
-  );
+export async function mockApi(page: Page, options: MockOptions): Promise<UnmockedRequest[]> {
+  const routes = buildRoutes(options);
   const unmocked: UnmockedRequest[] = [];
 
   await page.route(
