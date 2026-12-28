@@ -32,6 +32,8 @@ export type EmailResult = {
     [key: string]: unknown;
   };
   error?: string;
+  /** The project has no email credentials yet, which only `nitro dev` allows. */
+  notConfigured?: true;
 };
 
 export type SendEmailUnifiedProps = {

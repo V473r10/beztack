@@ -1,3 +1,4 @@
+import { missingCredentials, notConfiguredMessage } from "@beztack/env/credentials";
 import { render } from "@react-email/render";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Resend } from "resend";
@@ -188,10 +189,28 @@ function validateEmailData(type: EmailType, data: Record<string, unknown>): Emai
   }
 }
 
-// Initialize Resend client
-const resend = new Resend(process.env.RESEND_API_KEY);
+let resendClient: Resend | undefined;
+
+/** Created on first use: Resend throws without a key, and that must not stop the start. */
+function getResend(): Resend {
+  resendClient ??= new Resend(process.env.RESEND_API_KEY);
+  return resendClient;
+}
+
+function refuseWithoutCredentials(subject: string): EmailResult | null {
+  if (missingCredentials.email.length === 0) {
+    return null;
+  }
+  const error = notConfiguredMessage("Email", missingCredentials.email);
+  console.error(`Email not sent (${subject}). ${error}`);
+  return { success: false, error, notConfigured: true };
+}
 
 export const send = async (props: SendEmailProps): Promise<EmailResult> => {
+  const refusal = refuseWithoutCredentials(props.subject);
+  if (refusal) {
+    return refusal;
+  }
   try {
     validateEnvironment();
     validateEmailAddresses(props.to);
@@ -200,7 +219,7 @@ export const send = async (props: SendEmailProps): Promise<EmailResult> => {
     const fromEmail = process.env.RESEND_FROM_EMAIL;
     const defaultFrom = `${fromName} <${fromEmail}>`;
 
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await getResend().emails.send({
       from: props.from || defaultFrom,
       to: props.to,
       subject: props.subject,
@@ -263,6 +282,10 @@ async function renderReactToHtml(reactElement: React.ReactElement): Promise<stri
 }
 
 export const sendWithReact = async (props: SendEmailPropsWithReact): Promise<EmailResult> => {
+  const refusal = refuseWithoutCredentials(props.subject);
+  if (refusal) {
+    return refusal;
+  }
   try {
     validateEnvironment();
     validateEmailAddresses(props.to);
@@ -273,7 +296,7 @@ export const sendWithReact = async (props: SendEmailPropsWithReact): Promise<Ema
 
     const htmlContent = await renderReactToHtml(props.react);
 
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await getResend().emails.send({
       from: props.from || defaultFrom,
       to: props.to,
       subject: props.subject,
@@ -302,6 +325,10 @@ export const sendWithReact = async (props: SendEmailPropsWithReact): Promise<Ema
 };
 
 export const sendEmail = async (props: SendEmailUnifiedProps): Promise<EmailResult> => {
+  const refusal = refuseWithoutCredentials(props.type);
+  if (refusal) {
+    return refusal;
+  }
   try {
     // Validate and normalize the email data
     const validatedData = validateEmailData(props.type, props.data);

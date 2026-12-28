@@ -7,24 +7,30 @@ import { files } from "../domain/files";
 import { getAppAdminEmails } from "../domain/organization-access";
 import { createAuth, shouldCreatePersonalOrganization } from "./auth-config";
 import { guardEmailSender } from "./demo-guards";
+import { arePaymentsConfigured, paymentsNotConfiguredPlugin } from "./missing-credentials";
 
 const isPolarProvider = env.PAYMENT_PROVIDER === "polar";
 
-const polarPlugin = isPolarProvider
-  ? createPolarAuthPlugin({
-      accessToken: env.POLAR_ACCESS_TOKEN,
-      server: env.POLAR_SERVER,
-      createCustomerOnSignUp: true,
-      getCustomerCreateParams: async (data) => {
-        return {
-          metadata: {
-            source: "beztack-signup",
-            userId: data.user.id || "unknown",
-          },
-        };
-      },
-    })
-  : null;
+function createPolarPlugin() {
+  if (!arePaymentsConfigured()) {
+    return paymentsNotConfiguredPlugin();
+  }
+  return createPolarAuthPlugin({
+    accessToken: env.POLAR_ACCESS_TOKEN,
+    server: env.POLAR_SERVER,
+    createCustomerOnSignUp: true,
+    getCustomerCreateParams: async (data) => {
+      return {
+        metadata: {
+          source: "beztack-signup",
+          userId: data.user.id || "unknown",
+        },
+      };
+    },
+  });
+}
+
+const polarPlugin = isPolarProvider ? createPolarPlugin() : null;
 
 /**
  * The API's better-auth instance: the config from `auth-config.ts` wired to

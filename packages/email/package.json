@@ -7,9 +7,11 @@
   "author": "",
   "main": "index.js",
   "scripts": {
-    "dev": "email dev --port 3005"
+    "dev": "email dev --port 3005",
+    "test": "vp test run"
   },
   "dependencies": {
+    "@beztack/env": "workspace:*",
     "@react-email/components": "~1.0.12",
     "@react-email/render": "~2.0.10",
     "react": "~19.2.9",

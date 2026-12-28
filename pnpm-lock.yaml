@@ -449,7 +449,7 @@ importers:
         version: 7.0.170(zod@4.6.7)
       typescript:
         specifier: ^5
-        version: 5.9.3
+        version: 5.8.3
 
   packages/auth:
     devDependencies:
@@ -518,6 +518,9 @@ importers:
 
   packages/email:
     dependencies:
+      '@beztack/env':
+        specifier: workspace:*
+        version: link:../env
       '@react-email/components':
         specifier: ~1.0.12
         version: 1.0.12(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -592,7 +595,7 @@ importers:
         version: 6.0.1
       typescript:
         specifier: ^5
-        version: 5.9.3
+        version: 5.8.3
 
   packages/payments/core:
     dependencies:
