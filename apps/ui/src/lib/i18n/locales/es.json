@@ -851,12 +851,14 @@
       "updateFailed": "No se pudo actualizar el perfil",
       "emailChangeFailed": "No se pudo cambiar el correo"
     },
-    "theme": {
-      "colorTheme": "Tema de color",
-      "colorThemeDescription": "Elegí tu esquema de colores y estilo visual preferido",
+    "appearance": {
+      "title": "Apariencia",
+      "changeTheme": "Cambiar tema",
+      "dialogTitle": "Elegí un tema",
+      "dialogDescription": "Se aplica al elegirlo y queda en este navegador.",
       "loading": "Cargando temas...",
-      "showLess": "Ver menos",
-      "showMore": "Ver más ({{hidden}})"
+      "loadError": "No se pudieron cargar los temas. Tu tema actual queda como está.",
+      "retry": "Reintentar"
     }
   },
   "organizations": {

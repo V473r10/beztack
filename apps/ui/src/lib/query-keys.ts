@@ -112,6 +112,15 @@ export const userSessionKeys = {
 } as const;
 
 // =============================================================================
+// Appearance
+// =============================================================================
+
+export const colorThemeKeys = {
+  /** Name and preview colors of every color theme, read from its CSS file. */
+  all: () => ["color-themes"] as const,
+} as const;
+
+// =============================================================================
 // Admin
 // =============================================================================
 
@@ -148,6 +157,7 @@ export const aiKeys = {
 export const queryKeys = {
   admin: adminKeys,
   ai: aiKeys,
+  colorThemes: colorThemeKeys,
   files: fileKeys,
   organizations: organizationKeys,
   products: productKeys,

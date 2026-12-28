@@ -243,45 +243,31 @@ export function getAvailableThemes(): string[] {
   return themes;
 }
 
-// Load theme information dynamically
-export async function loadThemeInfo(themeName: string): Promise<ThemeInfo> {
-  const metadata = themeMetadata[themeName] || {
-    label: themeName
+/** The theme's name. Theme names are proper names: they are not translated. */
+export function getThemeLabel(themeName: string): string {
+  return (
+    themeMetadata[themeName]?.label ??
+    themeName
       .split("-")
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" "),
-    description: "Custom theme",
-  };
+      .join(" ")
+  );
+}
 
-  // Load and parse the actual CSS file
-  try {
-    const parsedTheme = await loadThemeCSS(themeName);
-
-    if (parsedTheme) {
-      return {
-        name: themeName,
-        ...metadata,
-        preview: parsedTheme.colors,
-        fonts: parsedTheme.fonts,
-        radius: parsedTheme.radius,
-      };
-    }
-  } catch {
-    // Silently fail theme parsing and use fallback preview
-    // This prevents UI breakage when theme files are malformed
+/** Downloads the theme's CSS file and reads its colors. Throws when the file does not load. */
+export async function loadThemeInfo(themeName: string): Promise<ThemeInfo> {
+  const parsedTheme = await loadThemeCSS(themeName);
+  if (!parsedTheme) {
+    throw new Error(`Theme "${themeName}" could not be loaded`);
   }
 
-  // Fallback to default preview if parsing fails
   return {
     name: themeName,
-    ...metadata,
-    preview: {
-      background: "hsl(0 0% 100%)",
-      foreground: "hsl(222.2 84% 4.9%)",
-      primary: "hsl(260 100% 50%)",
-      secondary: "hsl(210 40% 96%)",
-      accent: "hsl(210 40% 94%)",
-    },
+    label: getThemeLabel(themeName),
+    description: themeMetadata[themeName]?.description ?? "Custom theme",
+    preview: parsedTheme.colors,
+    fonts: parsedTheme.fonts,
+    radius: parsedTheme.radius,
   };
 }
 
