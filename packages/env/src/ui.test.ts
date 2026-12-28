@@ -162,3 +162,30 @@ describe("UI env: VITE_APP_NAME", () => {
     expect(env.VITE_APP_NAME).toBe("Beztack");
   });
 });
+
+describe("UI env: VITE_MERCADO_PAGO_PUBLIC_KEY", () => {
+  beforeEach(() => vi.resetModules());
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  const withoutKey = { VITE_PAYMENT_PROVIDER: "mercadopago", VITE_MERCADO_PAGO_PUBLIC_KEY: "" };
+
+  it("only warns in development when it is missing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubEnv("DEV", true);
+    stubUiEnv(withoutKey);
+
+    await expect(loadUiEnv()).resolves.toBeDefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("VITE_MERCADO_PAGO_PUBLIC_KEY"));
+  });
+
+  it("is required in a build", async () => {
+    vi.stubEnv("DEV", false);
+    stubUiEnv(withoutKey);
+
+    await expect(loadUiEnv()).rejects.toThrow(/VITE_MERCADO_PAGO_PUBLIC_KEY/);
+  });
+});
