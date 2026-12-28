@@ -21,7 +21,7 @@ export function SyncStatusBadge({ status }: { status: SyncStatus }) {
       );
     case "remote-only":
       return (
-        <Badge className="gap-1 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:bg-amber-500/10 dark:text-amber-400">
+        <Badge className="gap-1 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:bg-amber-500/10 dark:text-amber-400">
           <Cloud className="h-3 w-3" />
           Remote Only
         </Badge>

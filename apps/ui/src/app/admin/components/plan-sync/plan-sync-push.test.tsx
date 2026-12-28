@@ -60,6 +60,8 @@ describe("Plan Sync pushes prices to the payment provider", () => {
       remoteProduct: null,
       syncStatus: "local-only",
       diffs: [],
+      saleBlocker: "unlinked",
+      remoteTier: null,
     };
 
     const html = withQueryClient(
@@ -67,11 +69,13 @@ describe("Plan Sync pushes prices to the payment provider", () => {
         isEditing={false}
         onCancelEdit={() => {}}
         onStartEdit={() => {}}
+        tiers={[{ id: "pro", name: "Pro" }]}
         view={view}
       />,
     );
 
     expect(buttonTag(html, "Push to Provider")).not.toContain(DISABLED);
+    expect(html).toContain("no product of the payment provider is linked to it");
     expect(html).toContain("USD 2900"); // formatPrice(minor units, currency), stubbed above
   });
 
@@ -92,5 +96,61 @@ describe("Plan Sync pushes prices to the payment provider", () => {
 
     expect(html).not.toContain("Pushing prices to the payment provider is disabled");
     expect(buttonTag(html, "Create Plan")).not.toContain(DISABLED);
+  });
+});
+
+describe("Plan Sync imports a product with a tier", () => {
+  function remoteOnly(remoteTier: string | null): SyncedPlanView {
+    return {
+      localPlan: null,
+      remoteProduct: {
+        id: "prod_1",
+        name: "Pro - Monthly",
+        type: "plan",
+        price: { amount: 2900, currency: "USD" },
+        interval: "month",
+        intervalCount: 1,
+      },
+      syncStatus: "remote-only",
+      diffs: [],
+      saleBlocker: "not_imported",
+      remoteTier,
+    };
+  }
+
+  const card = (view: SyncedPlanView) =>
+    withQueryClient(
+      <SyncedPlanCard
+        isEditing={false}
+        onCancelEdit={() => {}}
+        onStartEdit={() => {}}
+        tiers={[{ id: "pro", name: "Pro" }]}
+        view={view}
+      />,
+    );
+
+  it("waits for the App admin to choose one when the product names none", () => {
+    const html = card(remoteOnly(null));
+
+    expect(buttonTag(html, "Import to DB")).toContain(DISABLED);
+    expect(html).toContain("Choose the tier");
+    expect(html).toContain("import it to sell it");
+  });
+
+  it("is ready when the product names its tier", () => {
+    expect(buttonTag(card(remoteOnly("pro")), "Import to DB")).not.toContain(DISABLED);
+  });
+
+  it("offers to correct the tier of a plan that is out of sync", () => {
+    const html = card({
+      ...remoteOnly(null),
+      localPlan: { ...PLAN, providerPlanId: "prod_1", canonicalTierId: "custom" },
+      syncStatus: "out-of-sync",
+      diffs: [{ field: "price", localValue: 1, remoteValue: 2 }],
+      saleBlocker: "tier_grants_nothing",
+    });
+
+    expect(buttonTag(html, "Save tier")).toContain(DISABLED);
+    expect(html).toContain("its tier gives buyers nothing");
   });
 });
