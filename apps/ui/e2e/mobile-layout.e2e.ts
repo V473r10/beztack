@@ -60,9 +60,6 @@ async function openOrdersTab(page: Page): Promise<void> {
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
-/** Later than any day this runs, so the paid period has not ended. */
-const TIME_LEFT = "2099-12-01T12:00:00.000Z";
-
 const ROUTES: AuditedRoute[] = [
   { name: "sign-in", path: "/auth/sign-in", signedIn: false },
   {
@@ -110,7 +107,7 @@ const ROUTES: AuditedRoute[] = [
     name: "billing, canceled with time left",
     path: "/billing",
     signedIn: true,
-    account: { subscription: { status: "canceled", currentPeriodEnd: TIME_LEFT } },
+    account: { subscription: { status: "canceled" } },
   },
   {
     name: "billing, payment overdue",

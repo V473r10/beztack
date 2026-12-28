@@ -73,3 +73,13 @@ test.describe("payment requests from /billing", () => {
     expect(writes.filter(({ path }) => path !== PORTAL_PATH)).toEqual([]);
   });
 });
+
+test("the plan renews, or lasts until the pending change starts", async ({ page }) => {
+  await openBilling(page);
+  await expect(page.getByText("Renews on December 1, 2099")).toHaveCount(2);
+
+  await openBilling(page, { pendingPlanChange: true });
+  await expect(page.getByText("Your plan changes to Basic")).toContainText("December 1, 2099");
+  await expect(page.getByText("Current plan until December 1, 2099")).toHaveCount(2);
+  await expect(page.getByText("Renews on")).toHaveCount(0);
+});

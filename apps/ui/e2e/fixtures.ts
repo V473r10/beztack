@@ -4,7 +4,8 @@
  */
 
 const NOW = "2026-11-01T12:00:00.000Z";
-const RENEWAL = "2026-12-01T12:00:00.000Z";
+/** Later than any day this runs: a date that passes changes what the pages say. */
+const RENEWAL = "2099-12-01T12:00:00.000Z";
 
 export const adminUser = {
   id: "user_admin",
@@ -28,7 +29,7 @@ export const session = {
   id: "session_1",
   userId: adminUser.id,
   token: "e2e-session-token",
-  expiresAt: "2027-11-01T12:00:00.000Z",
+  expiresAt: RENEWAL,
   ipAddress: "127.0.0.1",
   userAgent: "playwright",
   activeOrganizationId: "org_1",
