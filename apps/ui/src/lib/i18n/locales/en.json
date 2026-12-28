@@ -25,10 +25,15 @@
           "confirm": "Confirm",
           "confirming": "Confirming...",
           "confirmPassword": "Confirm Password",
-          "description": "For your security, please enter your current password to {action} Two-Factor Authentication.",
+          "description": {
+            "enable": "For your security, enter your current password to turn on two-factor authentication.",
+            "disable": "For your security, enter your current password and a code from your authenticator app to turn off two-factor authentication.",
+            "regenerate": "For your security, enter your current password to get new backup codes. The ones you have now will stop working."
+          },
           "password": "Password",
           "title": "Confirm Password",
-          "totpCode": "TOTP Code"
+          "totpCode": "TOTP Code",
+          "wrongPassword": "That is not your current password. Type it again."
         },
         "save": "Save Two-Factor Authentication",
         "title": "Two-Factor Authentication",
@@ -61,7 +66,10 @@
           "warning": "Save these backup codes in a secure location. Each code can only be used once.",
           "generatedOn": "Generated on: {{date}}",
           "downloaded": "Backup codes downloaded!"
-        }
+        },
+        "wrongCode": "That code did not work. Type the one your app shows now.",
+        "scanTitle": "Scan the QR code",
+        "qrCodeLabel": "QR code that adds this account to your authenticator app"
       }
     }
   },

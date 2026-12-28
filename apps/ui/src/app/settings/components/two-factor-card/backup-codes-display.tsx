@@ -1,3 +1,4 @@
+import { Copy, Download, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -5,62 +6,63 @@ import { Label } from "@/components/ui/label";
 
 type BackupCodesDisplayProps = {
   codes: string[];
-  hasConfirmed: boolean;
+  warning: string;
   onCopy: () => void;
   onDownload: () => void;
-  onConfirm: (confirmed: boolean) => void;
 };
 
+/** The backup codes, shown once, with the ways to save them. */
 export function BackupCodesDisplay({
   codes,
-  hasConfirmed,
+  warning,
   onCopy,
   onDownload,
-  onConfirm,
 }: BackupCodesDisplayProps) {
   const { t } = useTranslation();
 
   return (
-    <div className="rounded-md border bg-amber-50 p-4 dark:bg-amber-900/30">
-      <h3 className="mb-2 font-semibold text-amber-700 dark:text-amber-400">
-        {`⚠️ ${t("account.settings.twoFactor.backupCodes")}`}
-      </h3>
-      <p className="mb-3 font-medium text-amber-600 text-sm dark:text-amber-500">
-        {t("account.settings.twoFactor.backupCodesWarning", {
-          defaultValue:
-            "Save these backup codes now! You won't be able to see them again. Each code can only be used once.",
-        })}
+    <div className="space-y-4">
+      <p className="flex gap-2 text-sm">
+        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        {warning}
       </p>
-      <div className="mb-3 space-y-1 rounded border bg-white p-3 dark:bg-slate-800">
+      <ul className="grid grid-cols-2 gap-x-6 border-t font-mono text-sm">
         {codes.map((code) => (
-          <pre
-            className="rounded border bg-slate-50 p-2 font-mono text-sm dark:bg-slate-700"
-            key={code}
-          >
+          <li className="border-b py-2" key={code}>
             {code}
-          </pre>
+          </li>
         ))}
-      </div>
-      <div className="mb-4 flex gap-2">
+      </ul>
+      <div className="flex flex-wrap gap-2">
         <Button onClick={onCopy} size="sm" variant="outline">
-          {`📋 ${t("account.settings.twoFactor.regeneratedCodes.copy")}`}
+          <Copy aria-hidden="true" />
+          {t("account.settings.twoFactor.regeneratedCodes.copy")}
         </Button>
         <Button onClick={onDownload} size="sm" variant="outline">
-          {`💾 ${t("account.settings.twoFactor.regeneratedCodes.download")}`}
+          <Download aria-hidden="true" />
+          {t("account.settings.twoFactor.regeneratedCodes.download")}
         </Button>
       </div>
-      <div className="flex items-center space-x-2">
-        <Checkbox
-          checked={hasConfirmed}
-          id="backup-codes-saved"
-          onCheckedChange={(checked) => onConfirm(checked === true)}
-        />
-        <Label className="font-medium text-sm" htmlFor="backup-codes-saved">
-          {t("account.settings.twoFactor.confirmSavedCodes", {
-            defaultValue: "I have safely saved these backup codes",
-          })}
-        </Label>
-      </div>
+    </div>
+  );
+}
+
+type SavedCodesCheckboxProps = {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+};
+
+/** The person has to tick it before going on: the codes are not shown again. */
+export function SavedCodesCheckbox({ id, checked, onChange }: SavedCodesCheckboxProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox checked={checked} id={id} onCheckedChange={(value) => onChange(value === true)} />
+      <Label className="leading-snug" htmlFor={id}>
+        {t("account.settings.twoFactor.confirmSavedCodes")}
+      </Label>
     </div>
   );
 }

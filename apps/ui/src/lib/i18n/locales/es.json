@@ -25,10 +25,15 @@
           "confirm": "Confirmar",
           "confirming": "Confirmando...",
           "confirmPassword": "Confirmar Contraseña",
-          "description": "Para tu seguridad, por favor ingresá tu contraseña actual para {action} Autenticación de dos factores.",
+          "description": {
+            "enable": "Por tu seguridad, ingresá tu contraseña actual para activar la autenticación de dos factores.",
+            "disable": "Por tu seguridad, ingresá tu contraseña actual y un código de tu app de autenticación para desactivar la autenticación de dos factores.",
+            "regenerate": "Por tu seguridad, ingresá tu contraseña actual para obtener nuevos códigos de recuperación. Los que tenés ahora van a dejar de funcionar."
+          },
           "password": "Contraseña",
           "title": "Confirmar Contraseña",
-          "totpCode": "Código TOTP"
+          "totpCode": "Código TOTP",
+          "wrongPassword": "Esa no es tu contraseña actual. Escribila de nuevo."
         },
         "save": "Guardar Autenticación de dos factores",
         "title": "Autenticación de dos factores",
@@ -61,7 +66,10 @@
           "warning": "Guardá estos códigos de respaldo en un lugar seguro. Cada código se puede usar una sola vez.",
           "generatedOn": "Generado el: {{date}}",
           "downloaded": "¡Códigos de respaldo descargados!"
-        }
+        },
+        "wrongCode": "Ese código no funcionó. Escribí el que muestra tu app ahora.",
+        "scanTitle": "Escaneá el código QR",
+        "qrCodeLabel": "Código QR que agrega esta cuenta a tu app de autenticación"
       }
     }
   },

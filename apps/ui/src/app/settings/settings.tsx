@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { UserInvitations } from "@/components/organizations";
 import { ThemeSelector } from "@/components/theme-selector";
+import { isPasswordError, isTotpCodeError } from "@/lib/auth-error-messages";
 import { PasswordConfirmDialog } from "./components/password-confirm-dialog";
 import { ProfileCard } from "./components/profile-card";
 import { TwoFactorCard } from "./components/two-factor-card";
@@ -17,6 +18,7 @@ import { useUserSession } from "./hooks/use-user-session";
 import { copyBackupCodesToClipboard, downloadBackupCodes } from "./lib/backup-codes";
 import { INITIAL_SETTINGS_STATE, TOTP_CODE_LENGTH } from "./lib/constants";
 import { settingsReducer } from "./lib/settings-reducer";
+import type { TwoFactorAction } from "./types/settings-state";
 
 export function Settings() {
   const { t } = useTranslation();
@@ -61,13 +63,13 @@ export function Settings() {
     });
   }, [profileMutation, state.profile]);
 
-  // Two-factor handlers
-  const handleTwoFactorToggle = useCallback((enabled: boolean) => {
-    dispatch({
-      type: "OPEN_PASSWORD_DIALOG",
-      action: enabled ? "enable" : "disable",
-    });
-  }, []);
+  // Two-factor handlers. A failure of an earlier try says nothing about the next one.
+  const openPasswordDialog = (action: TwoFactorAction) => {
+    twoFactorMutation.reset();
+    backupCodesRegenerateMutation.reset();
+    totpVerificationMutation.reset();
+    dispatch({ type: "OPEN_PASSWORD_DIALOG", action });
+  };
 
   const handlePasswordConfirm = useCallback(() => {
     if (!(state.twoFactor.action && state.twoFactor.passwordInput)) {
@@ -125,10 +127,6 @@ export function Settings() {
   }, [state.twoFactor.backupCodes]);
 
   // Regenerated backup codes handlers
-  const handleRegenerateBackupCodes = useCallback(() => {
-    dispatch({ type: "OPEN_PASSWORD_DIALOG", action: "regenerate" });
-  }, []);
-
   const handleCopyRegeneratedCodes = useCallback(() => {
     if (state.twoFactor.regeneratedCodes) {
       copyBackupCodesToClipboard(state.twoFactor.regeneratedCodes);
@@ -145,11 +143,17 @@ export function Settings() {
     dispatch({ type: "CLOSE_REGENERATED_CODES" });
   }, []);
 
-  return (
-    <div className="space-y-6 p-4 md:p-8">
-      <h1 className="font-semibold text-2xl">{t("account.settings.title")}</h1>
+  const passwordDialogError =
+    state.twoFactor.action === "regenerate"
+      ? backupCodesRegenerateMutation.error
+      : twoFactorMutation.error;
 
-      <ThemeSelector />
+  return (
+    // The bottom padding is for the demo banner, which would cover the last button on a phone.
+    <div className="container mx-auto space-y-6 px-4 pt-4 pb-20 md:pt-8">
+      <h1 className="wrap-anywhere pb-1 font-black text-4xl leading-none lg:text-5xl">
+        {t("account.settings.title")}
+      </h1>
 
       {/* Invitations this user received: every user, whatever their Organization role. */}
       <UserInvitations />
@@ -168,6 +172,7 @@ export function Settings() {
       <TwoFactorCard
         backupCodes={state.twoFactor.backupCodes}
         hasConfirmedBackupCodes={state.twoFactor.hasConfirmedBackupCodes}
+        isCodeWrong={isTotpCodeError(totpVerificationMutation.error ?? {})}
         isEnabled={state.twoFactor.isEnabled}
         isSubmitting={state.twoFactor.isSubmitting}
         isVerifying={state.twoFactor.isVerifyingTotp}
@@ -179,8 +184,8 @@ export function Settings() {
         onCopyRegeneratedCodes={handleCopyRegeneratedCodes}
         onDownloadBackupCodes={handleDownloadBackupCodes}
         onDownloadRegeneratedCodes={handleDownloadRegeneratedCodes}
-        onRegenerateBackupCodes={handleRegenerateBackupCodes}
-        onToggle={handleTwoFactorToggle}
+        onRegenerateBackupCodes={() => openPasswordDialog("regenerate")}
+        onToggle={(enabled) => openPasswordDialog(enabled ? "enable" : "disable")}
         onTotpCodeChange={(value) => dispatch({ type: "SET_TOTP_CODE", value })}
         onVerifyTotp={handleTotpVerification}
         regeneratedCodes={state.twoFactor.regeneratedCodes}
@@ -190,8 +195,12 @@ export function Settings() {
         totpURI={state.twoFactor.totpURI}
       />
 
+      <ThemeSelector />
+
       <PasswordConfirmDialog
         action={state.twoFactor.action}
+        isCodeWrong={isTotpCodeError(passwordDialogError ?? {})}
+        isPasswordWrong={isPasswordError(passwordDialogError ?? {})}
         isSubmitting={state.twoFactor.isSubmitting}
         onCancel={() => dispatch({ type: "CLOSE_PASSWORD_DIALOG" })}
         onConfirm={handlePasswordConfirm}
