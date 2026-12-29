@@ -256,6 +256,18 @@ export const subscription = {
   createdAt: NOW,
 };
 
+/** `GET /api/subscriptions/:id`: the same Subscription with what it charges, in minor units. */
+export const subscriptionReceipt = {
+  ...subscription,
+  metadata: {
+    billingAmount: 2900,
+    billingCurrency: "USD",
+    billingInterval: "month",
+    billingFrequency: 1,
+    paymentMethodId: "credit_card",
+  },
+};
+
 /** `GET /api/subscriptions/plan-change/pending`: a Downgrade from Pro to Basic at renewal. */
 export const pendingDowngrade = {
   id: "ppc_pending",

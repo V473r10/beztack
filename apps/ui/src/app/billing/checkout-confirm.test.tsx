@@ -42,6 +42,11 @@ function render(
   );
 }
 
+/** What a visitor reads, whatever elements it is split into. */
+function textOf(html: string): string {
+  return html.replace(/<[^>]*>/g, "");
+}
+
 describe("Checkout resume after sign-up", () => {
   it("brings the visitor back to the plan they picked once signed up", () => {
     const signUpPath = getSignUpPathForCheckout({ tierId: "pro", billingPeriod: "yearly" });
@@ -64,7 +69,7 @@ describe("Checkout resume after sign-up", () => {
     const html = render({});
 
     expect(html).toContain("Pro");
-    expect(html).toContain("$200 / year");
+    expect(textOf(html)).toContain("$200 / year");
     expect(html).toContain("Continue to checkout");
     expect(html).not.toContain("This plan is not available");
   });
@@ -72,7 +77,7 @@ describe("Checkout resume after sign-up", () => {
   it("shows the Billing cadence and the way to continue in Spanish", () => {
     const html = render({}, "es");
 
-    expect(html).toContain("$200 / año");
+    expect(textOf(html)).toContain("$200 / año");
     expect(html).not.toContain("Continue to checkout");
   });
 

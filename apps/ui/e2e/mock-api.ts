@@ -16,6 +16,7 @@ import {
   storageUsage,
   subscriberUser,
   subscription,
+  subscriptionReceipt,
   syncStatus,
   users,
 } from "./fixtures";
@@ -124,6 +125,9 @@ const JSON_HEADERS = { "content-type": "application/json" };
 /** Where the mocked checkout sends the visitor: a page of this app, never a provider's. */
 export const CHECKOUT_PATH = "/auth/sign-in?paying=1";
 
+/** A Subscription id the API has no Subscription for. */
+export const UNKNOWN_SUBSCRIPTION_ID = "sub_unknown";
+
 export type MockOptions = {
   signedIn: boolean | (() => boolean);
   tierOverride?: boolean;
@@ -192,6 +196,13 @@ function buildRoutes({
       subscriptions:
         subscriptionChanges === null ? [] : [{ ...subscription, ...subscriptionChanges }],
     }),
+    // One Subscription by id, as the return page of a Payment provider asks for it.
+    [`GET /api/subscriptions/${subscription.id}`]: () => ({
+      provider: "polar",
+      subscription: { ...subscriptionReceipt, ...subscriptionChanges },
+    }),
+    [`GET /api/subscriptions/${UNKNOWN_SUBSCRIPTION_ID}`]: () =>
+      new ApiFailure(404, "SUBSCRIPTION_NOT_FOUND", "Subscription not found"),
     "GET /api/subscriptions/plan-change/pending": () => ({
       pendingPlanChange: isChangePending ? pendingDowngrade : null,
     }),
