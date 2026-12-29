@@ -1,23 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Loader2 } from "lucide-react";
+import { CircleSlash, ClipboardCheck, CreditCard, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 import { MembershipPlanChangeDialog } from "@/components/payments/membership-plan-change-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { useMembership } from "@/contexts/membership-context";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
-import { formatPrice } from "@/lib/format";
 import { type CheckoutSelection, readCheckoutSelection } from "@/lib/checkout-resume";
 import type { PricingTier } from "@/types/pricing";
+import { CheckoutResult, PlanSummary, PlanSummarySkeleton } from "./checkout-result";
 
 type CheckoutConfirmViewProps = {
   selection: CheckoutSelection | null;
@@ -39,10 +31,9 @@ export function CheckoutConfirmView({
 
   if (isLoadingTiers) {
     return (
-      <div className="flex justify-center py-16">
-        <h1 className="sr-only">{t("billing.checkoutConfirm.title")}</h1>
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
+      <CheckoutResult icon={ClipboardCheck} title={t("billing.checkoutConfirm.title")}>
+        <PlanSummarySkeleton />
+      </CheckoutResult>
     );
   }
 
@@ -53,61 +44,50 @@ export function CheckoutConfirmView({
 
   if (!(selection && tier && productId) || tier.soon) {
     return (
-      <Card className="mx-auto max-w-md">
-        <CardHeader>
-          <CardTitle className="text-3xl">
-            <h1>{t("billing.checkoutConfirm.unavailableTitle")}</h1>
-          </CardTitle>
-          <CardDescription>{t("billing.checkoutConfirm.unavailableDescription")}</CardDescription>
-        </CardHeader>
-        <CardFooter>
-          <Button asChild className="w-full">
+      <CheckoutResult
+        actions={
+          <Button asChild size="lg">
             <Link to="/pricing">{t("billing.checkoutConfirm.choosePlan")}</Link>
           </Button>
-        </CardFooter>
-      </Card>
+        }
+        description={t("billing.checkoutConfirm.unavailableDescription")}
+        icon={CircleSlash}
+        title={t("billing.checkoutConfirm.unavailableTitle")}
+      />
     );
   }
 
-  const price = tier.price[selection.billingPeriod];
-
   return (
-    <Card className="mx-auto max-w-md">
-      <CardHeader>
-        <CardTitle className="text-3xl">
-          <h1>{t("billing.checkoutConfirm.title")}</h1>
-        </CardTitle>
-        <CardDescription>{t("billing.checkoutConfirm.description")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="rounded-lg border bg-muted/30 p-4">
-          <div className="font-semibold">{tier.name}</div>
-          <div className="mt-1 text-muted-foreground text-sm">
-            {t("home.plan.price", {
-              price: formatPrice(price, tier.currency),
-              cadence: t(`billing.cadenceUnit.${selection.billingPeriod}`),
-            })}
-          </div>
-        </div>
-      </CardContent>
-      <CardFooter className="flex flex-col gap-2">
-        <Button
-          className="w-full gap-2"
-          disabled={isStarting}
-          onClick={() => onContinue(productId)}
-        >
-          {isStarting ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <CreditCard className="h-4 w-4" />
-          )}
-          {t("billing.checkoutConfirm.continue")}
-        </Button>
-        <Button asChild className="w-full" variant="ghost">
-          <Link to="/pricing">{t("billing.checkoutConfirm.choosePlan")}</Link>
-        </Button>
-      </CardFooter>
-    </Card>
+    <CheckoutResult
+      actions={
+        <>
+          <Button disabled={isStarting} onClick={() => onContinue(productId)} size="lg">
+            {isStarting ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <CreditCard aria-hidden="true" />
+            )}
+            {t("billing.checkoutConfirm.continue")}
+          </Button>
+          <Button asChild size="lg" variant="outline">
+            <Link to="/pricing">{t("billing.checkoutConfirm.choosePlan")}</Link>
+          </Button>
+        </>
+      }
+      description={t("billing.checkoutConfirm.description")}
+      icon={ClipboardCheck}
+      title={t("billing.checkoutConfirm.title")}
+    >
+      <PlanSummary
+        label={t("billing.checkoutConfirm.plan")}
+        name={tier.name}
+        price={{
+          amount: tier.price[selection.billingPeriod],
+          currency: tier.currency,
+          cadence: `/ ${t(`billing.cadenceUnit.${selection.billingPeriod}`)}`,
+        }}
+      />
+    </CheckoutResult>
   );
 }
 
@@ -127,7 +107,7 @@ export default function CheckoutConfirm() {
   const tier = selection ? tiers.find((candidate) => candidate.id === selection.tierId) : undefined;
 
   return (
-    <div className="container mx-auto px-4 py-16">
+    <>
       <CheckoutConfirmView
         isLoadingTiers={isLoadingTiers}
         isStarting={isLoading}
@@ -152,6 +132,6 @@ export default function CheckoutConfirm() {
           targetTier={tier ?? null}
         />
       )}
-    </div>
+    </>
   );
 }

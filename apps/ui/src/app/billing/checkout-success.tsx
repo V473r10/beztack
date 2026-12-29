@@ -1,20 +1,22 @@
-import { CheckCircle, CreditCard, Home } from "lucide-react";
+import { Check, CircleCheck, Clock, CreditCard, Home } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { MembershipBadge } from "@/components/payments/membership-badge";
+import { PlanPeriodEnd } from "@/components/payments/plan-status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { useMembership } from "@/contexts/membership-context";
-import { formatDate, formatLimit, formatNumber, formatPrice } from "@/lib/format";
-import type { MembershipTier } from "@/types/membership";
+import { type MembershipContextValue, useMembership } from "@/contexts/membership-context";
+import { authClient } from "@/lib/auth-client";
+import { subscriptionStatusOf, tierName } from "@/lib/current-plan";
+import { formatLimit, formatNumber } from "@/lib/format";
+import type { MembershipTierConfig } from "@/types/membership";
+import { CheckoutResult, PlanSummary, PlanSummarySkeleton } from "./checkout-result";
 
-const MAX_FEATURES_DISPLAY = 6;
+const UNLIMITED = -1;
 
 const formatLimitValue = (key: string, value: number, t: TFunction): string => {
-  if (value === -1) {
+  if (value === UNLIMITED) {
     return t("pricing.unlimited");
   }
 
@@ -25,270 +27,237 @@ const formatLimitValue = (key: string, value: number, t: TFunction): string => {
   return formatLimit(key, value);
 };
 
-export default function CheckoutSuccess() {
+function SectionTitle({ children }: { children: string }) {
+  return <h2 className="font-semibold">{children}</h2>;
+}
+
+/** Features and limits of the plan, split by a hairline where they fit side by side. */
+function PlanContents({ tierConfig }: { tierConfig: MembershipTierConfig }) {
   const { t } = useTranslation();
+  const limits = Object.entries(tierConfig.limits ?? {});
+
+  return (
+    <div className="grid gap-8 text-sm sm:auto-cols-fr sm:grid-flow-col sm:gap-0 sm:divide-x sm:*:not-first:pl-6 sm:*:not-last:pr-6">
+      {tierConfig.features.length > 0 && (
+        <section className="space-y-3">
+          <SectionTitle>{t("billing.checkoutSuccess.included")}</SectionTitle>
+          <ul className="space-y-2 text-muted-foreground">
+            {tierConfig.features.map((feature) => (
+              <li className="flex items-start gap-2" key={feature}>
+                <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
+                <span>{t(`pricing.features.${feature}`, { defaultValue: humanize(feature) })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {limits.length > 0 && (
+        <section className="space-y-3">
+          <SectionTitle>{t("billing.checkoutSuccess.usageLimits")}</SectionTitle>
+          <dl className="divide-y">
+            {limits.map(([key, value]) => (
+              <div className="flex justify-between gap-4 py-2 first:pt-0" key={key}>
+                <dt className="text-muted-foreground">
+                  {t(`pricing.limits.${key}`, { defaultValue: humanize(key) })}
+                </dt>
+                <dd className="font-medium tabular-nums">{formatLimitValue(key, value, t)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** "email_support" or "apiCalls" as words, for a catalog key with no translation. */
+function humanize(key: string): string {
+  const words = key
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function NextSteps() {
+  const { t } = useTranslation();
+  return (
+    <section className="space-y-3 text-sm">
+      <SectionTitle>{t("billing.checkoutSuccess.whatsNext")}</SectionTitle>
+      <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
+        <li>{t("billing.checkoutSuccess.nextExplore")}</li>
+        <li>{t("billing.checkoutSuccess.nextTeam")}</li>
+        <li>{t("billing.checkoutSuccess.nextApi")}</li>
+        <li>{t("billing.checkoutSuccess.nextSecurity")}</li>
+      </ul>
+    </section>
+  );
+}
+
+type TransactionProps = { sessionId: string; organizationId: string | null };
+
+/** For support: what the Payment provider calls this checkout. */
+function Transaction({ sessionId, organizationId }: TransactionProps) {
+  const { t } = useTranslation();
+  return (
+    <section className="space-y-3 text-sm">
+      <SectionTitle>{t("billing.checkoutSuccess.transactionDetails")}</SectionTitle>
+      <dl className="space-y-2">
+        <div>
+          <dt className="text-muted-foreground">{t("billing.checkoutSuccess.sessionId")}</dt>
+          <dd className="wrap-anywhere">{sessionId}</dd>
+        </div>
+        {organizationId && (
+          <div>
+            <dt className="text-muted-foreground">{t("billing.checkoutSuccess.organization")}</dt>
+            <dd className="wrap-anywhere">{organizationId}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+type CheckoutSuccessViewProps = Pick<
+  MembershipContextValue,
+  | "currentTier"
+  | "tierConfig"
+  | "billingCadence"
+  | "adminTierOverride"
+  | "activeSubscription"
+  | "isTierUnknown"
+> & {
+  /** The Membership or the products are still loading. */
+  isLoading: boolean;
+  sessionId: string | null;
+  organizationId: string | null;
+  onGoHome: () => void;
+  onGoToBilling: () => void;
+};
+
+export function CheckoutSuccessView({
+  currentTier,
+  tierConfig,
+  billingCadence,
+  adminTierOverride,
+  activeSubscription,
+  isTierUnknown,
+  isLoading,
+  sessionId,
+  organizationId,
+  onGoHome,
+  onGoToBilling,
+}: CheckoutSuccessViewProps) {
+  const { t } = useTranslation();
+
+  if (isLoading) {
+    return (
+      <CheckoutResult icon={Clock} title={t("billing.checkoutSuccess.loading")}>
+        <PlanSummarySkeleton />
+      </CheckoutResult>
+    );
+  }
+
+  const actions = (
+    <>
+      <Button onClick={onGoHome} size="lg">
+        <Home aria-hidden="true" />
+        {t("billing.checkoutSuccess.goToDashboard")}
+      </Button>
+      <Button onClick={onGoToBilling} size="lg" variant="outline">
+        <CreditCard aria-hidden="true" />
+        {t("billing.checkoutSuccess.manageBilling")}
+      </Button>
+    </>
+  );
+  const transaction = sessionId ? (
+    <Transaction organizationId={organizationId} sessionId={sessionId} />
+  ) : null;
+
+  // The Payment provider can take a while to report the payment: until then nothing says that a
+  // plan is active.
+  if (isTierUnknown || currentTier === "free") {
+    return (
+      <CheckoutResult
+        actions={actions}
+        description={t("billing.checkoutSuccess.unconfirmedDescription")}
+        icon={Clock}
+        title={t("billing.checkoutSuccess.unconfirmedTitle")}
+      >
+        {transaction}
+      </CheckoutResult>
+    );
+  }
+
+  const name = tierName(t, currentTier, tierConfig?.name);
+  // An Admin tier override is not paid for, so its tier's price is not what anyone pays.
+  const amount =
+    tierConfig && billingCadence && !adminTierOverride ? tierConfig.price[billingCadence] : 0;
+
+  return (
+    <CheckoutResult
+      actions={actions}
+      description={t("billing.checkoutSuccess.welcome", { plan: name })}
+      icon={CircleCheck}
+      title={t("billing.checkoutSuccess.title")}
+    >
+      <PlanSummary
+        badge={<MembershipBadge tier={currentTier} />}
+        label={t("billing.checkoutSuccess.plan")}
+        name={name}
+        note={
+          activeSubscription && !adminTierOverride ? (
+            <PlanPeriodEnd
+              status={subscriptionStatusOf(activeSubscription)}
+              subscription={activeSubscription}
+            />
+          ) : null
+        }
+        price={
+          billingCadence && amount > 0
+            ? {
+                amount,
+                currency: tierConfig?.currency,
+                cadence: `/ ${t(`billing.cadenceUnit.${billingCadence}`)}`,
+              }
+            : null
+        }
+      />
+      {tierConfig && <PlanContents tierConfig={tierConfig} />}
+      <NextSteps />
+      {transaction}
+    </CheckoutResult>
+  );
+}
+
+/** `/checkout-success`: where a Payment provider returns after a checkout. */
+export default function CheckoutSuccess() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { refreshMembership, activeSubscription, tierConfig } = useMembership();
-
-  // Get tier from URL params (Polar checkout should include this)
-  const tier = (searchParams.get("tier") as MembershipTier) || "pro";
-  const sessionId = searchParams.get("session_id");
-  const organizationId = searchParams.get("organization_id");
-
-  // Tier config is now available through membership context
+  const { refreshMembership, isLoading, ...membership } = useMembership();
+  // The Membership is only asked for once the session is known.
+  const { isPending: isSessionPending } = authClient.useSession();
 
   // Refresh membership data when component mounts
   useEffect(() => {
     refreshMembership().catch((error: unknown) => String(error));
   }, [refreshMembership]);
 
-  const handleGoToDashboard = () => {
-    navigate("/");
-  };
-
-  const handleGoToBilling = () => {
-    navigate("/billing");
-  };
-
-  if (!tierConfig) {
-    return (
-      <div className="container mx-auto px-4 py-16">
-        <Card className="mx-auto max-w-md">
-          <CardContent className="py-8 text-center">
-            <p className="text-muted-foreground">{t("billing.checkoutSuccess.invalidTier")}</p>
-            <Button className="mt-4" onClick={handleGoToDashboard}>
-              {t("billing.checkoutSuccess.goToDashboard")}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
   return (
-    <div className="container mx-auto px-4 py-16">
-      <div className="mx-auto max-w-2xl space-y-8">
-        {/* Success Header */}
-        <Card className="border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950/20">
-          <CardContent className="py-8 text-center">
-            <div className="mb-4 flex justify-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-                <CheckCircle className="h-8 w-8 text-green-600 dark:text-green-400" />
-              </div>
-            </div>
-
-            <h1 className="mb-2 font-bold text-2xl">{t("billing.checkoutSuccess.title")}</h1>
-            <p className="mb-6 text-muted-foreground">
-              {t("billing.checkoutSuccess.welcome", { plan: tierConfig.name })}
-            </p>
-
-            <MembershipBadge size="lg" tier={tier} />
-          </CardContent>
-        </Card>
-
-        {/* Plan Details */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5" />
-              {t("billing.checkoutSuccess.planDetails")}
-            </CardTitle>
-            <CardDescription>{t("billing.checkoutSuccess.activated")}</CardDescription>
-          </CardHeader>
-
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <div className="text-muted-foreground text-sm">
-                  {t("billing.checkoutSuccess.plan")}
-                </div>
-                <div className="font-medium">
-                  {tierConfig?.name || tier.charAt(0).toUpperCase() + tier.slice(1)}
-                </div>
-              </div>
-              <div className="space-y-1">
-                <div className="text-muted-foreground text-sm">
-                  {t("billing.checkoutSuccess.price")}
-                </div>
-                <div className="font-medium">
-                  {activeSubscription?.metadata?.tier
-                    ? t("billing.checkoutSuccess.activeSubscription")
-                    : t("billing.checkoutSuccess.pricePerMonth", {
-                        price: formatPrice(tierConfig?.price?.monthly || 0, tierConfig?.currency),
-                      })}
-                </div>
-              </div>
-              {activeSubscription && (
-                <>
-                  <div className="space-y-1">
-                    <div className="text-muted-foreground text-sm">
-                      {t("billing.checkoutSuccess.nextBilling")}
-                    </div>
-                    <div className="font-medium">
-                      {activeSubscription.currentPeriodEnd
-                        ? formatDate(activeSubscription.currentPeriodEnd)
-                        : t("billing.checkoutSuccess.notAvailable")}
-                    </div>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="font-medium">{t("billing.checkoutSuccess.includedInPlan")}</div>
-                    {tierConfig?.features?.map((feature: string) => (
-                      <div className="flex items-center gap-2" key={feature}>
-                        <CheckCircle className="h-4 w-4 text-green-600" />
-                        <span className="text-sm">{feature}</span>
-                      </div>
-                    )) || (
-                      <div className="text-muted-foreground text-sm">
-                        {t("billing.checkoutSuccess.loadingFeatures")}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-              {tierConfig?.limits && (
-                <div className="space-y-3">
-                  <div className="font-medium">{t("billing.checkoutSuccess.planLimits")}</div>
-                  {Object.entries(tierConfig.limits).map(([key, value]: [string, number]) => (
-                    <div className="flex items-center justify-between" key={key}>
-                      <span className="text-muted-foreground text-sm">
-                        {`${t(`pricing.limits.${key}`, key)}:`}
-                      </span>
-                      <span className="font-medium text-sm">
-                        {value === -1 ? t("pricing.unlimited") : formatLimit(key, value)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {tierConfig && (
-                <div className="border-t pt-4">
-                  <div className="text-muted-foreground text-sm">
-                    {t("billing.checkoutSuccess.enjoy", { plan: tierConfig.name })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <Separator />
-
-            {/* Features */}
-            <div className="space-y-3">
-              <div className="font-medium">{t("billing.checkoutSuccess.included")}</div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {tierConfig.features.slice(0, MAX_FEATURES_DISPLAY).map((feature) => (
-                  <div className="flex items-center gap-2 text-sm" key={feature}>
-                    <CheckCircle className="h-3 w-3 text-green-600" />
-                    {feature}
-                  </div>
-                ))}
-                {tierConfig.features.length > MAX_FEATURES_DISPLAY && (
-                  <div className="col-span-full text-muted-foreground text-sm">
-                    {t("billing.checkoutSuccess.moreFeatures", {
-                      count: tierConfig.features.length - MAX_FEATURES_DISPLAY,
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Usage Limits */}
-            {tierConfig.limits && (
-              <>
-                <Separator />
-                <div className="space-y-3">
-                  <div className="font-medium">{t("billing.checkoutSuccess.usageLimits")}</div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    {Object.entries(tierConfig.limits).map(([key, value]) => (
-                      <div className="flex justify-between" key={key}>
-                        <span className="text-muted-foreground">
-                          {`${t(
-                            `pricing.limits.${key}`,
-                            key.charAt(0).toUpperCase() + key.slice(1).replace(/([A-Z])/g, " $1"),
-                          )}:`}
-                        </span>
-                        <span className="font-medium">{formatLimitValue(key, value, t)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Session Information (for debugging/support) */}
-        {sessionId && (
-          <Card className="bg-muted/30">
-            <CardHeader>
-              <CardTitle className="text-sm">
-                {t("billing.checkoutSuccess.transactionDetails")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">
-                  {t("billing.checkoutSuccess.sessionId")}
-                </span>
-                <span className="font-mono text-xs">{sessionId}</span>
-              </div>
-              {organizationId && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">
-                    {t("billing.checkoutSuccess.organization")}
-                  </span>
-                  <span className="font-mono text-xs">{organizationId}</span>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Action Buttons */}
-        <div className="flex flex-col justify-center gap-4 sm:flex-row">
-          <Button className="flex-1 sm:flex-none" onClick={handleGoToDashboard} size="lg">
-            <Home className="mr-2 h-4 w-4" />
-            {t("billing.checkoutSuccess.goToDashboard")}
-          </Button>
-          <Button
-            className="flex-1 sm:flex-none"
-            onClick={handleGoToBilling}
-            size="lg"
-            variant="outline"
-          >
-            <CreditCard className="mr-2 h-4 w-4" />
-            {t("billing.checkoutSuccess.manageBilling")}
-          </Button>
-        </div>
-
-        {/* Next Steps */}
-        <Card className="border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/20">
-          <CardContent className="py-6">
-            <h3 className="mb-3 font-semibold text-blue-900 dark:text-blue-100">
-              {t("billing.checkoutSuccess.whatsNext")}
-            </h3>
-            <div className="space-y-2 text-blue-800 text-sm dark:text-blue-200">
-              <p>{`• ${t("billing.checkoutSuccess.nextExplore")}`}</p>
-              <p>{`• ${t("billing.checkoutSuccess.nextTeam")}`}</p>
-              <p>{`• ${t("billing.checkoutSuccess.nextApi")}`}</p>
-              <p>{`• ${t("billing.checkoutSuccess.nextSecurity")}`}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Support */}
-        <div className="text-center text-muted-foreground text-sm">
-          {t("billing.checkoutSuccess.supportPrefix")}{" "}
-          <Button className="h-auto p-0" variant="link">
-            {t("billing.checkoutSuccess.documentation")}
-          </Button>{" "}
-          {t("billing.checkoutSuccess.or")}{" "}
-          <Button className="h-auto p-0" variant="link">
-            {t("billing.checkoutSuccess.contactSupport")}
-          </Button>
-          {"."}
-        </div>
-      </div>
-    </div>
+    <main>
+      <CheckoutSuccessView
+        activeSubscription={membership.activeSubscription}
+        adminTierOverride={membership.adminTierOverride}
+        billingCadence={membership.billingCadence}
+        currentTier={membership.currentTier}
+        isLoading={isLoading || isSessionPending}
+        isTierUnknown={membership.isTierUnknown}
+        onGoHome={() => navigate("/")}
+        onGoToBilling={() => navigate("/billing")}
+        organizationId={searchParams.get("organization_id")}
+        sessionId={searchParams.get("session_id")}
+        tierConfig={membership.tierConfig}
+      />
+    </main>
   );
 }

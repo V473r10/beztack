@@ -350,7 +350,8 @@
       "continue": "Continue to checkout",
       "choosePlan": "Choose another plan",
       "unavailableTitle": "This plan is not available",
-      "unavailableDescription": "The plan you picked is no longer offered or is not on sale yet. Pick another one on the pricing page."
+      "unavailableDescription": "The plan you picked is no longer offered or is not on sale yet. Pick another one on the pricing page.",
+      "plan": "Your plan"
     },
     "membershipUnavailable": {
       "badge": "Plan unavailable",
@@ -366,28 +367,15 @@
       "retry": "Try again"
     },
     "checkoutSuccess": {
-      "invalidTier": "Invalid tier information. Please contact support.",
       "title": "Payment Successful!",
       "welcome": "Welcome to your new {{plan}} plan. Your upgrade is now active.",
-      "planDetails": "Plan Details",
-      "activated": "Your subscription has been activated",
       "plan": "Plan",
-      "price": "Price",
-      "activeSubscription": "Active subscription",
-      "pricePerMonth": "{{price}} / month",
-      "nextBilling": "Next billing",
-      "notAvailable": "N/A",
-      "includedInPlan": "What's included in your plan:",
-      "loadingFeatures": "Loading plan features...",
-      "planLimits": "Plan limits:",
-      "enjoy": "Enjoy all the features of your {{plan}} plan!",
-      "included": "What's included:",
-      "moreFeatures": "And {{count}} more features...",
-      "usageLimits": "Usage limits:",
+      "included": "What's included",
+      "usageLimits": "Usage limits",
       "perMonth": "{{value}}/mo",
       "transactionDetails": "Transaction Details",
-      "sessionId": "Session ID:",
-      "organization": "Organization:",
+      "sessionId": "Session ID",
+      "organization": "Organization",
       "goToDashboard": "Go to Dashboard",
       "manageBilling": "Manage Billing",
       "whatsNext": "What's next?",
@@ -395,10 +383,9 @@
       "nextTeam": "Set up your team and organization settings",
       "nextApi": "Configure API access and integrations",
       "nextSecurity": "Check out the advanced security features",
-      "supportPrefix": "Have questions? Check out our",
-      "documentation": "documentation",
-      "or": "or",
-      "contactSupport": "contact support"
+      "loading": "Loading your plan...",
+      "unconfirmedTitle": "We can't see your new plan yet",
+      "unconfirmedDescription": "If you just paid, it can take a few minutes to show. You can check it in Billing."
     },
     "welcome": {
       "loading": "Loading your subscription details...",
@@ -421,11 +408,8 @@
       "greeting": "Welcome, {{name}}!",
       "success": "Subscription successful!",
       "activated": "Your subscription is now active",
-      "planDetails": "Plan details",
-      "planInfo": "Your active subscription",
       "yourPlan": "Your plan",
       "defaultPlanName": "Subscription",
-      "nextPayment": "Next payment",
       "paymentMethod": "Payment method",
       "goToDashboard": "Go to Dashboard",
       "manageSubscription": "Manage subscription",
@@ -450,7 +434,10 @@
         "daily": "daily",
         "weekly": "weekly",
         "everyDays": "every {{count}} days"
-      }
+      },
+      "neutralTitle": "Your subscription",
+      "currentStatus": "Current status: {{status}}.",
+      "pendingHint": "If you just paid, it can take a few minutes to be confirmed."
     },
     "errors": {
       "customer_email_rejected": "The payment provider rejected your email address. Use a different email.",
