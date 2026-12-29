@@ -2,7 +2,7 @@
 
 Playwright drives the built UI at 360 and 393 px, in English and Spanish, and fails when a key page has a layout problem (BZ-117, spec BZ-105 V6). The API is mocked inside the browser (`mock-api.ts`, data in `fixtures.ts`), so the run needs no database, payment provider or API server.
 
-Audited pages: sign-in (also with the demo panel open), two-factor (authenticator and backup code tabs), sign-up, magic link (request, sent to a long email, and both link errors), home, pricing, billing (the Subscriptions and Orders tabs, a Pending Plan change, a canceled Subscription with time left, an overdue payment and the Free plan), organizations, checkout-confirm, admin, admin/users, admin/analytics, admin/plans, admin/plan-changes. The auth pages are audited as a visitor; the rest as a signed-in App admin.
+Audited pages: sign-in (also with the demo panel open), two-factor (authenticator and backup code tabs), sign-up, magic link (request, sent to a long email, and both link errors), home, pricing, billing (the Subscriptions and Orders tabs, a Pending Plan change, a canceled Subscription with time left, an overdue payment and the Free plan), organizations, settings (no invitations, one, a failed request, two-factor off, being set up and on, and the password, new backup codes and theme dialogs), checkout-confirm, admin, admin/users, admin/analytics, admin/plans, admin/plan-changes. The auth pages are audited as a visitor; the rest as a signed-in App admin.
 
 Each page fails the run when it has:
 
@@ -28,7 +28,9 @@ Each page must also have exactly one `<h1>`.
 
 `two-factor-settings.e2e.ts` turns two-factor on and off in Settings (BZ-200): Enter waits for the backup codes checkbox, a wrong password or code keeps the dialog open, and the switch is right after leaving the page and returning.
 
-The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
+`settings.e2e.ts` covers the rest of Settings (BZ-187): what fits in the first screen, the theme row and its dialog (what they download, keyboard use, reload), the way out of the new backup codes on a small phone, and the elements the tour points at.
+
+The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page and the route does not say `dialog: true`. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 
 ## Run it
 

@@ -3,6 +3,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { auditLayout, describeViolations } from "./layout-audit";
 import { type MockOptions, mockApi } from "./mock-api";
+import {
+  openRegenerateDialog,
+  openThemeDialog,
+  openTwoFactorDialog,
+  regenerateBackupCodes,
+  startTwoFactorSetup,
+} from "./settings-steps";
 
 /** Where the UI remembers an explicit language choice (`LANGUAGE_STORAGE_KEY` in `create-i18n.ts`). */
 const LANGUAGE_STORAGE_KEY = "i18nextLng";
@@ -24,9 +31,14 @@ type AuditedRoute = {
   /** Auth pages are for visitors; every other page is audited as a signed-in App admin. */
   signedIn: boolean;
   /** Account data other than the default Pro Subscription. */
-  account?: Pick<MockOptions, "subscription" | "pendingPlanChange">;
+  account?: Pick<
+    MockOptions,
+    "subscription" | "pendingPlanChange" | "twoFactorEnabled" | "receivedInvitations"
+  >;
   /** Gets the page to the state under audit once it has loaded, for screens with no URL of their own. */
   reach?: (page: Page) => Promise<void>;
+  /** The state under audit is an open dialog, which `reach` opens. */
+  dialog?: boolean;
 };
 
 /** Wider than a phone: the confirmation that names it has to wrap it. */
@@ -58,6 +70,13 @@ async function openOrdersTab(page: Page): Promise<void> {
   const tab = page.getByRole("tab").last();
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** The request is retried before it counts as failed, which takes longer than an assertion waits. */
+async function waitForInvitationsError(page: Page): Promise<void> {
+  await expect(page.getByRole("alert").filter({ has: page.getByRole("button") })).toBeVisible({
+    timeout: SETTLE_TIMEOUT_MS,
+  });
 }
 
 const ROUTES: AuditedRoute[] = [
@@ -117,6 +136,70 @@ const ROUTES: AuditedRoute[] = [
   },
   { name: "billing, Free plan", path: "/billing", signedIn: true, account: { subscription: null } },
   { name: "organizations", path: "/organizations", signedIn: true },
+  { name: "settings", path: "/settings", signedIn: true },
+  {
+    name: "settings, one invitation",
+    path: "/settings",
+    signedIn: true,
+    account: { receivedInvitations: "one" },
+  },
+  {
+    name: "settings, invitations failed",
+    path: "/settings",
+    signedIn: true,
+    account: { receivedInvitations: "fail" },
+    reach: waitForInvitationsError,
+  },
+  {
+    name: "settings, two-factor setup",
+    path: "/settings",
+    signedIn: true,
+    reach: startTwoFactorSetup,
+  },
+  {
+    name: "settings, two-factor on",
+    path: "/settings",
+    signedIn: true,
+    account: { twoFactorEnabled: true },
+  },
+  {
+    name: "settings, password to turn two-factor on",
+    path: "/settings",
+    signedIn: true,
+    reach: openTwoFactorDialog,
+    dialog: true,
+  },
+  {
+    name: "settings, password to turn two-factor off",
+    path: "/settings",
+    signedIn: true,
+    account: { twoFactorEnabled: true },
+    reach: openTwoFactorDialog,
+    dialog: true,
+  },
+  {
+    name: "settings, password for new backup codes",
+    path: "/settings",
+    signedIn: true,
+    account: { twoFactorEnabled: true },
+    reach: openRegenerateDialog,
+    dialog: true,
+  },
+  {
+    name: "settings, new backup codes",
+    path: "/settings",
+    signedIn: true,
+    account: { twoFactorEnabled: true },
+    reach: regenerateBackupCodes,
+    dialog: true,
+  },
+  {
+    name: "settings, theme dialog",
+    path: "/settings",
+    signedIn: true,
+    reach: openThemeDialog,
+    dialog: true,
+  },
   { name: "checkout-confirm", path: "/checkout-confirm", signedIn: true },
   { name: "admin", path: "/admin", signedIn: true },
   { name: "admin/users", path: "/admin/users", signedIn: true },
@@ -156,11 +239,11 @@ for (const language of LANGUAGES) {
         const { pathname, search } = new URL(page.url());
         expect(`${pathname}${search}`, "route was redirected").toBe(route.path);
         await expect(page.locator("html")).toHaveAttribute("lang", language);
-        // An open dialog covers the page, so the audit would pass without looking at it.
+        // A dialog nobody asked for covers the page, so the audit would pass without looking at it.
         await expect(
           page.locator("[role=dialog], [role=alertdialog]"),
-          "a dialog covers the page",
-        ).toHaveCount(0);
+          route.dialog ? "the dialog under audit is open" : "a dialog covers the page",
+        ).toHaveCount(route.dialog ? 1 : 0);
 
         await expect(page.locator("h1"), "every page has exactly one <h1>").toHaveCount(1);
 

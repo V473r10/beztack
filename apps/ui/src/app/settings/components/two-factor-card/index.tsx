@@ -1,10 +1,10 @@
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { TOUR_STEP_IDS } from "@/lib/tour-constants";
-import { EnabledBadge } from "./enabled-badge";
 import { RegeneratedCodesDialog } from "./regenerated-codes-dialog";
 import { SetupSection } from "./setup-section";
 
@@ -16,6 +16,7 @@ type TwoFactorCardProps = {
   backupCodes: string[] | null;
   totpCode: string;
   isVerifying: boolean;
+  isCodeWrong: boolean;
   hasConfirmedBackupCodes: boolean;
   showRegeneratedCodes: boolean;
   regeneratedCodes: string[] | null;
@@ -39,6 +40,7 @@ export function TwoFactorCard({
   backupCodes,
   totpCode,
   isVerifying,
+  isCodeWrong,
   hasConfirmedBackupCodes,
   showRegeneratedCodes,
   regeneratedCodes,
@@ -63,10 +65,11 @@ export function TwoFactorCard({
           <CardDescription>{t("account.settings.twoFactor.description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center space-x-2" id={TOUR_STEP_IDS.Settings.TwoFactor.SWITCH}>
-            <Label htmlFor="two-factor-switch">
-              <span>{t("account.settings.twoFactor.enable")}</span>
-            </Label>
+          <div
+            className="flex w-fit items-center gap-3"
+            id={TOUR_STEP_IDS.Settings.TwoFactor.SWITCH}
+          >
+            <Label htmlFor="two-factor-switch">{t("account.settings.twoFactor.enable")}</Label>
             <Switch
               checked={isEnabled}
               disabled={isSubmitting}
@@ -74,48 +77,59 @@ export function TwoFactorCard({
               onCheckedChange={onToggle}
             />
           </div>
-          <span className="font-normal text-muted-foreground leading-snug">
-            {t("account.settings.twoFactor.willPrompt")}
-          </span>
 
-          <div className="space-y-4 border-t pt-4">
-            {totpURI && backupCodes && showSetup && (
-              <SetupSection
-                backupCodes={backupCodes}
-                hasConfirmedBackupCodes={hasConfirmedBackupCodes}
-                isVerifying={isVerifying}
-                onConfirmBackupCodes={onConfirmBackupCodes}
-                onCopyBackupCodes={onCopyBackupCodes}
-                onDownloadBackupCodes={onDownloadBackupCodes}
-                onTotpCodeChange={onTotpCodeChange}
-                onVerifyTotp={onVerifyTotp}
-                totpCode={totpCode}
-                totpURI={totpURI}
-              />
-            )}
+          {!(isEnabled || showSetup) && (
+            <p className="text-muted-foreground text-sm">
+              {t("account.settings.twoFactor.willPrompt")}
+            </p>
+          )}
 
-            {isEnabled && !showSetup && (
-              <div className="space-y-4">
-                <EnabledBadge />
-                <div className="rounded-md border bg-muted/50 p-4">
-                  <h4 className="mb-2 font-medium text-sm">
-                    {t("account.settings.twoFactor.regenerate.title")}
-                  </h4>
-                  <p className="mb-3 text-muted-foreground text-sm">
-                    {t("account.settings.twoFactor.regenerate.description")}
+          {totpURI && backupCodes && showSetup && (
+            <SetupSection
+              backupCodes={backupCodes}
+              hasConfirmedBackupCodes={hasConfirmedBackupCodes}
+              isCodeWrong={isCodeWrong}
+              isVerifying={isVerifying}
+              onConfirmBackupCodes={onConfirmBackupCodes}
+              onCopyBackupCodes={onCopyBackupCodes}
+              onDownloadBackupCodes={onDownloadBackupCodes}
+              onTotpCodeChange={onTotpCodeChange}
+              onVerifyTotp={onVerifyTotp}
+              totpCode={totpCode}
+              totpURI={totpURI}
+            />
+          )}
+
+          {isEnabled && !showSetup && (
+            <>
+              <div className="flex gap-2 text-sm">
+                <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <div className="space-y-1">
+                  <p className="font-semibold">{t("account.settings.twoFactor.enabledTitle")}</p>
+                  <p className="text-muted-foreground">
+                    {t("account.settings.twoFactor.alreadyEnabled")}
                   </p>
-                  <Button
-                    disabled={isSubmitting}
-                    onClick={onRegenerateBackupCodes}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {`🔄 ${t("account.settings.twoFactor.regenerate.button")}`}
-                  </Button>
                 </div>
               </div>
-            )}
-          </div>
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="font-semibold text-sm">
+                  {t("account.settings.twoFactor.regenerate.title")}
+                </h3>
+                <p className="text-muted-foreground text-sm">
+                  {t("account.settings.twoFactor.regenerate.description")}
+                </p>
+                <Button
+                  disabled={isSubmitting}
+                  onClick={onRegenerateBackupCodes}
+                  size="sm"
+                  variant="outline"
+                >
+                  <RefreshCw aria-hidden="true" />
+                  {t("account.settings.twoFactor.regenerate.button")}
+                </Button>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
