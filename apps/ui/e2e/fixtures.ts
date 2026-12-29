@@ -197,27 +197,51 @@ export const products = {
   ),
 };
 
-/** `POST /api/subscriptions/plan-change/preview`: an Upgrade from Pro to Ultimate, mid-period. */
-export const planChangePreview = {
-  kind: "plan-change-preview",
-  direction: "upgrade",
-  currentPlan: {
-    id: "polar_pro_month",
-    canonicalTierId: "pro",
-    billingCadence: "monthly",
-    price: { amount: 2900, currency: "USD" },
-  },
-  targetPlan: {
-    id: "polar_ultimate_month",
-    canonicalTierId: "ultimate",
-    billingCadence: "monthly",
-    price: { amount: 9900, currency: "USD" },
-  },
-  effectiveAt: RENEWAL,
-  effectiveTiming: "after_first_payment",
-  currentPeriod: { daysRemaining: 15, totalDays: 30 },
-  firstPayment: { amount: 8450, credit: 1450, currency: "USD", fullAmount: 9900 },
-};
+type Cadence = "monthly" | "yearly";
+
+function previewPlan(tierId: string, cadence: Cadence) {
+  const amount = TIERS.find((tier) => tier.id === tierId)?.[cadence] ?? 0;
+  return {
+    id: `polar_${tierId}_${cadence === "monthly" ? "month" : "year"}`,
+    canonicalTierId: tierId,
+    billingCadence: cadence,
+    price: { amount, currency: "USD" },
+  };
+}
+
+/** What Pro has left to use, mid-period. */
+const UPGRADE_CREDIT = 1450;
+
+/**
+ * `POST /api/subscriptions/plan-change/preview`: a change from Pro, billed monthly, mid-period. Only
+ * Ultimate is an Upgrade, paid today; anything else waits for the renewal.
+ */
+export function planChangePreview(tierId: string, cadence: Cadence) {
+  const targetPlan = previewPlan(tierId, cadence);
+  const isUpgrade = tierId === "ultimate";
+  const credit = isUpgrade ? UPGRADE_CREDIT : 0;
+  const { amount } = targetPlan.price;
+  return {
+    kind: "plan-change-preview",
+    direction: isUpgrade ? "upgrade" : tierId === "pro" ? "cadence_change" : "downgrade",
+    currentPlan: previewPlan("pro", "monthly"),
+    targetPlan,
+    effectiveAt: RENEWAL,
+    effectiveTiming: isUpgrade ? "after_first_payment" : "next_renewal",
+    currentPeriod: { daysRemaining: 15, totalDays: 30 },
+    firstPayment: { amount: amount - credit, credit, currency: "USD", fullAmount: amount },
+  };
+}
+
+/** The same request from an App admin: an Admin tier override, with nothing to pay. */
+export function adminTierOverridePreview(tierId: string, cadence: Cadence) {
+  return {
+    kind: "admin-tier-override-preview",
+    targetPlan: previewPlan(tierId, cadence),
+    effectiveTiming: "immediately",
+    paymentDue: null,
+  };
+}
 
 export const subscription = {
   id: "sub_1",

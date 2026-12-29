@@ -1,9 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import type { LucideIcon } from "lucide-react";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, Loader2, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Clock,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,24 +43,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import type { PlanChangeType } from "@/contexts/membership-context";
-import { type AnyPlanChangePreview, usePlanChangePreview } from "@/hooks/use-plan-change-preview";
+import {
+  type AnyPlanChangePreview,
+  type PlanChangePreview,
+  usePlanChangePreview,
+} from "@/hooks/use-plan-change-preview";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
 import { getBillingErrorMessage, isUpgradeUnavailableError } from "@/lib/billing-errors";
 import { formatDate, formatPrice } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import type { PricingTier } from "@/types/pricing";
 
 const MAX_FEATURES_TO_SHOW = 4;
 
 type ChangeTypeConfig = {
   icon: LucideIcon;
-  iconColor: string;
   title: string;
   description: string;
-  cardClass: string;
-  buttonClass: string;
   confirmText: string;
 };
 
@@ -61,50 +70,38 @@ function getChangeTypeConfig(
   const configs: Record<PlanChangeType, ChangeTypeConfig> = {
     upgrade: {
       icon: ArrowUp,
-      iconColor: "text-green-500",
       title: t("billing.planChange.upgradeTitle", "Upgrade Your Plan"),
       description: t(
         "billing.planChange.upgradeDescription",
         "Unlock more features and higher limits with this upgrade.",
       ),
-      cardClass: "border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20",
-      buttonClass: "bg-green-700 text-white hover:bg-green-800",
       confirmText: t("billing.planChange.confirmUpgrade", "Confirm Upgrade"),
     },
     downgrade: {
       icon: ArrowDown,
-      iconColor: "text-amber-500",
       title: t("billing.planChange.downgradeTitle", "Change Your Plan"),
       description: t(
         "billing.planChange.downgradeDescription",
         "Review the changes before switching to a lower plan.",
       ),
-      cardClass: "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20",
-      buttonClass: "bg-amber-700 text-white hover:bg-amber-800",
       confirmText: t("billing.planChange.confirmDowngrade", "Continue"),
     },
     same: {
       icon: RefreshCw,
-      iconColor: "text-blue-500",
       title: t("billing.planChange.switchTitle", "Switch Billing Period"),
       description: t(
         "billing.planChange.switchDescription",
         "Change your billing period for this plan.",
       ),
-      cardClass: "border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20",
-      buttonClass: "",
       confirmText: t("billing.planChange.confirmSwitch", "Switch Plan"),
     },
     period_change: {
       icon: RefreshCw,
-      iconColor: "text-blue-500",
       title: t("billing.planChange.switchTitle", "Switch Billing Period"),
       description: t(
         "billing.planChange.switchDescription",
         "Change your billing period for this plan.",
       ),
-      cardClass: "border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20",
-      buttonClass: "",
       confirmText: t("billing.planChange.confirmSwitch", "Switch Plan"),
     },
   };
@@ -122,6 +119,32 @@ function cadenceSuffix(cadence: "monthly" | "yearly", t: TFunction): string {
   return t(`billing.cadenceUnit.${cadence}`);
 }
 
+const PLAN_NAME_CLASS = "wrap-anywhere font-display font-black text-3xl capitalize leading-none";
+
+type PreviewPlanProps = {
+  label: string;
+  plan: PlanChangePreview["currentPlan"];
+  className?: string;
+};
+
+function PreviewPlan({ label, plan, className }: PreviewPlanProps) {
+  const { t } = useTranslation();
+  return (
+    <div className={className}>
+      <p className="text-muted-foreground">{label}</p>
+      <p className={`mt-1 ${PLAN_NAME_CLASS}`}>
+        {t(`membership.tiers.${plan.canonicalTierId}`, { defaultValue: plan.canonicalTierId })}
+      </p>
+      <p className="mt-1.5 tabular-nums">
+        {t("billing.planChange.pricePerCadence", {
+          price: formatPrice(plan.price.amount, plan.price.currency),
+          cadence: cadenceSuffix(plan.billingCadence, t),
+        })}
+      </p>
+    </div>
+  );
+}
+
 /**
  * What the Plan change costs, exactly as the server's Plan change preview
  * says. Nothing here is recomputed on the client.
@@ -135,21 +158,24 @@ export function PlanChangePreviewSummary({
 
   if (error) {
     return (
-      <div
-        className="rounded-lg border border-destructive/50 p-4 text-destructive text-sm"
-        role="alert"
-      >
-        {isUpgradeUnavailableError(error)
-          ? getBillingErrorMessage(t, error, error.message)
-          : `${t("billing.planChange.previewError", "We couldn't price this plan change.")} ${error.message}`}
-      </div>
+      <Alert variant="destructive">
+        <AlertCircle aria-hidden="true" />
+        <AlertDescription>
+          {isUpgradeUnavailableError(error)
+            ? getBillingErrorMessage(t, error, error.message)
+            : `${t("billing.planChange.previewError", "We couldn't price this plan change.")} ${error.message}`}
+        </AlertDescription>
+      </Alert>
     );
   }
 
   if (isLoading || !preview) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border bg-muted/20 p-4 text-muted-foreground text-sm">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div
+        className="flex items-center gap-2 border-rule border-t-4 pt-4 text-muted-foreground text-sm"
+        role="status"
+      >
+        <Loader2 aria-hidden="true" className="size-4 animate-spin" />
         {t("billing.planChange.previewLoading", "Calculating your plan change...")}
       </div>
     );
@@ -158,17 +184,22 @@ export function PlanChangePreviewSummary({
   if (preview.kind === "admin-tier-override-preview") {
     const { targetPlan } = preview;
     return (
-      <div className="space-y-2 rounded-lg border p-4 text-sm">
-        <div className="text-muted-foreground text-xs uppercase tracking-wide">
-          {t("billing.planChange.adminTierOverride", "Admin tier override")}
-        </div>
-        <div className="font-semibold capitalize">
-          {t(`membership.tiers.${targetPlan.canonicalTierId}`, {
-            defaultValue: targetPlan.canonicalTierId,
-          })}{" "}
-          {"·"} {cadenceSuffix(targetPlan.billingCadence, t)}
-        </div>
+      <div className="space-y-2 border-rule border-t-4 pt-4 text-sm">
         <p className="text-muted-foreground">
+          {t("billing.planChange.adminTierOverride", "Admin tier override")}
+        </p>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className={PLAN_NAME_CLASS}>
+            {t(`membership.tiers.${targetPlan.canonicalTierId}`, {
+              defaultValue: targetPlan.canonicalTierId,
+            })}
+          </span>
+          <span className="text-muted-foreground">
+            {"/ "}
+            {cadenceSuffix(targetPlan.billingCadence, t)}
+          </span>
+        </p>
+        <p>
           {t(
             "billing.planChange.adminTierOverrideNoPayment",
             "Takes effect immediately. No payment is charged and real subscriptions are unchanged.",
@@ -181,106 +212,83 @@ export function PlanChangePreviewSummary({
   const { currentPlan, targetPlan, firstPayment } = preview;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-lg border bg-muted/30 p-4">
-          <div className="mb-2 text-muted-foreground text-xs uppercase tracking-wide">
-            {t("billing.planChange.currentPlan", "Current Plan")}
-          </div>
-          <div className="font-semibold capitalize">
-            {t(`membership.tiers.${currentPlan.canonicalTierId}`, {
-              defaultValue: currentPlan.canonicalTierId,
-            })}
-          </div>
-          <div className="mt-1 text-muted-foreground text-sm">
-            {t("billing.planChange.pricePerCadence", {
-              price: formatPrice(currentPlan.price.amount, currentPlan.price.currency),
-              cadence: cadenceSuffix(currentPlan.billingCadence, t),
-            })}
-          </div>
-        </div>
-        <div className="rounded-lg border p-4">
-          <div className="mb-2 text-muted-foreground text-xs uppercase tracking-wide">
-            {t("billing.planChange.newPlan", "New Plan")}
-          </div>
-          <div className="font-semibold capitalize">
-            {t(`membership.tiers.${targetPlan.canonicalTierId}`, {
-              defaultValue: targetPlan.canonicalTierId,
-            })}
-          </div>
-          <div className="mt-1 text-sm">
-            {t("billing.planChange.pricePerCadence", {
-              price: formatPrice(targetPlan.price.amount, targetPlan.price.currency),
-              cadence: cadenceSuffix(targetPlan.billingCadence, t),
-            })}
-          </div>
-        </div>
+    <div className="text-sm">
+      <div className="grid grid-cols-2 divide-x border-rule border-t-4 pt-4 pb-5">
+        <PreviewPlan
+          className="pr-4"
+          label={t("billing.planChange.currentPlan", "Current Plan")}
+          plan={currentPlan}
+        />
+        <PreviewPlan
+          className="pl-4"
+          label={t("billing.planChange.newPlan", "New Plan")}
+          plan={targetPlan}
+        />
       </div>
 
-      <div className="space-y-2 rounded-lg border bg-muted/20 p-4 text-sm">
-        {preview.direction === "upgrade" ? (
-          <>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">
+      {preview.direction === "upgrade" ? (
+        <div className="space-y-3">
+          <dl>
+            <div className="flex items-baseline justify-between gap-4 border-t py-3">
+              <dt className="text-muted-foreground">
                 {t("billing.planChange.credit", {
                   defaultValue: "Credit for {{days}} unused days",
                   days: preview.currentPeriod?.daysRemaining ?? 0,
                 })}
-              </span>
-              <span className="font-medium text-green-600 dark:text-green-400">
+              </dt>
+              <dd className="font-semibold tabular-nums">
                 {`-${formatPrice(firstPayment.credit, firstPayment.currency)}`}
-              </span>
+              </dd>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">
+            <div className="flex items-center justify-between gap-4 border-t pt-3">
+              <dt className="font-semibold">
                 {t("billing.planChange.dueToday", "Due today (estimate)")}
-              </span>
-              <span className="font-semibold">
+              </dt>
+              <dd className="font-display font-black text-4xl tabular-nums leading-none">
                 {formatPrice(firstPayment.amount, firstPayment.currency)}
-              </span>
+              </dd>
             </div>
-            <p className="text-muted-foreground text-xs">
-              {t(
-                "billing.planChange.prorationEstimateNote",
-                "This is an estimate: your payment provider prorates by the second, so the final charge may differ slightly.",
-              )}
-            </p>
-            <p className="text-muted-foreground text-xs">
-              {t("billing.planChange.thenFullAmount", {
-                defaultValue: "Then {{price}} each period.",
-                price: formatPrice(firstPayment.fullAmount, firstPayment.currency),
-              })}
-            </p>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary">
-                {t("billing.planChange.pendingTitle", "Pending plan change")}
-              </Badge>
-              <span className="text-muted-foreground text-xs">
-                {t(
-                  "billing.planChange.pendingNotice",
-                  "It activates at your next renewal. Nothing is charged today.",
-                )}
-              </span>
-            </div>
-            <p className="text-muted-foreground">
-              {preview.effectiveAt
-                ? t("billing.planChange.startsOn", {
-                    defaultValue: "You keep your current plan until {{date}}, then pay {{price}}.",
-                    date: formatDate(preview.effectiveAt, { dateStyle: "long" }),
-                    price: formatPrice(firstPayment.fullAmount, firstPayment.currency),
-                  })
-                : t("billing.planChange.startsAtRenewal", {
-                    defaultValue:
-                      "You keep your current plan until the next renewal, then pay {{price}}.",
-                    price: formatPrice(firstPayment.fullAmount, firstPayment.currency),
-                  })}
-            </p>
-          </>
-        )}
-      </div>
+          </dl>
+          <p>
+            {t("billing.planChange.thenFullAmount", {
+              defaultValue: "Then {{price}} each period.",
+              price: formatPrice(firstPayment.fullAmount, firstPayment.currency),
+            })}
+          </p>
+          <p className="text-muted-foreground text-xs">
+            {t(
+              "billing.planChange.prorationEstimateNote",
+              "This is an estimate: your payment provider prorates by the second, so the final charge may differ slightly.",
+            )}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2 border-t pt-4">
+          <p className="flex items-center gap-2 font-semibold">
+            <Clock aria-hidden="true" className="size-4 shrink-0" />
+            {t("billing.planChange.pendingTitle", "Pending plan change")}
+          </p>
+          <p>
+            {t(
+              "billing.planChange.pendingNotice",
+              "It activates at your next renewal. Nothing is charged today.",
+            )}
+          </p>
+          <p className="text-muted-foreground">
+            {preview.effectiveAt
+              ? t("billing.planChange.startsOn", {
+                  defaultValue: "You keep your current plan until {{date}}, then pay {{price}}.",
+                  date: formatDate(preview.effectiveAt, { dateStyle: "long" }),
+                  price: formatPrice(firstPayment.fullAmount, firstPayment.currency),
+                })
+              : t("billing.planChange.startsAtRenewal", {
+                  defaultValue:
+                    "You keep your current plan until the next renewal, then pay {{price}}.",
+                  price: formatPrice(firstPayment.fullAmount, firstPayment.currency),
+                })}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -374,15 +382,13 @@ export function PlanChangeDialog({
   if (showDowngradeWarning && changeType === "downgrade") {
     return (
       <AlertDialog onOpenChange={handleOpenChange} open={open}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
-              <AlertTriangle className="h-6 w-6 text-amber-600 dark:text-amber-400" />
-            </div>
-            <AlertDialogTitle className="text-center">
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle aria-hidden="true" className="size-5 shrink-0" />
               {t("billing.downgradeWarning.title", "Confirm Downgrade")}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-center">
+            <AlertDialogDescription>
               {t(
                 "billing.downgradeWarning.description",
                 "You're about to downgrade your plan. Some features may become unavailable.",
@@ -390,25 +396,20 @@ export function PlanChangeDialog({
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          <div className="space-y-4 py-4">
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20">
-              <h4 className="mb-2 font-medium text-amber-800 text-sm dark:text-amber-200">
+          <div className="space-y-5 border-emphasis border-t-4 pt-4 pb-2 text-sm">
+            <div className="space-y-2">
+              <h3 className="font-semibold">
                 {t("billing.downgradeWarning.lossTitle", "You may lose access to:")}
-              </h4>
-              <ul className="space-y-1 text-amber-700 text-sm dark:text-amber-300">
+              </h3>
+              <ul className="list-disc space-y-1 pl-5">
                 <li>
-                  {"•"}{" "}
                   {t(
                     "billing.downgradeWarning.loss1",
                     "Premium features exclusive to your current plan",
                   )}
                 </li>
-                <li>
-                  {"•"} {t("billing.downgradeWarning.loss2", "Higher usage limits")}
-                </li>
-                <li>
-                  {"•"} {t("billing.downgradeWarning.loss3", "Priority support")}
-                </li>
+                <li>{t("billing.downgradeWarning.loss2", "Higher usage limits")}</li>
+                <li>{t("billing.downgradeWarning.loss3", "Priority support")}</li>
               </ul>
             </div>
 
@@ -434,14 +435,10 @@ export function PlanChangeDialog({
             <AlertDialogCancel onClick={handleCancel}>
               {t("common.cancel", "Cancel")}
             </AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-amber-700 text-white hover:bg-amber-800"
-              disabled={!(confirmDowngrade && canConfirm)}
-              onClick={handleConfirm}
-            >
+            <AlertDialogAction disabled={!(confirmDowngrade && canConfirm)} onClick={handleConfirm}>
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 aria-hidden="true" className="animate-spin" />
                   {t("common.processing", "Processing...")}
                 </>
               ) : (
@@ -454,44 +451,39 @@ export function PlanChangeDialog({
     );
   }
 
+  const config = getChangeTypeConfig(changeType, t);
+  const ChangeIcon = config.icon;
+
   // Main plan change dialog
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          {(() => {
-            const config = getChangeTypeConfig(changeType, t);
-            const IconComponent = config.icon;
-            return (
-              <>
-                <DialogTitle className="flex items-center gap-2">
-                  <IconComponent className={cn("h-5 w-5", config.iconColor)} />
-                  {config.title}
-                </DialogTitle>
-                <DialogDescription>{config.description}</DialogDescription>
-              </>
-            );
-          })()}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+        <DialogHeader className="text-left">
+          <DialogTitle className="flex items-center gap-2 pr-6">
+            <ChangeIcon aria-hidden="true" className="size-5 shrink-0" />
+            {config.title}
+          </DialogTitle>
+          <DialogDescription>{config.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
+        <div className="space-y-6 pb-2">
           <PlanChangePreviewSummary
             error={previewQuery.error}
             isLoading={previewQuery.isLoading}
             preview={previewQuery.data}
           />
 
-          <Separator />
-
           {/* Billing Period Selection */}
           {hasYearlyPlans && (
             <div className="space-y-2">
-              <Label>{t("billing.planChange.billingPeriod", "Billing Period")}</Label>
+              <Label htmlFor="plan-change-period">
+                {t("billing.planChange.billingPeriod", "Billing Period")}
+              </Label>
               <Select
                 onValueChange={(value) => onBillingPeriodChange(value as "monthly" | "yearly")}
                 value={billingPeriod}
               >
-                <SelectTrigger>
+                <SelectTrigger id="plan-change-period">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -515,13 +507,13 @@ export function PlanChangeDialog({
           {/* Features comparison for upgrade */}
           {changeType === "upgrade" && targetTier.features && (
             <div className="space-y-2">
-              <Label className="text-muted-foreground text-sm">
+              <p className="font-semibold text-sm">
                 {t("billing.planChange.newFeatures", "New Features You'll Get")}
-              </Label>
+              </p>
               <ul className="space-y-2">
                 {targetTier.features.slice(0, MAX_FEATURES_TO_SHOW).map((feature) => (
                   <li className="flex items-center gap-2 text-sm" key={feature}>
-                    <Check className="h-4 w-4 text-green-500" />
+                    <Check aria-hidden="true" className="size-4 shrink-0" />
                     {t(`pricing.features.${feature}`, feature)}
                   </li>
                 ))}
@@ -534,25 +526,16 @@ export function PlanChangeDialog({
           <Button disabled={isLoading} onClick={handleCancel} variant="outline">
             {t("common.cancel", "Cancel")}
           </Button>
-          {(() => {
-            const config = getChangeTypeConfig(changeType, t);
-            return (
-              <Button
-                className={cn(config.buttonClass)}
-                disabled={!canConfirm}
-                onClick={handleConfirm}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    {t("common.processing", "Processing...")}
-                  </>
-                ) : (
-                  config.confirmText
-                )}
-              </Button>
-            );
-          })()}
+          <Button disabled={!canConfirm} onClick={handleConfirm}>
+            {isLoading ? (
+              <>
+                <Loader2 aria-hidden="true" className="animate-spin" />
+                {t("common.processing", "Processing...")}
+              </>
+            ) : (
+              config.confirmText
+            )}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

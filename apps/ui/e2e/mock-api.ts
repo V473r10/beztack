@@ -1,5 +1,6 @@
 import type { Page, Request, Route } from "@playwright/test";
 import {
+  adminTierOverridePreview,
   adminUser,
   backupCodes,
   failedPlanChanges,
@@ -120,6 +121,9 @@ function accountRoutes(user: { name: string; twoFactorEnabled: boolean }): Recor
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
+/** Where the mocked checkout sends the visitor: a page of this app, never a provider's. */
+export const CHECKOUT_PATH = "/auth/sign-in?paying=1";
+
 export type MockOptions = {
   signedIn: boolean | (() => boolean);
   tierOverride?: boolean;
@@ -129,6 +133,8 @@ export type MockOptions = {
   subscription?: Partial<typeof subscription> | null;
   /** A Downgrade waits for the renewal, until the page cancels it. */
   pendingPlanChange?: boolean;
+  /** The Payment provider's products do not load while this is true. */
+  productsFail?: boolean | (() => boolean);
   /** The person already has two-factor on. */
   twoFactorEnabled?: boolean;
   /** Invitations the person received, or `"fail"` for a request that always fails. */
@@ -142,6 +148,7 @@ function buildRoutes({
   appAdmin = true,
   subscription: subscriptionChanges = {},
   pendingPlanChange = false,
+  productsFail = false,
   twoFactorEnabled = false,
   receivedInvitations = "none",
 }: MockOptions): Record<string, Handler> {
@@ -176,7 +183,10 @@ function buildRoutes({
         isAppAdmin: appAdmin,
       },
     }),
-    "GET /api/subscriptions/products": () => products,
+    "GET /api/subscriptions/products": () =>
+      (typeof productsFail === "function" ? productsFail() : productsFail)
+        ? new ApiFailure(400, "PRODUCTS_FAILED", "Products failed")
+        : products,
     "GET /api/subscriptions": () => ({
       provider: "polar",
       subscriptions:
@@ -189,7 +199,12 @@ function buildRoutes({
       isChangePending = false;
       return { provider: "polar", pendingPlanChangeCancellation: { kind: "canceled" } };
     },
-    "POST /api/subscriptions/plan-change/preview": () => ({ planChangePreview }),
+    "POST /api/subscriptions/plan-change/preview": (_url, body) => {
+      const cadence = body.targetBillingCadence === "yearly" ? "yearly" : "monthly";
+      const preview = appAdmin ? adminTierOverridePreview : planChangePreview;
+      return { planChangePreview: preview(String(body.targetTierId), cadence) };
+    },
+    "POST /api/subscriptions/checkout": (url) => ({ checkoutUrl: `${url.origin}${CHECKOUT_PATH}` }),
     "POST /api/subscriptions/plan-change/accept": () => ({
       planChangeAcceptance: { kind: "plan-change-acceptance", direction: "upgrade" },
     }),

@@ -4,6 +4,14 @@ import { expectNoAxeViolations } from "./axe";
 import { auditLayout, describeViolations } from "./layout-audit";
 import { type MockOptions, mockApi } from "./mock-api";
 import {
+  openCadenceChange,
+  openDowngrade,
+  openDowngradeWarning,
+  openPlanPicker,
+  openUpgrade,
+  pickYearly,
+} from "./plan-steps";
+import {
   openRegenerateDialog,
   openThemeDialog,
   openTwoFactorDialog,
@@ -31,10 +39,7 @@ type AuditedRoute = {
   /** Auth pages are for visitors; every other page is audited as a signed-in App admin. */
   signedIn: boolean;
   /** Account data other than the default Pro Subscription. */
-  account?: Pick<
-    MockOptions,
-    "subscription" | "pendingPlanChange" | "twoFactorEnabled" | "receivedInvitations"
-  >;
+  account?: Omit<MockOptions, "signedIn">;
   /** Gets the page to the state under audit once it has loaded, for screens with no URL of their own. */
   reach?: (page: Page) => Promise<void>;
   /** The state under audit is an open dialog, which `reach` opens. */
@@ -114,6 +119,53 @@ const ROUTES: AuditedRoute[] = [
   },
   { name: "home", path: "/", signedIn: true },
   { name: "pricing", path: "/pricing", signedIn: true },
+  { name: "pricing, visitor", path: "/pricing", signedIn: false },
+  { name: "pricing, yearly", path: "/pricing", signedIn: true, reach: pickYearly },
+  {
+    name: "pricing, plans not loaded",
+    path: "/pricing",
+    signedIn: true,
+    account: { productsFail: true },
+  },
+  {
+    name: "pricing, Upgrade dialog",
+    path: "/pricing",
+    signedIn: true,
+    account: { appAdmin: false },
+    reach: openUpgrade,
+    dialog: true,
+  },
+  {
+    name: "pricing, Downgrade dialog",
+    path: "/pricing",
+    signedIn: true,
+    account: { appAdmin: false },
+    reach: openDowngrade,
+    dialog: true,
+  },
+  {
+    name: "pricing, Downgrade warning",
+    path: "/pricing",
+    signedIn: true,
+    account: { appAdmin: false },
+    reach: openDowngradeWarning,
+    dialog: true,
+  },
+  {
+    name: "pricing, Cadence change dialog",
+    path: "/pricing",
+    signedIn: true,
+    account: { appAdmin: false },
+    reach: openCadenceChange,
+    dialog: true,
+  },
+  {
+    name: "pricing, Admin tier override dialog",
+    path: "/pricing",
+    signedIn: true,
+    reach: openUpgrade,
+    dialog: true,
+  },
   { name: "billing", path: "/billing", signedIn: true },
   { name: "billing, orders tab", path: "/billing", signedIn: true, reach: openOrdersTab },
   {
@@ -135,6 +187,14 @@ const ROUTES: AuditedRoute[] = [
     account: { subscription: { status: "past_due" } },
   },
   { name: "billing, Free plan", path: "/billing", signedIn: true, account: { subscription: null } },
+  {
+    name: "billing, plan picker",
+    path: "/billing",
+    signedIn: true,
+    account: { appAdmin: false },
+    reach: openPlanPicker,
+    dialog: true,
+  },
   { name: "organizations", path: "/organizations", signedIn: true },
   { name: "settings", path: "/settings", signedIn: true },
   {

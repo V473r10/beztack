@@ -1,21 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Book,
-  Check,
-  ChevronRight,
-  HelpCircle,
-  Mail,
-  Minus,
-  Shield,
-  Sparkles,
-  X,
-  Zap,
-} from "lucide-react";
-import { motion } from "motion/react";
+import { AlertCircle, Check, Minus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { BillingPeriodSwitch } from "@/components/payments/billing-period-switch";
 import { MembershipPlanChangeDialog } from "@/components/payments/membership-plan-change-dialog";
+import { PlanColumns } from "@/components/payments/plan-columns";
 import { PricingCard } from "@/components/payments/pricing-card";
 import { resolvePricingAction, resolveTierProductId } from "@/components/payments/pricing-actions";
 import { PricingBar } from "@/components/pricing-bar";
@@ -25,9 +15,10 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -36,13 +27,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlanChangeType } from "@/contexts/membership-context";
 import { useMembership } from "@/contexts/membership-context";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
 import { authClient } from "@/lib/auth-client";
+import { isProviderRateLimitedError } from "@/lib/billing-errors";
 import { getSignUpPathForCheckout } from "@/lib/checkout-resume";
-import { cn } from "@/lib/utils";
 import type { PricingTier } from "@/types/pricing";
 import {
   type Comparison,
@@ -51,85 +41,109 @@ import {
   buildComparison,
 } from "./pricing-comparison";
 
-const LOADING_SKELETON_COUNT = 4;
+const LOADING_SKELETONS = [1, 2, 3, 4];
 
-/** The billing period switch, ruled like the tabs: the picked period gets the emphasis underline. */
-const BILLING_PERIOD_ITEM_CLASS =
-  "-mb-px h-10 rounded-none border-transparent border-b-3 px-5 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-emphasis data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-foreground";
+function ComparisonCell({ value }: { value: ComparisonValue }) {
+  const { t } = useTranslation();
 
-function renderValue(value: ComparisonValue, unlimitedLabel: string) {
-  if (typeof value === "boolean") {
-    return value ? (
-      <div className="flex items-center justify-center">
-        <div className="flex h-5 w-5 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-          <Check className="h-3 w-3 text-green-600 dark:text-green-400" />
-        </div>
-      </div>
-    ) : (
-      <div className="flex items-center justify-center">
-        <div className="flex h-5 w-5 items-center justify-center rounded-full bg-muted">
-          <Minus className="h-3 w-3 text-muted-foreground" />
-        </div>
-      </div>
-    );
-  }
-  if (value.kind === "missing") {
+  if (value === true) {
     return (
-      <div className="flex items-center justify-center">
-        <X className="h-4 w-4 text-muted-foreground/50" />
-      </div>
+      <>
+        <Check aria-hidden="true" className="mx-auto size-4" />
+        <span className="sr-only">{t("pricing.compare.included")}</span>
+      </>
     );
   }
-  if (value.kind === "unlimited") {
-    return <span className="font-medium text-primary text-sm">{unlimitedLabel}</span>;
+  if (value === false || value.kind === "missing") {
+    return (
+      <>
+        <Minus aria-hidden="true" className="mx-auto size-4 text-muted-foreground" />
+        <span className="sr-only">{t("pricing.compare.notIncluded")}</span>
+      </>
+    );
   }
-  return <span className="font-medium text-foreground text-sm">{value.text}</span>;
+  return (
+    <span className="font-semibold tabular-nums">
+      {value.kind === "unlimited" ? t("pricing.unlimited") : value.text}
+    </span>
+  );
 }
 
+/**
+ * Fixed column widths, so the plans line up from one table to the next. The smallest
+ * phones scroll it sideways, also from the keyboard.
+ */
 function FeatureComparisonTable({
+  label,
   columns,
   rows,
 }: {
+  label: string;
   columns: Comparison["columns"];
   rows: ComparisonRow[];
 }) {
   const { t } = useTranslation();
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow className="border-border/50 border-b hover:bg-transparent">
-          <TableHead className="min-w-40 font-semibold text-foreground">
-            {t("pricing.compare.feature")}
-          </TableHead>
-          {columns.map((column) => (
-            <TableHead className="text-center font-semibold text-foreground" key={column.id}>
-              {column.name}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row, idx) => (
-          <TableRow
-            className={cn(
-              "border-border/30 border-b transition-colors hover:bg-muted/30",
-              idx % 2 === 0 ? "bg-transparent" : "bg-muted/10",
-            )}
-            key={row.id}
-          >
-            <TableCell className="py-4 font-medium text-muted-foreground text-sm">
-              {row.name}
-            </TableCell>
-            {columns.map((column) => (
-              <TableCell className="py-4 text-center" key={column.id}>
-                {renderValue(row.values[column.id] ?? false, t("pricing.unlimited"))}
-              </TableCell>
+    <div aria-label={label} className="overflow-x-auto" role="region" tabIndex={0}>
+      <div className="min-w-80">
+        <Table className="table-fixed text-xs sm:text-sm">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-3/10 pl-0 sm:w-2/5">{t("pricing.compare.feature")}</TableHead>
+              {columns.map((column) => (
+                <TableHead className="px-0.5 text-center font-semibold" key={column.id}>
+                  {column.name}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow className="hover:bg-transparent" key={row.id}>
+                <TableHead className="h-auto whitespace-normal py-3 pl-0" scope="row">
+                  {row.name}
+                </TableHead>
+                {columns.map((column) => (
+                  <TableCell className="px-0.5 py-3 text-center" key={column.id}>
+                    <ComparisonCell value={row.values[column.id] ?? false} />
+                  </TableCell>
+                ))}
+              </TableRow>
             ))}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+function PlanSkeleton() {
+  return (
+    <Card>
+      <CardHeader className="gap-4">
+        <Skeleton className="h-8 w-28" />
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Skeleton className="h-12 w-32" />
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-4/5" />
+        <Skeleton className="h-4 w-3/5" />
+      </CardContent>
+      <CardFooter>
+        <Skeleton className="h-10 w-full" />
+      </CardFooter>
+    </Card>
+  );
+}
+
+function SectionHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="space-y-2">
+      <h2 className="font-black font-display text-3xl leading-none lg:text-4xl">{title}</h2>
+      <p className="text-muted-foreground">{description}</p>
+    </div>
   );
 }
 
@@ -143,7 +157,12 @@ export default function Pricing() {
   const navigate = useNavigate();
   const { data: session } = authClient.useSession();
 
-  const { data: allTiers = [], isLoading: isLoadingTiers } = useQuery(pricingTiersQueryOptions());
+  const {
+    data: allTiers = [],
+    error: tiersError,
+    isLoading: isLoadingTiers,
+    refetch: refetchTiers,
+  } = useQuery(pricingTiersQueryOptions());
 
   const hasYearlyPlans = allTiers.some((tier) => tier.price.yearly > 0);
   const savingsPercent = Math.max(...allTiers.map((tier) => tier.yearlySavingsPercent ?? 0));
@@ -228,243 +247,140 @@ export default function Pricing() {
     },
   ];
 
-  return (
-    <div className="relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute top-0 left-1/4 h-[500px] w-[500px] rounded-full bg-primary/5 blur-3xl" />
-        <div className="absolute top-1/3 right-0 h-[400px] w-[400px] rounded-full bg-blue-500/5 blur-3xl" />
-        <div className="absolute bottom-0 left-0 h-[300px] w-[300px] rounded-full bg-orange-500/5 blur-3xl" />
-      </div>
+  const renderPlans = () => {
+    if (isLoadingTiers) {
+      return (
+        <PlanColumns>
+          {LOADING_SKELETONS.map((id) => (
+            <PlanSkeleton key={id} />
+          ))}
+        </PlanColumns>
+      );
+    }
+    // A failed refresh keeps the plans already on screen.
+    if (tiersError && allTiers.length === 0) {
+      return (
+        <Alert variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>
+            <p>
+              {isProviderRateLimitedError(tiersError)
+                ? t("billing.page.rateLimited")
+                : t("pricing.loadError")}
+            </p>
+            <Button onClick={() => refetchTiers()} size="sm" type="button" variant="outline">
+              {t("billing.page.retry")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    return (
+      <PlanColumns>
+        {allTiers.map((tier) => (
+          <PricingCard
+            billingPeriod={billingPeriod}
+            changeType={getChangeTypeForTier(tier.id)}
+            currentTier={isTierUnknown ? undefined : currentTier}
+            hasActiveSubscription={changesPlan}
+            isLoading={isLoading}
+            isPopular={tier.id === "pro"}
+            isSignedIn={Boolean(session)}
+            key={tier.id}
+            onPlanChange={handlePlanChange}
+            onSelect={handleTierSelect}
+            tier={tier}
+          />
+        ))}
+      </PlanColumns>
+    );
+  };
 
+  return (
+    <div className="min-h-screen">
       <PricingBar isSignedIn={Boolean(session)} />
 
-      <div className="container relative mx-auto px-4 py-20">
-        <motion.div
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-16 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          transition={{ duration: 0.5 }}
-        >
-          <Badge className="mb-4 border-primary/20 bg-primary/10 text-primary" variant="outline">
-            <Sparkles className="mr-1.5 h-3 w-3" />
-            {t("pricing.hero.badge")}
-          </Badge>
-
-          <h1 className="mb-4 font-bold text-4xl tracking-tight md:text-5xl">
-            {t("pricing.hero.title")}{" "}
-            <span className="bg-linear-to-r from-primary via-blue-500 to-primary bg-clip-text text-transparent">
-              {t("pricing.hero.titleHighlight")}
-            </span>
-          </h1>
-
-          <p className="mx-auto mb-10 max-w-2xl text-lg text-muted-foreground">
-            {t("pricing.hero.subtitle")}
-          </p>
+      {/* The bottom padding is for the demo banner, which would cover the last button on a phone. */}
+      <main className="mx-auto max-w-6xl space-y-16 px-4 pt-10 pb-24 lg:space-y-24 lg:pt-16">
+        <div className="space-y-8">
+          <div className="space-y-3">
+            <p className="font-semibold text-sm">{t("pricing.hero.badge")}</p>
+            <h1 className="wrap-anywhere pb-1 font-black text-4xl leading-none lg:text-5xl">
+              {t("pricing.hero.title")} {t("pricing.hero.titleHighlight")}
+            </h1>
+            <p className="max-w-2xl text-lg text-muted-foreground">{t("pricing.hero.subtitle")}</p>
+          </div>
 
           {hasYearlyPlans && (
-            <motion.div
-              animate={{ opacity: 1, scale: 1 }}
-              className="mb-4 flex items-center justify-center"
-              initial={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.3, delay: 0.2 }}
-            >
-              <ToggleGroup
-                aria-label={t("billing.planChange.billingPeriod")}
-                className="border-b"
-                onValueChange={(value) => {
-                  // Radix sends "" when the pressed item is clicked again: keep the current period.
-                  if (value === "monthly" || value === "yearly") {
-                    setBillingPeriod(value);
-                  }
-                }}
-                type="single"
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <BillingPeriodSwitch
+                onValueChange={setBillingPeriod}
+                savingsPercent={savingsPercent}
                 value={billingPeriod}
-              >
-                <ToggleGroupItem className={BILLING_PERIOD_ITEM_CLASS} value="monthly">
-                  {t("billing.monthly")}
-                </ToggleGroupItem>
-                <ToggleGroupItem className={BILLING_PERIOD_ITEM_CLASS} value="yearly">
-                  {t("billing.yearly")}
-                  {savingsPercent > 0 && (
-                    <Badge
-                      className="ml-2 h-5 border-green-200 bg-green-100 px-1.5 text-green-700 text-xs dark:border-green-800 dark:bg-green-900/30 dark:text-green-400"
-                      variant="outline"
-                    >
-                      {`-${savingsPercent}%`}
-                    </Badge>
-                  )}
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </motion.div>
+              />
+              {billingPeriod === "yearly" && (
+                <p className="flex items-center gap-1.5 text-sm">
+                  <Check aria-hidden="true" className="size-4 shrink-0" />
+                  {t("pricing.hero.annualBonus")}
+                </p>
+              )}
+            </div>
           )}
 
-          {hasYearlyPlans && billingPeriod === "yearly" && (
-            <motion.p
-              animate={{ opacity: 1 }}
-              className="text-green-600 text-sm dark:text-green-400"
-              initial={{ opacity: 0 }}
-            >
-              <Zap className="mr-1 inline h-3.5 w-3.5" />
-              {t("pricing.hero.annualBonus")}
-            </motion.p>
-          )}
-        </motion.div>
-
-        <div className="mx-auto mb-24 grid max-w-6xl grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {isLoadingTiers
-            ? Array.from({ length: LOADING_SKELETON_COUNT }, () => (
-                <Card className="relative" key={crypto.randomUUID()}>
-                  <CardContent className="p-6">
-                    <div className="animate-pulse">
-                      <div className="mb-4 flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-xl bg-muted" />
-                        <div className="flex-1">
-                          <div className="mb-2 h-5 w-24 rounded bg-muted" />
-                          <div className="h-3 w-32 rounded bg-muted" />
-                        </div>
-                      </div>
-                      <div className="mb-6 h-10 w-28 rounded bg-muted" />
-                      <div className="space-y-3">
-                        <div className="h-3 rounded bg-muted" />
-                        <div className="h-3 w-4/5 rounded bg-muted" />
-                        <div className="h-3 w-3/5 rounded bg-muted" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            : allTiers.map((tier, index) => (
-                <PricingCard
-                  billingPeriod={billingPeriod}
-                  changeType={getChangeTypeForTier(tier.id)}
-                  currentTier={isTierUnknown ? undefined : currentTier}
-                  hasActiveSubscription={changesPlan}
-                  index={index}
-                  isLoading={isLoading}
-                  isSignedIn={Boolean(session)}
-                  isPopular={tier.id === "pro"}
-                  key={tier.id}
-                  onPlanChange={handlePlanChange}
-                  onSelect={handleTierSelect}
-                  tier={tier}
-                />
-              ))}
+          {renderPlans()}
         </div>
 
         {comparison.groups.length > 0 && (
-          <motion.div
-            className="mb-24"
-            initial={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
-            viewport={{ once: true }}
-            whileInView={{ opacity: 1 }}
-          >
-            <div className="mb-10 text-center">
-              <h2 className="mb-3 font-bold text-3xl tracking-tight">
-                {t("pricing.compare.title")}
-              </h2>
-              <p className="text-muted-foreground">{t("pricing.compare.description")}</p>
-            </div>
-
-            <div className="mx-auto max-w-6xl space-y-6">
-              {comparison.groups.map((group) => (
-                <Card className="overflow-hidden border-border/50" key={group.id}>
-                  <div className="border-border/50 border-b bg-muted/30 px-6 py-4">
-                    <h3 className="flex items-center gap-2 font-semibold text-lg">
-                      {group.id === "core" && <Sparkles className="h-4 w-4 text-primary" />}
-                      {group.id === "usageLimits" && <Zap className="h-4 w-4 text-blue-500" />}
-                      {group.id === "permissions" && <Shield className="h-4 w-4 text-orange-500" />}
-                      {t(`pricing.compare.${group.id}`)}
-                    </h3>
-                  </div>
-                  <FeatureComparisonTable columns={comparison.columns} rows={group.rows} />
-                </Card>
-              ))}
-            </div>
-          </motion.div>
+          <section className="space-y-8">
+            <SectionHeading
+              description={t("pricing.compare.description")}
+              title={t("pricing.compare.title")}
+            />
+            {comparison.groups.map((group) => (
+              <Card className="gap-3" key={group.id}>
+                <h3 className="font-semibold text-lg">{t(`pricing.compare.${group.id}`)}</h3>
+                <FeatureComparisonTable
+                  columns={comparison.columns}
+                  label={t(`pricing.compare.${group.id}`)}
+                  rows={group.rows}
+                />
+              </Card>
+            ))}
+          </section>
         )}
 
-        <motion.div
-          className="mb-24"
-          initial={{ opacity: 0 }}
-          transition={{ duration: 0.5 }}
-          viewport={{ once: true }}
-          whileInView={{ opacity: 1 }}
-        >
-          <div className="mb-10 text-center">
-            <div className="mb-4 inline-flex items-center justify-center rounded-full bg-muted/50 p-3">
-              <HelpCircle className="h-6 w-6 text-primary" />
-            </div>
-            <h2 className="mb-3 font-bold text-3xl tracking-tight">{t("pricing.faq.title")}</h2>
-            <p className="text-muted-foreground">{t("pricing.faq.description")}</p>
-          </div>
-
-          <div className="mx-auto max-w-3xl">
-            <Accordion className="space-y-3" collapsible type="single">
+        <section className="grid gap-6 lg:grid-cols-3 lg:gap-10">
+          <SectionHeading
+            description={t("pricing.faq.description")}
+            title={t("pricing.faq.title")}
+          />
+          <Card className="py-0 lg:col-span-2">
+            <Accordion collapsible type="single">
               {faqItems.map((item) => (
-                <AccordionItem
-                  className="rounded-xl border border-border/50 bg-card/50 px-6 backdrop-blur-sm"
-                  key={item.id}
-                  value={item.id}
-                >
-                  <AccordionTrigger className="py-5 text-left font-medium hover:no-underline">
-                    {item.question}
-                  </AccordionTrigger>
+                <AccordionItem key={item.id} value={item.id}>
+                  <AccordionTrigger className="py-5 text-base">{item.question}</AccordionTrigger>
                   <AccordionContent className="pb-5 text-muted-foreground">
                     {item.answer}
                   </AccordionContent>
                 </AccordionItem>
               ))}
             </Accordion>
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          transition={{ duration: 0.5 }}
-          viewport={{ once: true }}
-          whileInView={{ opacity: 1, y: 0 }}
-        >
-          <Card className="relative overflow-hidden border-0 bg-linear-to-br from-primary/10 via-background to-blue-500/10">
-            <div className="absolute inset-0 bg-grid-white/5" />
-            <CardContent className="relative px-8 py-12 text-center md:py-16">
-              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
-                <Sparkles className="h-8 w-8 text-primary" />
-              </div>
-
-              <h2 className="mb-4 font-bold text-2xl tracking-tight md:text-3xl">
-                {t("pricing.cta.title")}
-              </h2>
-
-              <p className="mx-auto mb-8 max-w-xl text-muted-foreground">
-                {t("pricing.cta.description")}
-              </p>
-
-              <div className="flex flex-col justify-center gap-4 sm:flex-row">
-                <Button
-                  className="group"
-                  disabled={isLoading || !proProductId}
-                  onClick={handleGetPro}
-                  size="lg"
-                >
-                  {t("pricing.cta.getStartedPro")}
-                  <ChevronRight className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </Button>
-                <Button size="lg" variant="outline">
-                  <Mail className="mr-2 h-4 w-4" />
-                  {t("pricing.contactSales")}
-                </Button>
-                <Button size="lg" variant="ghost">
-                  <Book className="mr-2 h-4 w-4" />
-                  {t("pricing.cta.viewDocs")}
-                </Button>
-              </div>
-            </CardContent>
           </Card>
-        </motion.div>
-      </div>
+        </section>
 
-      {/* Plan Change Dialog */}
+        <Card variant="tile">
+          <CardContent className="flex flex-col items-start gap-6 py-4 md:flex-row md:items-center md:justify-between">
+            <SectionHeading
+              description={t("pricing.cta.description")}
+              title={t("pricing.cta.title")}
+            />
+            <Button disabled={isLoading || !proProductId} onClick={handleGetPro} size="lg">
+              {t("pricing.cta.getStartedPro")}
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+
       <MembershipPlanChangeDialog
         billingPeriod={billingPeriod}
         onBillingPeriodChange={setBillingPeriod}

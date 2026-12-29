@@ -232,7 +232,9 @@
       "feature": "Característica",
       "core": "Características principales",
       "usageLimits": "Límites de uso",
-      "permissions": "Permisos"
+      "permissions": "Permisos",
+      "included": "Incluido",
+      "notIncluded": "No incluido"
     },
     "faq": {
       "title": "Preguntas frecuentes",
@@ -251,8 +253,7 @@
     "cta": {
       "title": "¿Listo para empezar?",
       "description": "Elegí un plan ahora y cambialo cuando lo necesites.",
-      "getStartedPro": "Empezar con Pro",
-      "viewDocs": "Ver documentación"
+      "getStartedPro": "Empezar con Pro"
     },
     "hero": {
       "badge": "Precios simples",
@@ -276,7 +277,8 @@
       "label": "Navegación de precios",
       "backToApp": "Volver a la app",
       "signIn": "Iniciar sesión"
-    }
+    },
+    "loadError": "No pudimos cargar los planes. Revisá tu conexión y probá de nuevo."
   },
   "billing": {
     "monthly": "Mensual",
@@ -563,13 +565,11 @@
     },
     "upgradeDialog": {
       "noChangesTitle": "No hay cambios de plan disponibles",
-      "noChangesDescription": "No hay otros planes disponibles. Contactá a nuestro equipo de ventas para soluciones enterprise a medida.",
-      "contactSales": "Contactar a ventas",
+      "noChangesDescription": "No hay otros planes disponibles.",
       "title": "Cambiá tu plan",
       "subtitle": "Elegí el plan que se ajuste a lo que necesitás",
       "currentlyOn": "Actualmente en:",
-      "enterpriseTitle": "¿Necesitás funciones Enterprise?",
-      "enterpriseDescription": "Soluciones a medida, soporte dedicado y uso ilimitado para organizaciones grandes."
+      "close": "Cerrar"
     },
     "cadenceUnit": {
       "monthly": "mes",
