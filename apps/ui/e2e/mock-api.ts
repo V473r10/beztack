@@ -1,5 +1,6 @@
 import type { Page, Request, Route } from "@playwright/test";
 import {
+  adminTierOverridePreview,
   adminUser,
   failedPlanChanges,
   membershipStatus,
@@ -79,6 +80,9 @@ function memberRoutes(): Record<string, Handler> {
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
+/** Where the mocked checkout sends the visitor: a page of this app, never a provider's. */
+export const CHECKOUT_PATH = "/auth/sign-in?paying=1";
+
 export type MockOptions = {
   signedIn: boolean | (() => boolean);
   tierOverride?: boolean;
@@ -141,7 +145,12 @@ function buildRoutes({
       isChangePending = false;
       return { provider: "polar", pendingPlanChangeCancellation: { kind: "canceled" } };
     },
-    "POST /api/subscriptions/plan-change/preview": () => ({ planChangePreview }),
+    "POST /api/subscriptions/plan-change/preview": (_url, body) => {
+      const cadence = body.targetBillingCadence === "yearly" ? "yearly" : "monthly";
+      const preview = appAdmin ? adminTierOverridePreview : planChangePreview;
+      return { planChangePreview: preview(String(body.targetTierId), cadence) };
+    },
+    "POST /api/subscriptions/checkout": (url) => ({ checkoutUrl: `${url.origin}${CHECKOUT_PATH}` }),
     "POST /api/subscriptions/plan-change/accept": () => ({
       planChangeAcceptance: { kind: "plan-change-acceptance", direction: "upgrade" },
     }),
