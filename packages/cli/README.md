@@ -148,11 +148,12 @@ Two of them leave something behind, because the core of the app needs it:
 
 - Without **payments**, the billing pages, checkout, plan changes and webhooks go. Membership stays,
   because it decides who can do what, and so do the payment packages it reads and the App admin's
-  plan screens. The API still asks for the credentials of a payment provider when it starts.
+  plan screens. `pnpm dev` starts without the credentials of a payment provider; a build and a
+  production server still ask for them.
 - Without **email**, `apps/api/lib/email.ts` takes its place: it sends nothing and logs that it did
   not, so magic links and invitations do not arrive until you send them from there. The file is
-  yours: neither `init` nor `template apply` writes it again. The API still
-  asks for the `RESEND_*` variables when it starts.
+  yours: neither `init` nor `template apply` writes it again. `pnpm dev` starts
+  without the `RESEND_*` variables; a build and a production server still ask for them.
 
 The Template's tests of the sidebar and other shared screens expect every module.
 
