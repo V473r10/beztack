@@ -232,7 +232,9 @@
       "feature": "Feature",
       "core": "Core Features",
       "usageLimits": "Usage Limits",
-      "permissions": "Permissions"
+      "permissions": "Permissions",
+      "included": "Included",
+      "notIncluded": "Not included"
     },
     "faq": {
       "title": "Frequently asked questions",
@@ -251,8 +253,7 @@
     "cta": {
       "title": "Ready to get started?",
       "description": "Pick a plan now and change it whenever you need to.",
-      "getStartedPro": "Get Started with Pro",
-      "viewDocs": "View Docs"
+      "getStartedPro": "Get Started with Pro"
     },
     "hero": {
       "badge": "Simple pricing",
@@ -276,7 +277,8 @@
       "label": "Pricing navigation",
       "backToApp": "Back to the app",
       "signIn": "Sign in"
-    }
+    },
+    "loadError": "We couldn't load the plans. Check your connection and try again."
   },
   "billing": {
     "monthly": "Monthly",
@@ -563,13 +565,11 @@
     },
     "upgradeDialog": {
       "noChangesTitle": "No Plan Changes Available",
-      "noChangesDescription": "There are no other plans available. Contact our sales team for custom enterprise solutions.",
-      "contactSales": "Contact Sales",
+      "noChangesDescription": "There are no other plans available.",
       "title": "Change Your Plan",
       "subtitle": "Choose a plan that fits your needs",
       "currentlyOn": "Currently on:",
-      "enterpriseTitle": "Need Enterprise Features?",
-      "enterpriseDescription": "Custom solutions, dedicated support, and unlimited usage for large organizations."
+      "close": "Close"
     },
     "cadenceUnit": {
       "monthly": "month",

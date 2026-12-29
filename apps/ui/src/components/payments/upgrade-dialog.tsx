@@ -1,28 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
-import { Building2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMembership } from "@/contexts/membership-context";
 import { pricingTiersQueryOptions } from "@/hooks/use-pricing-tiers";
-import { cn } from "@/lib/utils";
 import type { MembershipTier } from "@/types/membership";
 import type { PricingTier } from "@/types/pricing";
+import { BillingPeriodSwitch } from "./billing-period-switch";
 import { MembershipBadge } from "./membership-badge";
 import { MembershipPlanChangeDialog } from "./membership-plan-change-dialog";
+import { PlanColumns } from "./plan-columns";
 import { PricingCard } from "./pricing-card";
-
-// Constants
-const MIN_TIERS_FOR_THREE_COLUMN = 3;
 
 export type UpgradeDialogProps = {
   open: boolean;
@@ -74,12 +70,6 @@ export function UpgradeDialog({
     onOpenChange(false);
   };
 
-  // Helper function to calculate yearly savings (inline for now)
-  // const getYearlySavings = (tier: MembershipTierConfig) => {
-  //   if (tier.price.monthly === 0) return null;
-  //   return calculateYearlySavings(tier.price.monthly, tier.price.yearly);
-  // };
-
   if (availableTiers.length === 0) {
     return (
       <Dialog onOpenChange={onOpenChange} open={open}>
@@ -88,12 +78,12 @@ export function UpgradeDialog({
             <DialogTitle>{t("billing.upgradeDialog.noChangesTitle")}</DialogTitle>
             <DialogDescription>{t("billing.upgradeDialog.noChangesDescription")}</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-4 pt-4">
-            <MembershipBadge size="lg" tier={currentTier} />
-            <Button className="w-full" onClick={() => onOpenChange(false)}>
-              {t("billing.upgradeDialog.contactSales")}
+          <MembershipBadge size="lg" tier={currentTier} />
+          <DialogFooter>
+            <Button onClick={() => onOpenChange(false)} variant="outline">
+              {t("billing.upgradeDialog.close")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     );
@@ -102,13 +92,13 @@ export function UpgradeDialog({
   return (
     <>
       <Dialog onOpenChange={onOpenChange} open={open}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader className="space-y-4">
-            <div className="space-y-2">
-              <DialogTitle className="text-2xl">{t("billing.upgradeDialog.title")}</DialogTitle>
-              <DialogDescription className="text-base">
-                {t("billing.upgradeDialog.subtitle")}
-              </DialogDescription>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader className="gap-4 text-left">
+            <div className="space-y-2 pr-6">
+              <DialogTitle className="font-black font-display text-3xl leading-none">
+                {t("billing.upgradeDialog.title")}
+              </DialogTitle>
+              <DialogDescription>{t("billing.upgradeDialog.subtitle")}</DialogDescription>
             </div>
 
             <div className="flex items-center gap-2">
@@ -120,39 +110,15 @@ export function UpgradeDialog({
           </DialogHeader>
 
           <div className="space-y-6 pt-4">
-            {/* Billing Period Toggle */}
             {hasYearlyPlans && (
-              <div className="flex items-center justify-center">
-                <Tabs
-                  className="w-fit"
-                  onValueChange={(value) => setBillingPeriod(value as "monthly" | "yearly")}
-                  value={billingPeriod}
-                >
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="monthly">{t("billing.monthly")}</TabsTrigger>
-                    <TabsTrigger className="relative" value="yearly">
-                      {t("billing.yearly")}
-                      {savingsPercent > 0 && (
-                        <Badge className="ml-2 h-5 px-1.5 text-xs" variant="secondary">
-                          {`-${savingsPercent}%`}
-                        </Badge>
-                      )}
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </div>
+              <BillingPeriodSwitch
+                onValueChange={setBillingPeriod}
+                savingsPercent={savingsPercent}
+                value={billingPeriod}
+              />
             )}
 
-            {/* Pricing Cards */}
-            <div
-              className={cn(
-                "grid gap-6",
-                availableTiers.length === 1 && "mx-auto max-w-sm grid-cols-1",
-                availableTiers.length === 2 && "grid-cols-1 md:grid-cols-2",
-                availableTiers.length >= MIN_TIERS_FOR_THREE_COLUMN &&
-                  "grid-cols-1 md:grid-cols-2 lg:grid-cols-3",
-              )}
-            >
+            <PlanColumns>
               {availableTiers.map((tier) => (
                 <PricingCard
                   billingPeriod={billingPeriod}
@@ -168,29 +134,7 @@ export function UpgradeDialog({
                   tier={tier}
                 />
               ))}
-            </div>
-
-            {/* Enterprise CTA */}
-            {!availableTiers.find((t) => t.id === "ultimate") && currentTier !== "ultimate" && (
-              <div className="rounded-lg border bg-muted/30 p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Building2 className="h-4 w-4" />
-                      <span className="font-medium text-sm">
-                        {t("billing.upgradeDialog.enterpriseTitle")}
-                      </span>
-                    </div>
-                    <div className="text-muted-foreground text-sm">
-                      {t("billing.upgradeDialog.enterpriseDescription")}
-                    </div>
-                  </div>
-                  <Button size="sm" variant="outline">
-                    {t("billing.upgradeDialog.contactSales")}
-                  </Button>
-                </div>
-              </div>
-            )}
+            </PlanColumns>
           </div>
         </DialogContent>
       </Dialog>

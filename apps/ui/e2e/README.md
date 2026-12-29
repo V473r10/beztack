@@ -2,7 +2,7 @@
 
 Playwright drives the built UI at 360 and 393 px, in English and Spanish, and fails when a key page has a layout problem (BZ-117, spec BZ-105 V6). The API is mocked inside the browser (`mock-api.ts`, data in `fixtures.ts`), so the run needs no database, payment provider or API server.
 
-Audited pages: sign-in (also with the demo panel open), two-factor (authenticator and backup code tabs), sign-up, magic link (request, sent to a long email, and both link errors), home, pricing, billing (the Subscriptions and Orders tabs, a Pending Plan change, a canceled Subscription with time left, an overdue payment and the Free plan), organizations, settings (no invitations, one, a failed request, two-factor off, being set up and on, and the password, new backup codes and theme dialogs), checkout-confirm, admin, admin/users, admin/analytics, admin/plans, admin/plan-changes. The auth pages are audited as a visitor; the rest as a signed-in App admin.
+Audited pages: sign-in (also with the demo panel open), two-factor (authenticator and backup code tabs), sign-up, magic link (request, sent to a long email, and both link errors), home, pricing (also as a visitor, yearly, with plans that did not load, and each Plan change dialog), billing (the Subscriptions and Orders tabs, a Pending Plan change, a canceled Subscription with time left, an overdue payment the Free plan and the plan picker), organizations, settings (no invitations, one, a failed request, two-factor off, being set up and on, and the password, new backup codes and theme dialogs), checkout-confirm, admin, admin/users, admin/analytics, admin/plans, admin/plan-changes. The auth pages are audited as a visitor; the rest as a signed-in App admin.
 
 Each page fails the run when it has:
 
@@ -22,7 +22,9 @@ Each page must also have exactly one `<h1>`.
 
 `plan-change.e2e.ts` covers a subscriber changing plan from `/billing` and `/checkout-confirm` (BZ-196, BZ-197): nothing is accepted before they confirm the server's preview, and an Upgrade with a payment page goes there.
 
-`billing-payments.e2e.ts` checks what `/billing` sends (BZ-185): "Keep current plan" sends one `DELETE`, "Manage Billing" asks for the billing portal, and opening the tabs sends no write.
+`billing-payments.e2e.ts` checks what `/billing` sends (BZ-185): "Keep current plan" sends one `DELETE`, "Manage Billing" asks for the billing portal, and opening the tabs sends no write. It does the same for `/pricing`: a checkout for a member with no Subscription, sign-up for a visitor, and for a subscriber a preview first and an acceptance only once they confirm.
+
+`pricing.e2e.ts` covers the pinned bar of `/pricing`, also below the Admin tier override banner, and the retry when the plans do not load (BZ-185).
 
 `organization-members.e2e.ts` opens the Members tab with a member whose name is empty, as magic-link sign-ups have (BZ-199). It also changes a role and removes a member, and checks that a refused removal shows a translated error (BZ-204). The mock takes a member id there, as better-auth does: a user id is an error.
 

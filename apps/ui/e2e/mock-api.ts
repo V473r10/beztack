@@ -133,6 +133,8 @@ export type MockOptions = {
   subscription?: Partial<typeof subscription> | null;
   /** A Downgrade waits for the renewal, until the page cancels it. */
   pendingPlanChange?: boolean;
+  /** The Payment provider's products do not load while this is true. */
+  productsFail?: boolean | (() => boolean);
   /** The person already has two-factor on. */
   twoFactorEnabled?: boolean;
   /** Invitations the person received, or `"fail"` for a request that always fails. */
@@ -146,6 +148,7 @@ function buildRoutes({
   appAdmin = true,
   subscription: subscriptionChanges = {},
   pendingPlanChange = false,
+  productsFail = false,
   twoFactorEnabled = false,
   receivedInvitations = "none",
 }: MockOptions): Record<string, Handler> {
@@ -180,7 +183,10 @@ function buildRoutes({
         isAppAdmin: appAdmin,
       },
     }),
-    "GET /api/subscriptions/products": () => products,
+    "GET /api/subscriptions/products": () =>
+      (typeof productsFail === "function" ? productsFail() : productsFail)
+        ? new ApiFailure(400, "PRODUCTS_FAILED", "Products failed")
+        : products,
     "GET /api/subscriptions": () => ({
       provider: "polar",
       subscriptions:

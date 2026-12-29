@@ -18,10 +18,10 @@ export function PricingBar({ isSignedIn }: PricingBarProps) {
   const { t } = useTranslation();
 
   return (
-    <header className="sticky top-0 z-20 border-border/50 border-b bg-background/80 backdrop-blur">
+    <header className="sticky top-(--top-strip) z-20 border-b bg-background">
       <nav
         aria-label={t("pricing.bar.label")}
-        className="container mx-auto flex items-center justify-between gap-3 px-4 py-3"
+        className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3"
       >
         <Link className="min-w-0 truncate font-semibold text-lg" to="/">
           {env.VITE_APP_NAME}
