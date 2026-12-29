@@ -1,13 +1,12 @@
+import type { TwoFactorAction } from "./settings-state";
+
 export type SettingsAction =
   | {
       type: "SET_USER_DATA";
       payload: { username: string; email: string };
     }
   | { type: "SET_PROFILE_FIELD"; field: "username" | "email"; value: string }
-  | {
-      type: "OPEN_PASSWORD_DIALOG";
-      action: "enable" | "disable" | "regenerate";
-    }
+  | { type: "OPEN_PASSWORD_DIALOG"; action: TwoFactorAction }
   | { type: "CLOSE_PASSWORD_DIALOG" }
   | { type: "SET_PASSWORD"; value: string }
   | { type: "SET_DIALOG_TOTP_CODE"; value: string }

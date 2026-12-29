@@ -1,3 +1,6 @@
+/** What the password dialog confirms. */
+export type TwoFactorAction = "enable" | "disable" | "regenerate";
+
 export type SettingsState = {
   profile: {
     username: string;
@@ -8,7 +11,7 @@ export type SettingsState = {
     isPasswordDialogOpen: boolean;
     passwordInput: string;
     dialogTotpCode: string;
-    action: "enable" | "disable" | "regenerate" | null;
+    action: TwoFactorAction | null;
     isSubmitting: boolean;
     totpURI: string | null;
     backupCodes: string[] | null;

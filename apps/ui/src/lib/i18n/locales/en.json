@@ -25,10 +25,15 @@
           "confirm": "Confirm",
           "confirming": "Confirming...",
           "confirmPassword": "Confirm Password",
-          "description": "For your security, please enter your current password to {action} Two-Factor Authentication.",
+          "description": {
+            "enable": "For your security, enter your current password to turn on two-factor authentication.",
+            "disable": "For your security, enter your current password and a code from your authenticator app to turn off two-factor authentication.",
+            "regenerate": "For your security, enter your current password to get new backup codes. The ones you have now will stop working."
+          },
           "password": "Password",
           "title": "Confirm Password",
-          "totpCode": "TOTP Code"
+          "totpCode": "TOTP Code",
+          "wrongPassword": "That is not your current password. Type it again."
         },
         "save": "Save Two-Factor Authentication",
         "title": "Two-Factor Authentication",
@@ -61,7 +66,10 @@
           "warning": "Save these backup codes in a secure location. Each code can only be used once.",
           "generatedOn": "Generated on: {{date}}",
           "downloaded": "Backup codes downloaded!"
-        }
+        },
+        "wrongCode": "That code did not work. Type the one your app shows now.",
+        "scanTitle": "Scan the QR code",
+        "qrCodeLabel": "QR code that adds this account to your authenticator app"
       }
     }
   },
@@ -854,12 +862,14 @@
       "updateFailed": "Failed to update profile",
       "emailChangeFailed": "Failed to change email"
     },
-    "theme": {
-      "colorTheme": "Color Theme",
-      "colorThemeDescription": "Choose your preferred color scheme and visual style",
+    "appearance": {
+      "title": "Appearance",
+      "changeTheme": "Change theme",
+      "dialogTitle": "Choose a theme",
+      "dialogDescription": "It applies as you choose and stays in this browser.",
       "loading": "Loading themes...",
-      "showLess": "Show less",
-      "showMore": "Show more ({{hidden}})"
+      "loadError": "The themes could not be loaded. Your current theme stays the same.",
+      "retry": "Try again"
     }
   },
   "organizations": {
@@ -1074,8 +1084,7 @@
       "cancelConfirm": "Are you sure you want to cancel the invitation for {{email}}? They will not be able to join using this invitation link.",
       "keep": "No, keep it",
       "cancelAction": "Yes, cancel invitation",
-      "userEmptyTitle": "No Pending Invitations",
-      "userEmptyDescription": "You don't have any pending organization invitations at the moment.",
+      "userEmptyDescription": "You have no pending invitations.",
       "userTitle": "Organization Invitations ({{count}})",
       "userDescription": "You have been invited to join these organizations.",
       "organization": "Organization",
@@ -1086,7 +1095,10 @@
       "acceptConfirm": "Are you sure you want to join \"{{organization}}\" as {{role}}?",
       "declineTitle": "Decline Invitation",
       "declineConfirm": "Are you sure you want to decline the invitation to join \"{{organization}}\"? You can ask to be invited again later if you change your mind.",
-      "keepInvitation": "Keep invitation"
+      "keepInvitation": "Keep invitation",
+      "userSectionTitle": "Organization Invitations",
+      "userLoadError": "Your invitations could not be loaded.",
+      "userRetry": "Try again"
     }
   },
   "commandPalette": {

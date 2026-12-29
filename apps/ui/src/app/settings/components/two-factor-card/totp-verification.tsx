@@ -1,11 +1,16 @@
+import { type KeyboardEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { FieldError } from "../field-error";
 import { Button } from "@/components/ui/button";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Label } from "@/components/ui/label";
 import { TOTP_CODE_LENGTH } from "../../lib/constants";
+import { TotpCodeInput } from "../totp-code-input";
 
 type TotpVerificationProps = {
   totpCode: string;
   isVerifying: boolean;
+  /** The last code sent was not the right one. */
+  isCodeWrong?: boolean;
   hasConfirmedBackupCodes: boolean;
   onCodeChange: (value: string) => void;
   onVerify: () => void;
@@ -14,13 +19,17 @@ type TotpVerificationProps = {
 export function TotpVerification({
   totpCode,
   isVerifying,
+  isCodeWrong = false,
   hasConfirmedBackupCodes,
   onCodeChange,
   onVerify,
 }: TotpVerificationProps) {
   const { t } = useTranslation();
+  const inputId = useId();
+  const errorId = useId();
+  const hintId = useId();
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: KeyboardEvent) => {
     // Enter waits for the same things as the button; the code's length has its own message.
     if (e.key === "Enter" && hasConfirmedBackupCodes && !isVerifying) {
       onVerify();
@@ -28,26 +37,17 @@ export function TotpVerification({
   };
 
   return (
-    <div className="mt-4 rounded-md border bg-sky-50 p-4 dark:bg-sky-900/30">
-      <h3 className="font-semibold text-sky-700 dark:text-sky-400">
-        {t("account.settings.twoFactor.verifyAuthenticatorApp")}
-      </h3>
-      <p className="mb-3 text-sky-600 text-sm dark:text-sky-500">
-        {t("account.settings.twoFactor.enter6DigitCode")}
-      </p>
-      <div className="flex items-center space-x-2">
-        <InputOTP maxLength={6} onChange={onCodeChange} onKeyDown={handleKeyDown} value={totpCode}>
-          <InputOTPGroup>
-            <InputOTPSlot index={0} />
-            <InputOTPSlot index={1} />
-            <InputOTPSlot index={2} />
-          </InputOTPGroup>
-          <InputOTPGroup>
-            <InputOTPSlot index={3} />
-            <InputOTPSlot index={4} />
-            <InputOTPSlot index={5} />
-          </InputOTPGroup>
-        </InputOTP>
+    <div className="space-y-2">
+      <Label htmlFor={inputId}>{t("account.settings.twoFactor.enter6DigitCode")}</Label>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <TotpCodeInput
+          aria-describedby={`${errorId} ${hintId}`}
+          aria-invalid={isCodeWrong}
+          id={inputId}
+          onChange={onCodeChange}
+          onKeyDown={handleKeyDown}
+          value={totpCode}
+        />
         <Button
           disabled={isVerifying || totpCode.length !== TOTP_CODE_LENGTH || !hasConfirmedBackupCodes}
           onClick={onVerify}
@@ -57,11 +57,13 @@ export function TotpVerification({
             : t("account.settings.twoFactor.verifyAndComplete")}
         </Button>
       </div>
-      {!hasConfirmedBackupCodes && (
-        <p className="mt-2 text-red-600 text-xs dark:text-red-400">
-          {`⚠️ ${t("account.settings.twoFactor.saveCodesFirst")}`}
-        </p>
-      )}
+      <FieldError
+        id={errorId}
+        message={isCodeWrong ? t("account.settings.twoFactor.wrongCode") : null}
+      />
+      <p className="text-muted-foreground text-sm empty:hidden" id={hintId}>
+        {hasConfirmedBackupCodes ? null : t("account.settings.twoFactor.saveCodesFirst")}
+      </p>
     </div>
   );
 }

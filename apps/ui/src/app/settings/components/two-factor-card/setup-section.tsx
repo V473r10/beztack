@@ -1,12 +1,35 @@
-import { BackupCodesDisplay } from "./backup-codes-display";
-import { QRCodeDisplay } from "./qr-code-display";
+import { QRCodeCanvas } from "qrcode.react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { BackupCodesDisplay, SavedCodesCheckbox } from "./backup-codes-display";
 import { TotpVerification } from "./totp-verification";
+
+const QR_CODE_SIZE_PX = 200;
+
+type SetupStepProps = {
+  number: number;
+  title: string;
+  children: ReactNode;
+};
+
+function SetupStep({ number, title, children }: SetupStepProps) {
+  return (
+    <li className="grid grid-cols-[2rem_1fr] items-baseline gap-y-4 border-t py-6 last:pb-0">
+      <span aria-hidden="true" className="font-black font-display text-3xl leading-none">
+        {number}
+      </span>
+      <h3 className="font-semibold">{title}</h3>
+      <div className="col-span-2 min-w-0 space-y-4 sm:col-span-1 sm:col-start-2">{children}</div>
+    </li>
+  );
+}
 
 type SetupSectionProps = {
   totpURI: string;
   backupCodes: string[];
   totpCode: string;
   isVerifying: boolean;
+  isCodeWrong: boolean;
   hasConfirmedBackupCodes: boolean;
   onCopyBackupCodes: () => void;
   onDownloadBackupCodes: () => void;
@@ -20,6 +43,7 @@ export function SetupSection({
   backupCodes,
   totpCode,
   isVerifying,
+  isCodeWrong,
   hasConfirmedBackupCodes,
   onCopyBackupCodes,
   onDownloadBackupCodes,
@@ -27,25 +51,53 @@ export function SetupSection({
   onTotpCodeChange,
   onVerifyTotp,
 }: SetupSectionProps) {
+  const { t } = useTranslation();
+
   return (
-    <>
-      <QRCodeDisplay totpURI={totpURI} />
+    <ol>
+      <SetupStep number={1} title={t("account.settings.twoFactor.scanTitle")}>
+        <p className="text-muted-foreground text-sm">
+          {t("account.settings.twoFactor.scanQrCode")}
+        </p>
+        {/* White in both themes: apps do not read a light code on a dark background. */}
+        <div className="w-fit bg-white p-2">
+          <QRCodeCanvas
+            aria-label={t("account.settings.twoFactor.qrCodeLabel")}
+            bgColor="#ffffff"
+            fgColor="#000000"
+            level="M"
+            marginSize={1}
+            role="img"
+            size={QR_CODE_SIZE_PX}
+            value={totpURI}
+          />
+        </div>
+      </SetupStep>
 
-      <BackupCodesDisplay
-        codes={backupCodes}
-        hasConfirmed={hasConfirmedBackupCodes}
-        onConfirm={onConfirmBackupCodes}
-        onCopy={onCopyBackupCodes}
-        onDownload={onDownloadBackupCodes}
-      />
+      <SetupStep number={2} title={t("account.settings.twoFactor.backupCodes")}>
+        <BackupCodesDisplay
+          codes={backupCodes}
+          onCopy={onCopyBackupCodes}
+          onDownload={onDownloadBackupCodes}
+          warning={t("account.settings.twoFactor.backupCodesWarning")}
+        />
+        <SavedCodesCheckbox
+          checked={hasConfirmedBackupCodes}
+          id="backup-codes-saved"
+          onChange={onConfirmBackupCodes}
+        />
+      </SetupStep>
 
-      <TotpVerification
-        hasConfirmedBackupCodes={hasConfirmedBackupCodes}
-        isVerifying={isVerifying}
-        onCodeChange={onTotpCodeChange}
-        onVerify={onVerifyTotp}
-        totpCode={totpCode}
-      />
-    </>
+      <SetupStep number={3} title={t("account.settings.twoFactor.verifyAuthenticatorApp")}>
+        <TotpVerification
+          hasConfirmedBackupCodes={hasConfirmedBackupCodes}
+          isCodeWrong={isCodeWrong}
+          isVerifying={isVerifying}
+          onCodeChange={onTotpCodeChange}
+          onVerify={onVerifyTotp}
+          totpCode={totpCode}
+        />
+      </SetupStep>
+    </ol>
   );
 }
