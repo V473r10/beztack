@@ -1,79 +1,68 @@
 # create-beztack
 
-`create-beztack` is a command-line tool to quickly scaffold a new [Beztack](https://github.com/V473r10/beztack) project. Beztack is a modern NX-based monorepo starter with TypeScript, pnpm, and Ultracite.
+`create-beztack` is a command-line tool to scaffold a new [Beztack](https://github.com/V473r10/beztack) project: a TypeScript starter for B2B SaaS, with billing, organizations, a Vite + React app and a Nitro API in one Nx monorepo. It runs `beztack create`, from the [`beztack`](https://www.npmjs.com/package/beztack) CLI.
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) >= 18.0.0
-- [pnpm](https://pnpm.io/) installed on your system
-- [PostgreSQL](https://www.postgresql.org/) database
+- [Node.js](https://nodejs.org/) 22
+- [pnpm](https://pnpm.io/) 11
+- A [PostgreSQL](https://www.postgresql.org/) database
 
 ## Usage
-
-To create a new Beztack project, run:
 
 ```bash
 pnpm create beztack
 ```
 
-Or, using `npx`:
+Or with `npx`, which also needs pnpm installed:
 
 ```bash
 npx create-beztack
 ```
 
-The script will guide you through a few configuration steps:
+It asks for:
 
-- **Project name**: The name of your new project (lowercase with hyphens)
-- **Project description**: A brief description for your project
-- **Initialize Git repository?**: Choose whether to initialize a new Git repository
-- **Install dependencies?**: Choose whether to automatically install dependencies using `pnpm install`
+- **Project name** and **description**
+- **Default currency** (ISO 4217, such as `USD`) and **default locale** (BCP 47, such as `en-US`)
+- **Initialize Git repository?**
+- **Install dependencies?**
+- **Configure optional modules now?**: choose which modules to keep, and the payment provider
 
-## Project Setup
+To answer with flags instead, use `pnpm dlx beztack create`: see [its README](https://www.npmjs.com/package/beztack).
 
-After creating your project, navigate to the project directory and set up your environment:
+## Project setup
 
-### 1. Copy `.env.example` to `.env`
+### 1. Create the `.env` files, one per app
 
 ```bash
 cd my-beztack-app
-cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+cp apps/ui/.env.example apps/ui/.env
+cp apps/docs/.env.example apps/docs/.env
 ```
 
-### 2. Configure your environment variables
+If you chose not to install dependencies nor configure modules, run `pnpm install` too.
 
-Open the `.env` file and configure the following variables:
+### 2. Edit `apps/api/.env`
 
-- `BETTER_AUTH_SECRET`: A secret key for Better Auth
-  - [Docs](https://www.better-auth.com/docs/installation#set-environment-variables)
-- `BETTER_AUTH_URL`: The base URL of your app
-- `DATABASE_URL`: The connection string for your PostgreSQL database
+- `DATABASE_URL`: the connection string of your PostgreSQL database
+- `BETTER_AUTH_SECRET`: a secret of your own, such as the output of `openssl rand -base64 32`
 
-### 3. Initialize the database
+These are enough to sign up. Payments and email stay off until you replace their example credentials, and `pnpm dev` names the missing ones. A build and a production server need the real ones.
+
+### 3. Create the database tables
 
 ```bash
-pnpm run migrate
+pnpm db:migrate
 ```
 
-### 4. Start the development server
+### 4. Start the development servers
 
 ```bash
-pnpm run dev
+pnpm dev
 ```
 
-This will start both the UI (on port 5173) and API servers in development mode.
-
-## Features
-
-Beztack comes with:
-
-- **NX Monorepo**: Efficient build system and caching
-- **TypeScript**: Full type safety across the stack
-- **Ultracite**: Lightning-fast linting and formatting with Biome
-- **Better Auth**: Modern authentication solution
-- **PostgreSQL**: Powerful relational database
-- **React + Vite**: Fast UI development
-- **Nitro**: High-performance API server
+This starts the UI (port 5173), the API (3000) and the docs (3002).
 
 ## Development
 
