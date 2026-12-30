@@ -17,7 +17,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-// import { Separator } from "@/components/ui/separator";
 import { useAppForm } from "@/components/ui/tanstack-form";
 import {
   useDeleteOrganization,
@@ -104,13 +103,12 @@ export function OrganizationSettings({
   };
 
   const isOwner = userRole === "owner";
-  // const isAdmin = userRole === "admin" || isOwner;
 
   return (
     <div className="space-y-6">
       {/* Organization Details */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle>{t("organizations.settings.detailsTitle")}</CardTitle>
             <CardDescription>{t("organizations.settings.detailsDescription")}</CardDescription>
@@ -157,7 +155,7 @@ export function OrganizationSettings({
                   )}
                 </form.AppField>
 
-                <div className="flex justify-end space-x-2">
+                <div className="flex justify-end gap-2">
                   <Button
                     disabled={updateOrganization.isPending}
                     onClick={handleCancel}
@@ -168,7 +166,7 @@ export function OrganizationSettings({
                   </Button>
                   <Button disabled={updateOrganization.isPending} type="submit">
                     {updateOrganization.isPending && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 aria-hidden="true" className="animate-spin" />
                     )}
                     {t("organizations.settings.save")}
                   </Button>
@@ -177,7 +175,7 @@ export function OrganizationSettings({
             </form.AppForm>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="wrap-anywhere grid grid-cols-2 gap-4">
                 <div>
                   <div className="font-medium text-sm">{t("organizations.settings.name")}</div>
                   <p className="text-muted-foreground text-sm">{organization.name}</p>
@@ -194,7 +192,7 @@ export function OrganizationSettings({
                   <div className="mt-2">
                     <img
                       alt={organization.name}
-                      className="h-16 w-16 rounded-lg object-cover"
+                      className="size-16 object-cover"
                       height={64}
                       src={organization.logo}
                       width={64}
@@ -226,9 +224,9 @@ export function OrganizationSettings({
         <CardContent className="space-y-4">
           {/* Leave Organization */}
           {!isOwner && (
-            <div className="flex items-center justify-between rounded-lg border p-4">
+            <div className="flex flex-col items-start gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
-                <h4 className="font-medium text-sm">{t("organizations.settings.leaveTitle")}</h4>
+                <h2 className="font-medium text-sm">{t("organizations.settings.leaveTitle")}</h2>
                 <p className="text-muted-foreground text-sm">
                   {t("organizations.settings.leaveDescription")}
                 </p>
@@ -236,7 +234,7 @@ export function OrganizationSettings({
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button size="sm" variant="outline">
-                    <LogOut className="mr-2 h-4 w-4" />
+                    <LogOut aria-hidden="true" />
                     {t("organizations.settings.leaveButton")}
                   </Button>
                 </AlertDialogTrigger>
@@ -270,11 +268,11 @@ export function OrganizationSettings({
 
           {/* Delete Organization */}
           {canDelete && isOwner && (
-            <div className="flex items-center justify-between rounded-lg border border-destructive bg-destructive/5 p-4">
+            <div className="flex flex-col items-start gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
-                <h4 className="font-medium text-destructive text-sm">
+                <h2 className="font-medium text-destructive text-sm">
                   {t("organizations.settings.deleteTitle")}
-                </h4>
+                </h2>
                 <p className="text-muted-foreground text-sm">
                   {t("organizations.settings.deleteDescription")}
                 </p>
@@ -282,7 +280,7 @@ export function OrganizationSettings({
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button size="sm" variant="destructive">
-                    <Trash2 className="mr-2 h-4 w-4" />
+                    <Trash2 aria-hidden="true" />
                     {t("organizations.settings.deleteButton")}
                   </Button>
                 </AlertDialogTrigger>

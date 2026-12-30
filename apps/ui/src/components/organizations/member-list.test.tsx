@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
   members: [] as unknown[],
   removeMember: vi.fn(),
   updateRole: vi.fn(),
+  isMobile: false,
 }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mocks.isMobile }));
 vi.mock("@/env", () => ({
   env: { VITE_DEFAULT_CURRENCY: "USD", VITE_DEFAULT_LOCALE: "en-US" },
 }));
@@ -38,6 +40,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.isMobile = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
@@ -70,6 +73,8 @@ async function renderMembersAs(currentUserRole: string, ...members: unknown[]) {
 }
 
 const initials = () => container.querySelector('[data-slot="avatar-fallback"]')?.textContent;
+
+const triggers = () => [...container.querySelectorAll('[data-slot="dropdown-menu-trigger"]')];
 
 const press = (element: Element | null | undefined) =>
   act(async () => {
@@ -178,5 +183,42 @@ describe("MemberList", () => {
     );
 
     expect(container.querySelector('[data-slot="dropdown-menu-trigger"]')).toBeNull();
+  });
+
+  it("offers no role editor beyond the Make items", async () => {
+    await renderMembers(apiMember("1", "Ada", "ada@example.com"));
+
+    expect(await menuItems()).toEqual(["Make Admin", "Make Owner", "Remove Member"]);
+    expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(1);
+  });
+
+  it("names the menu button after the member, or their email", async () => {
+    await renderMembers(
+      apiMember("1", " Ada ", "ada@example.com"),
+      apiMember("2", "  ", "grace@example.com"),
+    );
+
+    expect(triggers().map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Actions for Ada",
+      "Actions for grace@example.com",
+    ]);
+  });
+
+  it("shows role and menu in rows, without a table, on a phone", async () => {
+    mocks.isMobile = true;
+    await renderMembers(apiMember("1", "Ada", "ada@example.com"));
+
+    expect(container.querySelector("table")).toBeNull();
+    const row = container.querySelector("li");
+    expect(row?.textContent).toContain("Member");
+    expect(row?.textContent).toContain("ada@example.com");
+    expect(row?.querySelector('[aria-label="Actions for Ada"]')).not.toBeNull();
+  });
+
+  it("shows a table from tablet width up", async () => {
+    await renderMembers(apiMember("1", "Ada", "ada@example.com"));
+
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(container.querySelector("li")).toBeNull();
   });
 });

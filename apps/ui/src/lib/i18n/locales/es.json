@@ -980,7 +980,6 @@
       "emptyTitle": "No se encontraron organizaciones",
       "emptyDescription": "Todavía no sos miembro de ninguna organización. Creá una o pedí que te inviten.",
       "active": "Activa",
-      "members": "Miembros",
       "switching": "Cambiando...",
       "switchTo": "Cambiar a esta",
       "manage": "Administrar {{name}}"
@@ -1003,13 +1002,13 @@
         "actions": "Acciones"
       },
       "invitedUser": "Usuario invitado",
-      "editRole": "Editar rol",
       "makeRole": "Hacer {{role}}",
       "remove": "Quitar miembro",
       "removeConfirm": "¿Seguro que querés quitar a {{member}} de esta organización? Va a perder el acceso a todos los recursos de la organización.",
       "updateRoleTitle": "Actualizar rol del miembro",
       "updateRoleConfirm": "¿Seguro que querés cambiar el rol de {{member}} de {{from}} a {{to}}?",
-      "updateRole": "Actualizar rol"
+      "updateRole": "Actualizar rol",
+      "actionsFor": "Acciones para {{member}}"
     },
     "settings": {
       "detailsTitle": "Detalles de la organización",
@@ -1050,10 +1049,7 @@
       "expiresOn": "Vence el {{date}}",
       "status": {
         "expired": "Vencida",
-        "pending": "Pendiente",
-        "accepted": "Aceptada",
-        "rejected": "Rechazada",
-        "cancelled": "Cancelada"
+        "pending": "Pendiente"
       },
       "pendingTitle": "Invitaciones pendientes ({{count}})",
       "pendingDescription": "Administrá las invitaciones pendientes para unirse a esta organización.",
@@ -1085,7 +1081,8 @@
       "keepInvitation": "Mantener invitación",
       "userSectionTitle": "Invitaciones a organizaciones",
       "userLoadError": "No se pudieron cargar tus invitaciones.",
-      "userRetry": "Reintentar"
+      "userRetry": "Reintentar",
+      "cancelFor": "Cancelar invitación para {{email}}"
     }
   },
   "commandPalette": {

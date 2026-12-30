@@ -3,15 +3,18 @@ import {
   adminTierOverridePreview,
   adminUser,
   backupCodes,
+  expiredInvitationPreview,
   failedPlanChanges,
   membershipStatus,
   membershipStatusWithOverride,
   metrics,
   organization,
   pendingDowngrade,
+  pendingInvitationPreview,
   planChangePreview,
   products,
   receivedInvitation,
+  sentInvitations,
   session,
   storageUsage,
   subscriberUser,
@@ -81,6 +84,25 @@ function memberRoutes(): Record<string, Handler> {
   };
 }
 
+/** The invitations the organization sent, canceled by the requests of one page. */
+function invitationRoutes(initial: typeof sentInvitations): Record<string, Handler> {
+  let invitations = [...initial];
+
+  return {
+    "GET /api/auth/organization/list-invitations": () => invitations,
+    "POST /api/auth/organization/cancel-invitation": (_url, { invitationId }) => {
+      const invitation = invitations.find(({ id }) => id === invitationId);
+      if (!invitation) {
+        return new ApiFailure(400, "INVITATION_NOT_FOUND", "Invitation not found");
+      }
+      // Like better-auth, the invitation stays on the list, as canceled.
+      const canceled = { ...invitation, status: "canceled" };
+      invitations = invitations.map((other) => (other.id === canceled.id ? canceled : other));
+      return canceled;
+    },
+  };
+}
+
 /** What the two-factor mock takes for a wrong password and a wrong code. Any other is right. */
 export const WRONG_PASSWORD = "wrong-password";
 export const WRONG_CODE = "000000";
@@ -143,6 +165,8 @@ export type MockOptions = {
   twoFactorEnabled?: boolean;
   /** Invitations the person received, or `"fail"` for a request that always fails. */
   receivedInvitations?: "none" | "one" | "fail";
+  /** Invitations the organization sent: none, or one pending and one expired. */
+  sentInvitations?: "none" | "some";
 };
 
 /** `METHOD /path` -> response body. Paths are matched exactly, query strings ignored. */
@@ -155,6 +179,7 @@ function buildRoutes({
   productsFail = false,
   twoFactorEnabled = false,
   receivedInvitations = "none",
+  sentInvitations: sent = "none",
 }: MockOptions): Record<string, Handler> {
   const isSignedIn = typeof signedIn === "function" ? signedIn : () => signedIn;
   const user = { ...(appAdmin ? adminUser : subscriberUser), twoFactorEnabled };
@@ -168,7 +193,7 @@ function buildRoutes({
     "GET /api/auth/organization/get-full-organization": () => (isSignedIn() ? organization : null),
     ...memberRoutes(),
     ...accountRoutes(user),
-    "GET /api/auth/organization/list-invitations": () => [],
+    ...invitationRoutes(sent === "some" ? sentInvitations : []),
     "GET /api/auth/organization/list-teams": () => [],
     "POST /api/auth/sign-in/magic-link": () => ({ status: true }),
     "GET /api/auth/admin/list-users": () => ({
@@ -225,6 +250,9 @@ function buildRoutes({
         : receivedInvitations === "one"
           ? [receivedInvitation]
           : [],
+    // The public preview of one invitation.
+    [`GET /api/invitations/${pendingInvitationPreview.id}`]: () => pendingInvitationPreview,
+    [`GET /api/invitations/${expiredInvitationPreview.id}`]: () => expiredInvitationPreview,
 
     // Files
     "GET /api/files/storage": (url) =>

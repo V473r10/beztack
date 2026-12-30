@@ -11,14 +11,6 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-// import {
-//   Dialog,
-//   DialogContent,
-//   DialogDescription,
-//   DialogHeader,
-//   DialogTitle,
-//   DialogTrigger,
-// } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   useActiveOrganization,
@@ -73,18 +65,18 @@ export function OrganizationSwitcher({
 
   if (isLoadingOrganizations || isLoadingActive) {
     return (
-      <div className={cn("flex items-center space-x-2", className)}>
-        <div className="h-8 w-8 animate-pulse rounded bg-muted" />
-        <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+      <div className={cn("flex items-center gap-2", className)}>
+        <div className="size-8 animate-pulse bg-muted" />
+        <div className="h-4 w-32 animate-pulse bg-muted" />
       </div>
     );
   }
 
   if (!organizations.length) {
     return (
-      <div className={cn("flex items-center space-x-2", className)}>
+      <div className={cn("flex items-center gap-2", className)}>
         <Button className="justify-start" onClick={handleCreateClick} variant="outline">
-          <Plus className="mr-2 h-4 w-4" />
+          <Plus aria-hidden="true" />
           {t("organizations.createDialog.title")}
         </Button>
         <CreateOrganizationDialog onOpenChange={setShowCreateDialog} open={showCreateDialog} />
@@ -103,15 +95,13 @@ export function OrganizationSwitcher({
             role="combobox"
             variant="outline"
           >
-            <div className="flex items-center space-x-2">
-              <div className="flex h-5 w-5 items-center justify-center rounded bg-muted">
-                <Building2 className="h-3 w-3" />
-              </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <Building2 aria-hidden="true" />
               <span className="truncate">
                 {activeOrganization?.name || t("organizations.switcher.select")}
               </span>
             </div>
-            <ChevronsUpDown className="ml-auto h-4 w-4 shrink-0 opacity-50" />
+            <ChevronsUpDown aria-hidden="true" className="ml-auto opacity-50" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[200px] p-0">
@@ -126,25 +116,23 @@ export function OrganizationSwitcher({
                     key={organization.id}
                     onSelect={() => handleSelectOrganization(organization)}
                   >
-                    <div className="flex items-center space-x-2">
-                      <div className="flex h-5 w-5 items-center justify-center rounded bg-muted">
-                        {organization.logo ? (
-                          <img
-                            alt={organization.name}
-                            className="h-5 w-5 rounded"
-                            height={20}
-                            src={organization.logo}
-                            width={20}
-                          />
-                        ) : (
-                          <Building2 className="h-3 w-3" />
-                        )}
-                      </div>
+                    <div className="flex min-w-0 items-center gap-2">
+                      {organization.logo ? (
+                        <img
+                          alt={organization.name}
+                          className="size-5 object-cover"
+                          height={20}
+                          src={organization.logo}
+                          width={20}
+                        />
+                      ) : (
+                        <Building2 aria-hidden="true" />
+                      )}
                       <span className="truncate">{organization.name}</span>
                     </div>
                     <Check
                       className={cn(
-                        "ml-auto h-4 w-4",
+                        "ml-auto size-4",
                         activeOrganization?.id === organization.id ? "opacity-100" : "opacity-0",
                       )}
                     />
@@ -154,12 +142,12 @@ export function OrganizationSwitcher({
               <CommandSeparator />
               <CommandGroup>
                 <CommandItem onSelect={handleCreateClick}>
-                  <Plus className="mr-2 h-4 w-4" />
+                  <Plus aria-hidden="true" />
                   {t("organizations.createDialog.title")}
                 </CommandItem>
                 {onManageOrganizations && (
                   <CommandItem onSelect={handleManageClick}>
-                    <Settings className="mr-2 h-4 w-4" />
+                    <Settings aria-hidden="true" />
                     {t("organizations.switcher.manage")}
                   </CommandItem>
                 )}

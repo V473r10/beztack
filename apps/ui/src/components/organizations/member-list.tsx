@@ -1,5 +1,5 @@
-import { Crown, Edit, MoreHorizontal, Plus, Shield, User, UserMinus } from "lucide-react";
-import { useState } from "react";
+import { MoreHorizontal, Plus, UserMinus } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
@@ -32,6 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   useOrganizationMembers,
   useRemoveMember,
@@ -40,6 +41,7 @@ import {
 import { assignableRoles, type OrganizationMember, roleLabel } from "@/lib/organization-types";
 import { formatDate as formatProjectDate } from "@/lib/format";
 import { getInitials } from "@/lib/initials";
+import { RoleIcon } from "./role-icon";
 
 // Simple date formatting utility
 const formatDate = (date: Date | string) => {
@@ -55,15 +57,213 @@ type MemberListProps = {
   currentUserRole?: string;
   currentUserId?: string;
   onInviteMembers?: () => void;
-  onEditMember?: (member: OrganizationMember) => void;
 };
+
+const getRoleBadgeVariant = (role: string) => {
+  switch (role) {
+    case "owner":
+      return "default" as const;
+    case "admin":
+      return "secondary" as const;
+    default:
+      return "outline" as const;
+  }
+};
+
+function MemberRole({ role }: { role: string }) {
+  const { t } = useTranslation();
+  return (
+    <Badge variant={getRoleBadgeVariant(role)}>
+      <RoleIcon role={role} />
+      {roleLabel(t, role)}
+    </Badge>
+  );
+}
+
+function MemberIdentity({ member }: { member: OrganizationMember }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Avatar className="size-8">
+        <AvatarImage src={member.user.image ?? undefined} />
+        <AvatarFallback>{getInitials(member.user)}</AvatarFallback>
+      </Avatar>
+      <div className="wrap-anywhere min-w-0">
+        <div className="font-medium">
+          {member.user.name?.trim() || t("organizations.members.invitedUser")}
+        </div>
+        <div className="text-muted-foreground text-sm">{member.user.email}</div>
+      </div>
+    </>
+  );
+}
+
+type MemberActionsProps = {
+  member: OrganizationMember;
+  currentUserRole: string;
+  canEdit: boolean;
+  canRemove: boolean;
+  onUpdateRole: (member: OrganizationMember, newRole: string) => void;
+  onRemove: (member: OrganizationMember) => void;
+};
+
+/** The "..." menu of one member; nothing when the viewer may do nothing with them. */
+function MemberActions({
+  member,
+  currentUserRole,
+  canEdit,
+  canRemove,
+  onUpdateRole,
+  onRemove,
+}: MemberActionsProps) {
+  const { t } = useTranslation();
+
+  if (!(canEdit || canRemove)) {
+    return null;
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          aria-label={t("organizations.members.actionsFor", {
+            member: member.user.name?.trim() || member.user.email,
+          })}
+          className="size-8"
+          size="icon"
+          variant="ghost"
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{t("organizations.members.columns.actions")}</DropdownMenuLabel>
+        {canEdit &&
+          assignableRoles(currentUserRole).map(
+            (role) =>
+              role !== member.role && (
+                <DropdownMenuItem key={role} onClick={() => onUpdateRole(member, role)}>
+                  <RoleIcon role={role} />
+                  {t("organizations.members.makeRole", { role: roleLabel(t, role) })}
+                </DropdownMenuItem>
+              ),
+          )}
+        {canRemove && (
+          <>
+            {canEdit && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onClick={() => onRemove(member)}
+            >
+              <UserMinus aria-hidden="true" />
+              {t("organizations.members.remove")}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+type MemberViewProps = {
+  members: OrganizationMember[];
+  renderActions: (member: OrganizationMember) => ReactNode;
+};
+
+/** Phones: one ruled row per member, with the menu always in view. */
+function MemberRows({ members, renderActions }: MemberViewProps) {
+  const { t } = useTranslation();
+  return (
+    <ul>
+      {members.map((member) => (
+        <li className="flex items-start gap-3 border-t py-4 last:pb-0" key={member.id}>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex items-center gap-3">
+              <MemberIdentity member={member} />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-11 text-muted-foreground text-sm">
+              <MemberRole role={member.role} />
+              <span>
+                {t("organizations.members.columns.joined")} {formatDate(member.createdAt)}
+              </span>
+            </div>
+          </div>
+          {renderActions(member)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MemberTable({ members, renderActions }: MemberViewProps) {
+  const { t } = useTranslation();
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="pl-0">{t("organizations.members.columns.member")}</TableHead>
+          <TableHead>{t("organizations.members.columns.role")}</TableHead>
+          <TableHead className="hidden lg:table-cell">
+            {t("organizations.members.columns.joined")}
+          </TableHead>
+          <TableHead className="w-px">{t("organizations.members.columns.actions")}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {members.map((member) => (
+          <TableRow key={member.id}>
+            <TableCell className="whitespace-normal pl-0">
+              <div className="flex items-center gap-3">
+                <MemberIdentity member={member} />
+              </div>
+            </TableCell>
+            <TableCell>
+              <MemberRole role={member.role} />
+            </TableCell>
+            <TableCell className="hidden text-muted-foreground text-sm lg:table-cell">
+              {formatDate(member.createdAt)}
+            </TableCell>
+            <TableCell>{renderActions(member)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function MemberListSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-32" />
+        <Skeleton className="h-4 w-48 max-w-full" />
+      </CardHeader>
+      <CardContent>
+        <ul>
+          {Array.from({ length: 5 }).map(() => (
+            <li
+              className="flex items-center gap-3 border-t py-4 last:pb-0"
+              key={`member-skeleton-${crypto.randomUUID()}`}
+            >
+              <Skeleton className="size-8 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3 w-48 max-w-full" />
+              </div>
+              <Skeleton className="h-6 w-16" />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function MemberList({
   organizationId,
   currentUserRole = "member",
   currentUserId,
   onInviteMembers,
-  onEditMember,
 }: MemberListProps) {
   const { t } = useTranslation();
   const [memberToRemove, setMemberToRemove] = useState<OrganizationMember | null>(null);
@@ -74,32 +274,11 @@ export function MemberList({
 
   const { data: members = [], isLoading } = useOrganizationMembers(organizationId);
   const removeMember = useRemoveMember();
+  const isMobile = useIsMobile();
   const updateMemberRole = useUpdateMemberRole();
 
   const canManageMembers = currentUserRole === "owner" || currentUserRole === "admin";
   const isOwner = currentUserRole === "owner";
-
-  const getRoleIcon = (role: string) => {
-    switch (role) {
-      case "owner":
-        return <Crown className="h-4 w-4 text-yellow-500" />;
-      case "admin":
-        return <Shield className="h-4 w-4 text-blue-500" />;
-      default:
-        return <User className="h-4 w-4 text-gray-500" />;
-    }
-  };
-
-  const getRoleBadgeVariant = (role: string) => {
-    switch (role) {
-      case "owner":
-        return "default" as const;
-      case "admin":
-        return "secondary" as const;
-      default:
-        return "outline" as const;
-    }
-  };
 
   const canEditMember = (member: OrganizationMember) => {
     if (member.userId === currentUserId) {
@@ -167,158 +346,40 @@ export function MemberList({
   };
 
   if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <Skeleton className="mb-2 h-6 w-32" />
-              <Skeleton className="h-4 w-48" />
-            </div>
-            <Skeleton className="h-9 w-32" />
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {Array.from({ length: 5 }).map(() => (
-              <div
-                className="flex items-center space-x-4"
-                key={`member-skeleton-${crypto.randomUUID()}`}
-              >
-                <Skeleton className="h-10 w-10 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-48" />
-                </div>
-                <Skeleton className="h-6 w-16" />
-                <Skeleton className="h-8 w-8" />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    );
+    return <MemberListSkeleton />;
   }
+
+  const MembersView = isMobile ? MemberRows : MemberTable;
+  const renderActions = (member: OrganizationMember) => (
+    <MemberActions
+      canEdit={canEditMember(member)}
+      canRemove={canRemoveMember(member)}
+      currentUserRole={currentUserRole}
+      member={member}
+      onRemove={handleRemoveMember}
+      onUpdateRole={handleUpdateRole}
+    />
+  );
 
   return (
     <>
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>{t("organizations.members.title", { count: members.length })}</CardTitle>
               <CardDescription>{t("organizations.members.description")}</CardDescription>
             </div>
             {canManageMembers && onInviteMembers && (
               <Button onClick={onInviteMembers}>
-                <Plus className="mr-2 h-4 w-4" />
+                <Plus aria-hidden="true" />
                 {t("organizations.members.invite")}
               </Button>
             )}
           </div>
         </CardHeader>
         <CardContent>
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("organizations.members.columns.member")}</TableHead>
-                  <TableHead>{t("organizations.members.columns.role")}</TableHead>
-                  <TableHead>{t("organizations.members.columns.joined")}</TableHead>
-                  <TableHead className="w-[100px]">
-                    {t("organizations.members.columns.actions")}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {members.map((member) => (
-                  <TableRow key={member.id}>
-                    <TableCell>
-                      <div className="flex items-center space-x-3">
-                        <Avatar className="h-8 w-8">
-                          <AvatarImage src={member.user.image ?? undefined} />
-                          <AvatarFallback>{getInitials(member.user)}</AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="font-medium">
-                            {member.user.name?.trim() || t("organizations.members.invitedUser")}
-                          </div>
-                          <div className="text-muted-foreground text-sm">{member.user.email}</div>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        className="flex w-fit items-center space-x-1"
-                        variant={getRoleBadgeVariant(member.role)}
-                      >
-                        {getRoleIcon(member.role)}
-                        <span>{roleLabel(t, member.role)}</span>
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
-                      {formatDate(member.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      {canEditMember(member) || canRemoveMember(member) ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button className="h-8 w-8 p-0" variant="ghost">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>
-                              {t("organizations.members.columns.actions")}
-                            </DropdownMenuLabel>
-                            {canEditMember(member) && (
-                              <>
-                                <DropdownMenuItem onClick={() => onEditMember?.(member)}>
-                                  <Edit className="mr-2 h-4 w-4" />
-                                  {t("organizations.members.editRole")}
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                {assignableRoles(currentUserRole).map(
-                                  (role) =>
-                                    role !== member.role && (
-                                      <DropdownMenuItem
-                                        key={role}
-                                        onClick={() => handleUpdateRole(member, role)}
-                                      >
-                                        {getRoleIcon(role)}
-                                        <span className="ml-2">
-                                          {t("organizations.members.makeRole", {
-                                            role: roleLabel(t, role),
-                                          })}
-                                        </span>
-                                      </DropdownMenuItem>
-                                    ),
-                                )}
-                              </>
-                            )}
-                            {canRemoveMember(member) && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  className="text-destructive focus:text-destructive"
-                                  onClick={() => handleRemoveMember(member)}
-                                >
-                                  <UserMinus className="mr-2 h-4 w-4" />
-                                  {t("organizations.members.remove")}
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : (
-                        <div className="w-8" /> // Empty space to maintain alignment
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <MembersView members={members} renderActions={renderActions} />
         </CardContent>
       </Card>
 

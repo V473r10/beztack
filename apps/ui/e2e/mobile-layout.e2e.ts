@@ -2,8 +2,15 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { auditLayout, describeViolations } from "./layout-audit";
-import { subscription } from "./fixtures";
+import { EXPIRED_INVITATION_ID, PENDING_INVITATION_ID, subscription } from "./fixtures";
 import { type MockOptions, mockApi, UNKNOWN_SUBSCRIPTION_ID } from "./mock-api";
+import {
+  openCreateOrganizationDialog,
+  openInvitationsTab,
+  openInviteDialog,
+  openMembersTab,
+  openOrganizationSettingsTab,
+} from "./organization-steps";
 import {
   openCadenceChange,
   openDowngrade,
@@ -200,6 +207,55 @@ const ROUTES: AuditedRoute[] = [
     dialog: true,
   },
   { name: "organizations", path: "/organizations", signedIn: true },
+  { name: "organizations, members", path: "/organizations", signedIn: true, reach: openMembersTab },
+  {
+    name: "organizations, no invitations",
+    path: "/organizations",
+    signedIn: true,
+    reach: openInvitationsTab,
+  },
+  {
+    name: "organizations, invitations",
+    path: "/organizations",
+    signedIn: true,
+    account: { sentInvitations: "some" },
+    reach: openInvitationsTab,
+  },
+  {
+    name: "organizations, settings",
+    path: "/organizations",
+    signedIn: true,
+    reach: openOrganizationSettingsTab,
+  },
+  {
+    name: "organizations, create dialog",
+    path: "/organizations",
+    signedIn: true,
+    reach: openCreateOrganizationDialog,
+    dialog: true,
+  },
+  {
+    name: "organizations, invite dialog",
+    path: "/organizations",
+    signedIn: true,
+    reach: openInviteDialog,
+    dialog: true,
+  },
+  {
+    name: "accept-invitation, pending",
+    path: `/accept-invitation/${PENDING_INVITATION_ID}`,
+    signedIn: true,
+  },
+  {
+    name: "accept-invitation, expired",
+    path: `/accept-invitation/${EXPIRED_INVITATION_ID}`,
+    signedIn: true,
+  },
+  {
+    name: "accept-invitation, signed out",
+    path: `/accept-invitation/${PENDING_INVITATION_ID}`,
+    signedIn: false,
+  },
   { name: "settings", path: "/settings", signedIn: true },
   {
     name: "settings, one invitation",
