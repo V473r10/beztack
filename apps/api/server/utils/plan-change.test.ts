@@ -20,6 +20,7 @@ import {
   requireSubscriptionBillingCadence,
   retryFailedPendingPlanChange,
 } from "./plan-change";
+import type { SaleBlocker } from "./plan-sale";
 
 const MEMBERSHIP_TARGET = { type: "user", id: "user_1" } as const;
 const ORGANIZATION_MEMBERSHIP_TARGET = {
@@ -101,6 +102,8 @@ function createStore(options: {
   failSavePendingPlanChange?: boolean;
   operationLog?: string[];
   plans: PlanChangeCatalogPlan[];
+  /** Why checkout refuses a plan, by plan id; a plan not listed is on sale. */
+  saleBlockers?: Record<string, SaleBlocker>;
 }): PlanChangeStore &
   Pick<PendingPlanChangeRetryStore, "requeueFailedPendingPlanChange"> & {
     /** Every row ever stored, oldest first; rows are never removed. */
@@ -171,6 +174,13 @@ function createStore(options: {
     listActiveVisiblePricingCatalogPlans(paymentProvider) {
       return Promise.resolve(
         options.plans.filter((plan) => plan.paymentProvider === paymentProvider),
+      );
+    },
+    listPlanChangeCandidates(paymentProvider) {
+      return Promise.resolve(
+        options.plans
+          .filter((plan) => plan.paymentProvider === paymentProvider)
+          .map((plan) => ({ plan, saleBlocker: options.saleBlockers?.[plan.id] ?? null })),
       );
     },
     moveMembershipToPlan(input) {
@@ -587,6 +597,53 @@ describe("previewPlanChange", () => {
       code: "invalid_target" satisfies PlanChangeError["code"],
       name: "PlanChangeError",
     });
+  });
+
+  describe("a target checkout would refuse", () => {
+    const refusal = (options: Pick<Parameters<typeof createStore>[0], "plans" | "saleBlockers">) =>
+      readRejectedPlanChangeError(
+        previewPlanChange({
+          actor: AUTHORIZED_ACTOR,
+          membershipTarget: MEMBERSHIP_TARGET,
+          paymentProvider: PAYMENT_PROVIDER,
+          paymentIntegrationId: PAYMENT_INTEGRATION_ID,
+          target: { tierId: "pro", billingCadence: "monthly" },
+          store: createStore({ currentSubscription: currentSubscription(), ...options }),
+        }),
+      );
+
+    it.each([
+      ["coming_soon", "plan_coming_soon", 409],
+      ["hidden", "plan_not_for_sale", 400],
+      ["inactive", "plan_not_for_sale", 400],
+      ["missing_at_provider", "plan_not_for_sale", 400],
+      ["tier_grants_nothing", "plan_not_for_sale", 400],
+      ["unlinked", "plan_not_for_sale", 400],
+    ] as const)("%s answers %s", async (blocker, code, statusCode) => {
+      await expect(
+        refusal({
+          plans: [catalogPlan(), PRO_MONTHLY_PLAN],
+          saleBlockers: { [PRO_MONTHLY_PLAN.id]: blocker },
+        }),
+      ).resolves.toMatchObject({ code, statusCode });
+    });
+  });
+
+  it("picks the plan on sale when a retired one has the same tier and cadence", async () => {
+    const preview = await previewPricedPlanChange({
+      actor: AUTHORIZED_ACTOR,
+      membershipTarget: MEMBERSHIP_TARGET,
+      paymentProvider: PAYMENT_PROVIDER,
+      paymentIntegrationId: PAYMENT_INTEGRATION_ID,
+      target: { tierId: "pro", billingCadence: "monthly" },
+      store: createStore({
+        currentSubscription: currentSubscription(),
+        plans: [catalogPlan(), { ...PRO_MONTHLY_PLAN, id: "old_pro" }, PRO_MONTHLY_PLAN],
+        saleBlockers: { old_pro: "inactive" },
+      }),
+    });
+
+    expect(preview.targetPlan.id).toBe(PRO_MONTHLY_PLAN.id);
   });
 
   it("fails clearly when there is no Current Subscription", async () => {

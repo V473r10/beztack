@@ -1,4 +1,5 @@
 import { prorateMinorUnits } from "@beztack/payments/money";
+import type { SaleBlocker } from "./plan-sale";
 
 export type PlanChangeBillingCadence = "monthly" | "yearly";
 export type PlanChangeDirection = "upgrade" | "downgrade" | "cadence_change";
@@ -31,6 +32,13 @@ export type PlanChangeCatalogPlan = {
     amount: number;
     currency: string;
   };
+};
+
+/** Any plan of the Pricing catalog, with why checkout would refuse to sell it. */
+export type PlanChangeCandidate = {
+  plan: PlanChangeCatalogPlan;
+  /** Null when checkout sells it: only then can it be the target of a Plan change. */
+  saleBlocker: SaleBlocker | null;
 };
 
 export type PlanChangeCurrentSubscription = {
@@ -87,6 +95,11 @@ export type PlanChangeStore = {
   ): Promise<PlanChangeCurrentSubscription | null>;
   findPendingPlanChange(subscriptionId: string): Promise<PendingPlanChangeRecord | null>;
   listActiveVisiblePricingCatalogPlans(paymentProvider: string): Promise<PlanChangeCatalogPlan[]>;
+  /**
+   * Every plan of the Payment provider, hidden and inactive ones included, so
+   * a Subscription to a plan that is no longer sold can still be changed.
+   */
+  listPlanChangeCandidates(paymentProvider: string): Promise<PlanChangeCandidate[]>;
   moveMembershipToPlan(input: {
     membershipTarget: PlanChangeMembershipTarget;
     paymentId: string;
@@ -382,6 +395,8 @@ export type PlanChangeErrorCode =
   | "not_a_plan_change"
   | "not_retryable"
   | "payment_integration_mismatch"
+  | "plan_coming_soon"
+  | "plan_not_for_sale"
   | "price_changed"
   | "provider_did_not_apply"
   | "upgrade_unavailable"
@@ -504,34 +519,44 @@ function sameBillingCadence(
   return left === right;
 }
 
-function matchesCurrentPlan(
-  plan: PlanChangeCatalogPlan,
+/**
+ * The candidates the Subscription can be on. Its plan ids decide; the tier and
+ * cadence are read only when no plan has them, since provider metadata can keep
+ * naming an old tier.
+ */
+function matchCurrentPlan(
+  candidates: PlanChangeCandidate[],
   subscription: PlanChangeCurrentSubscription,
-): boolean {
-  if (subscription.planId && plan.id === subscription.planId) {
-    return true;
-  }
-
-  if (subscription.providerPlanId && plan.providerPlanId === subscription.providerPlanId) {
-    return true;
-  }
-
-  return Boolean(
-    subscription.canonicalTierId &&
-    subscription.billingCadence &&
-    plan.canonicalTierId === subscription.canonicalTierId &&
-    plan.billingCadence === subscription.billingCadence,
+): PlanChangeCandidate[] {
+  const { billingCadence, canonicalTierId, planId, providerPlanId } = subscription;
+  const byId = candidates.filter(
+    ({ plan }) =>
+      (planId && plan.id === planId) || (providerPlanId && plan.providerPlanId === providerPlanId),
   );
+  if (byId.length > 0) {
+    return byId;
+  }
+
+  const byTier = candidates.filter(
+    ({ plan }) =>
+      canonicalTierId &&
+      billingCadence &&
+      plan.canonicalTierId === canonicalTierId &&
+      plan.billingCadence === billingCadence,
+  );
+  // A retired plan of the same tier does not make the one on sale ambiguous.
+  const onSale = byTier.filter(({ saleBlocker }) => saleBlocker === null);
+  return onSale.length > 0 ? onSale : byTier;
 }
 
 function resolveCurrentPlan(
-  plans: PlanChangeCatalogPlan[],
+  candidates: PlanChangeCandidate[],
   subscription: PlanChangeCurrentSubscription,
 ): PlanChangeCatalogPlan {
-  const matches = plans.filter((plan) => matchesCurrentPlan(plan, subscription));
+  const matches = matchCurrentPlan(candidates, subscription);
 
   if (matches.length === 1) {
-    return matches[0];
+    return matches[0].plan;
   }
 
   if (matches.length > 1) {
@@ -544,7 +569,7 @@ function resolveCurrentPlan(
 
   fail(
     "invalid_current_subscription",
-    "Current Subscription does not match an active visible Pricing catalog plan",
+    "Current Subscription does not match a Pricing catalog plan",
   );
 }
 
@@ -588,6 +613,31 @@ function resolveTargetPlan(
     "invalid_target",
     "Target Plan change request does not match an active visible Pricing catalog plan",
   );
+}
+
+/**
+ * The target of a real Plan change: a plan checkout would sell. A plan it would
+ * refuse answers with checkout's own codes.
+ */
+function resolveSellableTargetPlan(
+  candidates: PlanChangeCandidate[],
+  target: PreviewPlanChangeInput["target"],
+): PlanChangeCatalogPlan {
+  const refused = candidates.filter(
+    ({ plan, saleBlocker }) => saleBlocker !== null && matchesTargetPlan(plan, target),
+  );
+  const sellable = candidates.flatMap(({ plan, saleBlocker }) =>
+    saleBlocker === null ? [plan] : [],
+  );
+
+  if (refused.length > 0 && !sellable.some((plan) => matchesTargetPlan(plan, target))) {
+    if (refused.some(({ saleBlocker }) => saleBlocker === "coming_soon")) {
+      fail("plan_coming_soon", "This plan is not available yet", HTTP_CONFLICT);
+    }
+    fail("plan_not_for_sale", "This plan is not for sale");
+  }
+
+  return resolveTargetPlan(sellable, target);
 }
 
 function matchesReconciliationTargetPlan(
@@ -797,13 +847,13 @@ async function priceSubscriptionPlanChange(input: PreviewPlanChangeInput): Promi
   /** The first Payment a preview showed while the period had one more day left. */
   amountOneDayEarlier: number;
 }> {
-  const [currentSubscription, catalogPlans] = await Promise.all([
+  const [currentSubscription, candidates] = await Promise.all([
     input.store.findCurrentSubscription({
       membershipTarget: input.membershipTarget,
       paymentProvider: input.paymentProvider,
       paymentIntegrationId: input.paymentIntegrationId,
     }),
-    input.store.listActiveVisiblePricingCatalogPlans(input.paymentProvider),
+    input.store.listPlanChangeCandidates(input.paymentProvider),
   ]);
 
   if (!currentSubscription) {
@@ -826,8 +876,8 @@ async function priceSubscriptionPlanChange(input: PreviewPlanChangeInput): Promi
     store: input.store,
   });
 
-  const currentPlan = resolveCurrentPlan(catalogPlans, currentSubscription);
-  const targetPlan = resolveTargetPlan(catalogPlans, input.target);
+  const currentPlan = resolveCurrentPlan(candidates, currentSubscription);
+  const targetPlan = resolveSellableTargetPlan(candidates, input.target);
   assertMinorUnitPrice(currentPlan);
   assertMinorUnitPrice(targetPlan);
   const direction = classifyPlanChange(currentPlan, targetPlan);

@@ -50,3 +50,18 @@ export function planSaleBlocker(
   }
   return localPlan.soon ? "coming_soon" : null;
 }
+
+/**
+ * `planSaleBlocker` for a plan somebody asks to pay for, at checkout or in a
+ * Plan change: there the free plan is refused too, because it is never bought.
+ */
+export function checkoutBlocker(
+  view: Parameters<typeof planSaleBlocker>[0],
+  provider: string,
+): SaleBlocker | null {
+  const blocker = planSaleBlocker(view, provider);
+  if (blocker) {
+    return blocker;
+  }
+  return grantsMembership(view.localPlan?.canonicalTierId) ? null : "tier_grants_nothing";
+}

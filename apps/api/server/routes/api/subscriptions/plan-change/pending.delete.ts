@@ -114,6 +114,9 @@ function createPlanChangeStore(options: {
     listActiveVisiblePricingCatalogPlans() {
       return Promise.resolve([]);
     },
+    listPlanChangeCandidates() {
+      return Promise.resolve([]);
+    },
     moveMembershipToPlan() {
       return Promise.resolve();
     },

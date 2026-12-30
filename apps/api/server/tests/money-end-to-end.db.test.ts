@@ -14,7 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import type { PaymentProviderAdapter, Subscription } from "@beztack/payments";
+import type { PaymentProviderAdapter, Product, Subscription } from "@beztack/payments";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -141,6 +141,16 @@ function currentSubscription(input: {
   };
 }
 
+/** The products `insertPlan` links its plans to, as the provider lists them. */
+function linkedProducts(provider: "mercadopago" | "polar"): Product[] {
+  return ["basic", "pro"].map((tier) => ({
+    id: `${provider}_${tier}`,
+    name: tier,
+    type: "plan",
+    price: { amount: 0, currency: "USD" },
+  }));
+}
+
 describe.skipIf(!TEST_DATABASE_URL)("Money from catalog row to UI string", () => {
   let modules: Modules;
 
@@ -264,6 +274,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Money from catalog row to UI string", () =>
         ...adapter,
         capabilities: { ...adapter.capabilities, planUpgrade },
         listSubscriptions: () => Promise.resolve(subscriptions),
+        listProducts: () => Promise.resolve(linkedProducts("mercadopago")),
       } satisfies PaymentProviderAdapter;
       mocks.env.PAYMENT_PROVIDER = "mercadopago";
       mocks.env.MERCADO_PAGO_APPLICATION_ID = MP_APPLICATION_ID;
@@ -474,6 +485,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Money from catalog row to UI string", () =>
       mocks.provider.current = {
         ...adapter,
         listSubscriptions: () => Promise.resolve(subscriptions),
+        listProducts: () => Promise.resolve(linkedProducts("polar")),
       } satisfies PaymentProviderAdapter;
       mocks.env.PAYMENT_PROVIDER = "polar";
     }

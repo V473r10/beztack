@@ -1,7 +1,5 @@
-import { db, plan as planTable } from "@beztack/db";
 import type { PaymentProviderAdapter, Subscription } from "@beztack/payments";
 import { isCurrentSubscription } from "@beztack/payments/subscription";
-import { and, eq } from "drizzle-orm";
 import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { env } from "@/env";
@@ -11,9 +9,9 @@ import {
   PlanChangeError,
   type PlanChangeStore,
   previewPlanChange,
-  classifyBillingCadence,
   requireSubscriptionBillingCadence,
 } from "@/server/utils/plan-change";
+import { createPlanChangeCatalog } from "@/server/utils/plan-change-catalog";
 import { readChargedAmount } from "@/server/utils/billing-amount-resolver";
 import { discoverSubscriptionsFromDb } from "@/server/utils/subscription-discovery";
 import { assertUpgradeAvailable } from "@/server/utils/plan-change-payment-adapter";
@@ -93,6 +91,7 @@ function createPlanChangeStore(options: {
 }): PlanChangeStore {
   const { provider } = options;
   return {
+    ...createPlanChangeCatalog(provider),
     cancelPendingPlanChange() {
       return Promise.resolve(null);
     },
@@ -144,50 +143,6 @@ function createPlanChangeStore(options: {
     },
     findPendingPlanChange() {
       return Promise.resolve(null);
-    },
-    async listActiveVisiblePricingCatalogPlans(paymentProvider) {
-      const rows = await db
-        .select({
-          id: planTable.id,
-          provider: planTable.provider,
-          providerPlanId: planTable.providerPlanId,
-          canonicalTierId: planTable.canonicalTierId,
-          displayOrder: planTable.displayOrder,
-          price: planTable.price,
-          currency: planTable.currency,
-          interval: planTable.interval,
-          intervalCount: planTable.intervalCount,
-        })
-        .from(planTable)
-        .where(
-          and(
-            eq(planTable.provider, paymentProvider),
-            eq(planTable.visible, true),
-            eq(planTable.status, "active"),
-          ),
-        );
-
-      return rows.flatMap((row) => {
-        const billingCadence = classifyBillingCadence(row);
-        if (!billingCadence) {
-          return [];
-        }
-
-        return [
-          {
-            id: row.id,
-            paymentProvider: row.provider,
-            providerPlanId: row.providerPlanId,
-            canonicalTierId: row.canonicalTierId,
-            tierRank: row.displayOrder ?? 0,
-            billingCadence,
-            price: {
-              amount: row.price,
-              currency: row.currency,
-            },
-          },
-        ];
-      });
     },
     moveMembershipToPlan() {
       return Promise.resolve();
