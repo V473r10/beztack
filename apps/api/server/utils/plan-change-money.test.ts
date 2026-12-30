@@ -97,7 +97,8 @@ describe("catalog -> preview -> adapter -> webhook keeps every amount in minor u
             // The adapter reports the charge in minor units: half of `basic` is credited.
             currentPeriodChargedAmount: credit * 2,
           }),
-        listActiveVisiblePricingCatalogPlans: () => Promise.resolve([basicPlan, proPlan]),
+        listPlanChangeCandidates: () =>
+          Promise.resolve([basicPlan, proPlan].map((row) => ({ plan: row, saleBlocker: null }))),
       };
 
       // 1. Preview, in minor units.

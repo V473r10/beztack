@@ -1,12 +1,7 @@
-import {
-  db,
-  organization as organizationTable,
-  plan as planTable,
-  user as userTable,
-} from "@beztack/db";
+import { db, organization as organizationTable, user as userTable } from "@beztack/db";
 import type { PaymentProviderAdapter, Subscription } from "@beztack/payments";
 import { isCurrentSubscription } from "@beztack/payments/subscription";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { env } from "@/env";
@@ -16,11 +11,11 @@ import {
   acceptPlanChange,
   PlanChangeError,
   type PlanChangeStore,
-  classifyBillingCadence,
   requireSubscriptionBillingCadence,
 } from "@/server/utils/plan-change";
 import { createPlanChangePaymentAdapter } from "@/server/utils/plan-change-payment-adapter";
 import { createDbPendingPlanChangeLedger } from "@/server/utils/pending-plan-change-ledger";
+import { createPlanChangeCatalog } from "@/server/utils/plan-change-catalog";
 import { readChargedAmount } from "@/server/utils/billing-amount-resolver";
 import { discoverSubscriptionsFromDb } from "@/server/utils/subscription-discovery";
 import { organizationAccess, getAppAdminEmails } from "@/server/domain/organization-access";
@@ -119,6 +114,7 @@ function createPlanChangeStore(options: {
 }): PlanChangeStore {
   return {
     ...createDbPendingPlanChangeLedger(),
+    ...createPlanChangeCatalog(options.provider),
     async findCurrentSubscription(input) {
       let subscriptions = await options.provider.listSubscriptions({
         customerEmail: options.auth.user.email,
@@ -152,50 +148,6 @@ function createPlanChangeStore(options: {
         currentPeriodEnd: currentSubscription.currentPeriodEnd,
         currentPeriodChargedAmount: readChargedAmount(currentSubscription),
       };
-    },
-    async listActiveVisiblePricingCatalogPlans(paymentProvider) {
-      const rows = await db
-        .select({
-          id: planTable.id,
-          provider: planTable.provider,
-          providerPlanId: planTable.providerPlanId,
-          canonicalTierId: planTable.canonicalTierId,
-          displayOrder: planTable.displayOrder,
-          price: planTable.price,
-          currency: planTable.currency,
-          interval: planTable.interval,
-          intervalCount: planTable.intervalCount,
-        })
-        .from(planTable)
-        .where(
-          and(
-            eq(planTable.provider, paymentProvider),
-            eq(planTable.visible, true),
-            eq(planTable.status, "active"),
-          ),
-        );
-
-      return rows.flatMap((row) => {
-        const billingCadence = classifyBillingCadence(row);
-        if (!billingCadence) {
-          return [];
-        }
-
-        return [
-          {
-            id: row.id,
-            paymentProvider: row.provider,
-            providerPlanId: row.providerPlanId,
-            canonicalTierId: row.canonicalTierId,
-            tierRank: row.displayOrder ?? 0,
-            billingCadence,
-            price: {
-              amount: row.price,
-              currency: row.currency,
-            },
-          },
-        ];
-      });
     },
     async moveMembershipToPlan(input) {
       const updates = {

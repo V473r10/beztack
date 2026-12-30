@@ -50,3 +50,19 @@ export function planSaleBlocker(
   }
   return localPlan.soon ? "coming_soon" : null;
 }
+
+/**
+ * `planSaleBlocker` for the target of a Plan change, where the free plan is
+ * refused too because it is never bought. Checkout applies the same conditions
+ * in its own `resolveOffer`: change both together.
+ */
+export function checkoutBlocker(
+  view: Parameters<typeof planSaleBlocker>[0],
+  provider: string,
+): SaleBlocker | null {
+  const blocker = planSaleBlocker(view, provider);
+  if (blocker) {
+    return blocker;
+  }
+  return grantsMembership(view.localPlan?.canonicalTierId) ? null : "tier_grants_nothing";
+}
