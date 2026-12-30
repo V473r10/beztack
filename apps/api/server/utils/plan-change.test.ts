@@ -646,6 +646,23 @@ describe("previewPlanChange", () => {
     expect(preview.targetPlan.id).toBe(PRO_MONTHLY_PLAN.id);
   });
 
+  it("finds the current plan when a retired one shares its provider product", async () => {
+    const preview = await previewPricedPlanChange({
+      actor: AUTHORIZED_ACTOR,
+      membershipTarget: MEMBERSHIP_TARGET,
+      paymentProvider: PAYMENT_PROVIDER,
+      paymentIntegrationId: PAYMENT_INTEGRATION_ID,
+      target: { tierId: "pro", billingCadence: "monthly" },
+      store: createStore({
+        currentSubscription: currentSubscription(),
+        plans: [{ ...catalogPlan(), id: "old_basic" }, catalogPlan(), PRO_MONTHLY_PLAN],
+        saleBlockers: { old_basic: "inactive" },
+      }),
+    });
+
+    expect(preview.currentPlan.id).toBe(catalogPlan().id);
+  });
+
   it("fails clearly when there is no Current Subscription", async () => {
     const store = createStore({
       currentSubscription: null,

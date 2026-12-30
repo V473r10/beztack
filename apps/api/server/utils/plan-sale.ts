@@ -52,8 +52,9 @@ export function planSaleBlocker(
 }
 
 /**
- * `planSaleBlocker` for a plan somebody asks to pay for, at checkout or in a
- * Plan change: there the free plan is refused too, because it is never bought.
+ * `planSaleBlocker` for the target of a Plan change, where the free plan is
+ * refused too because it is never bought. Checkout applies the same conditions
+ * in its own `resolveOffer`: change both together.
  */
 export function checkoutBlocker(
   view: Parameters<typeof planSaleBlocker>[0],

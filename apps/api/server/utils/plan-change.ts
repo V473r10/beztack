@@ -519,6 +519,12 @@ function sameBillingCadence(
   return left === right;
 }
 
+/** A retired plan with the same product or tier does not make the one on sale ambiguous. */
+function preferOnSale(matches: PlanChangeCandidate[]): PlanChangeCandidate[] {
+  const onSale = matches.filter(({ saleBlocker }) => saleBlocker === null);
+  return onSale.length > 0 ? onSale : matches;
+}
+
 /**
  * The candidates the Subscription can be on. Its plan ids decide; the tier and
  * cadence are read only when no plan has them, since provider metadata can keep
@@ -534,7 +540,7 @@ function matchCurrentPlan(
       (planId && plan.id === planId) || (providerPlanId && plan.providerPlanId === providerPlanId),
   );
   if (byId.length > 0) {
-    return byId;
+    return preferOnSale(byId);
   }
 
   const byTier = candidates.filter(
@@ -544,9 +550,7 @@ function matchCurrentPlan(
       plan.canonicalTierId === canonicalTierId &&
       plan.billingCadence === billingCadence,
   );
-  // A retired plan of the same tier does not make the one on sale ambiguous.
-  const onSale = byTier.filter(({ saleBlocker }) => saleBlocker === null);
-  return onSale.length > 0 ? onSale : byTier;
+  return preferOnSale(byTier);
 }
 
 function resolveCurrentPlan(
