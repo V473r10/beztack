@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { auditLayout, describeViolations } from "./layout-audit";
-import { type MockOptions, mockApi } from "./mock-api";
+import { subscription } from "./fixtures";
+import { type MockOptions, mockApi, UNKNOWN_SUBSCRIPTION_ID } from "./mock-api";
 import {
   openCadenceChange,
   openDowngrade,
@@ -49,6 +50,9 @@ type AuditedRoute = {
 /** Wider than a phone: the confirmation that names it has to wrap it. */
 const LONG_EMAIL =
   "maximiliana.fernandez-etcheverry.facturacion@administracion.empresa-de-ejemplo.com.ar";
+
+/** One long word: the page has to break it. */
+const LONG_SESSION_ID = "e2e-session-".repeat(5);
 
 /** "Check your email" replaces the magic link form once a link is sent. */
 async function requestMagicLink(page: Page): Promise<void> {
@@ -260,7 +264,45 @@ const ROUTES: AuditedRoute[] = [
     reach: openThemeDialog,
     dialog: true,
   },
-  { name: "checkout-confirm", path: "/checkout-confirm", signedIn: true },
+  { name: "checkout-confirm, no plan", path: "/checkout-confirm", signedIn: true },
+  {
+    name: "checkout-confirm",
+    path: "/checkout-confirm?tier=ultimate&billingPeriod=yearly",
+    signedIn: true,
+  },
+  {
+    name: "checkout-success",
+    path: `/checkout-success?session_id=${LONG_SESSION_ID}&organization_id=org_1`,
+    signedIn: true,
+  },
+  {
+    name: "checkout-success, plan not there yet",
+    path: `/checkout-success?session_id=${LONG_SESSION_ID}`,
+    signedIn: true,
+    account: { subscription: null },
+  },
+  {
+    name: "subscription-welcome",
+    path: `/subscription-welcome?preapproval_id=${subscription.id}`,
+    signedIn: true,
+  },
+  {
+    name: "subscription-welcome, visitor",
+    path: `/subscription-welcome?preapproval_id=${subscription.id}`,
+    signedIn: false,
+  },
+  {
+    name: "subscription-welcome, pending",
+    path: `/subscription-welcome?preapproval_id=${subscription.id}`,
+    signedIn: true,
+    account: { subscription: { status: "pending" } },
+  },
+  { name: "subscription-welcome, no id", path: "/subscription-welcome", signedIn: true },
+  {
+    name: "subscription-welcome, not found",
+    path: `/subscription-welcome?preapproval_id=${UNKNOWN_SUBSCRIPTION_ID}`,
+    signedIn: true,
+  },
   { name: "admin", path: "/admin", signedIn: true },
   { name: "admin/users", path: "/admin/users", signedIn: true },
   { name: "admin/analytics", path: "/admin/analytics", signedIn: true },

@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { subscription } from "./fixtures";
 import { CHECKOUT_PATH, type MockOptions, mockApi } from "./mock-api";
 
 /**
- * What `/billing` and `/pricing` send to the server, whatever it looks like (BZ-185): each payment action sends
- * its one request, and looking around sends no write.
+ * What `/billing`, `/pricing` and the checkout pages send to the server, whatever they look like
+ * (BZ-185): each payment action sends its one request, and looking around sends no write.
  */
 
 const PORTAL_PATH = "/api/auth/customer/portal";
@@ -249,5 +250,54 @@ test.describe("payment requests from /pricing", () => {
 
     await expect(page.getByRole("dialog")).toHaveCount(1);
     expect(writes).toEqual([previewOf("pro", "monthly")]);
+  });
+});
+
+test.describe("payment requests from the checkout pages", () => {
+  for (const { cadence, productId } of [
+    { cadence: "monthly", productId: "prod_ultimate_month" },
+    { cadence: "yearly", productId: "prod_ultimate_year" },
+  ] as const) {
+    test(`Continue to checkout checks out the ${cadence} product once`, async ({ page }) => {
+      const writes = await openPage(
+        page,
+        `/checkout-confirm?tier=ultimate&billingPeriod=${cadence}`,
+        { subscription: null },
+      );
+      expect(writes).toEqual([]);
+
+      await page.getByRole("button", { name: "Continue to checkout" }).click();
+
+      await page.waitForURL(`**${CHECKOUT_PATH}`);
+      expect(writes).toEqual([
+        {
+          method: "POST",
+          path: "/api/subscriptions/checkout",
+          body: expect.objectContaining({
+            productId,
+            billingPeriod: cadence,
+            organizationId: "org_1",
+          }),
+        },
+      ]);
+    });
+  }
+
+  test("opening the success page shows the transaction ids and sends no write", async ({
+    page,
+  }) => {
+    const writes = await openPage(page, "/checkout-success?session_id=cs_1&organization_id=org_1");
+
+    await expect(page.getByText("cs_1")).toBeVisible();
+    await expect(page.getByText("org_1")).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  test("opening the welcome page sends no write", async ({ page }) => {
+    const writes = await openPage(page, `/subscription-welcome?preapproval_id=${subscription.id}`);
+
+    await expect(page.getByText(`Reference: ${subscription.id}`)).toBeVisible();
+    await expect(page.getByText("$29.00")).toBeVisible();
+    expect(writes).toEqual([]);
   });
 });

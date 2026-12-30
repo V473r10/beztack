@@ -350,7 +350,8 @@
       "continue": "Continuar al pago",
       "choosePlan": "Elegir otro plan",
       "unavailableTitle": "Este plan no está disponible",
-      "unavailableDescription": "El plan que elegiste ya no se ofrece o todavía no está a la venta. Elegí otro en la página de precios."
+      "unavailableDescription": "El plan que elegiste ya no se ofrece o todavía no está a la venta. Elegí otro en la página de precios.",
+      "plan": "Tu plan"
     },
     "membershipUnavailable": {
       "badge": "Plan no disponible",
@@ -366,28 +367,15 @@
       "retry": "Reintentar"
     },
     "checkoutSuccess": {
-      "invalidTier": "La información del plan no es válida. Contactá a soporte.",
       "title": "¡Pago exitoso!",
       "welcome": "Te damos la bienvenida a tu nuevo plan {{plan}}. Tu mejora ya está activa.",
-      "planDetails": "Detalles del plan",
-      "activated": "Tu suscripción fue activada",
       "plan": "Plan",
-      "price": "Precio",
-      "activeSubscription": "Suscripción activa",
-      "pricePerMonth": "{{price}} / mes",
-      "nextBilling": "Próximo cobro",
-      "notAvailable": "N/D",
-      "includedInPlan": "Qué incluye tu plan:",
-      "loadingFeatures": "Cargando las características del plan...",
-      "planLimits": "Límites del plan:",
-      "enjoy": "¡Disfrutá todas las características de tu plan {{plan}}!",
-      "included": "Qué incluye:",
-      "moreFeatures": "Y {{count}} características más...",
-      "usageLimits": "Límites de uso:",
+      "included": "Qué incluye",
+      "usageLimits": "Límites de uso",
       "perMonth": "{{value}}/mes",
       "transactionDetails": "Detalles de la transacción",
-      "sessionId": "ID de sesión:",
-      "organization": "Organización:",
+      "sessionId": "ID de sesión",
+      "organization": "Organización",
       "goToDashboard": "Ir al panel",
       "manageBilling": "Gestionar facturación",
       "whatsNext": "¿Y ahora qué?",
@@ -395,10 +383,9 @@
       "nextTeam": "Configurá tu equipo y tu organización",
       "nextApi": "Configurá el acceso a la API y las integraciones",
       "nextSecurity": "Descubrí las funciones avanzadas de seguridad",
-      "supportPrefix": "¿Tenés preguntas? Consultá nuestra",
-      "documentation": "documentación",
-      "or": "o",
-      "contactSupport": "contactá a soporte"
+      "loading": "Cargando tu plan...",
+      "unconfirmedTitle": "Todavía no vemos tu nuevo plan",
+      "unconfirmedDescription": "Si acabás de pagar, puede tardar unos minutos en aparecer. Podés revisarlo en Facturación."
     },
     "welcome": {
       "loading": "Cargando la información de tu suscripción...",
@@ -421,11 +408,8 @@
       "greeting": "¡Hola, {{name}}!",
       "success": "¡Suscripción exitosa!",
       "activated": "Tu suscripción fue activada correctamente",
-      "planDetails": "Detalles del plan",
-      "planInfo": "Información de tu suscripción activa",
       "yourPlan": "Tu plan",
       "defaultPlanName": "Suscripción",
-      "nextPayment": "Próximo cobro",
       "paymentMethod": "Método de pago",
       "goToDashboard": "Ir al panel",
       "manageSubscription": "Gestionar suscripción",
@@ -450,7 +434,10 @@
         "daily": "diario",
         "weekly": "semanal",
         "everyDays": "cada {{count}} días"
-      }
+      },
+      "neutralTitle": "Tu suscripción",
+      "currentStatus": "Estado actual: {{status}}.",
+      "pendingHint": "Si acabás de pagar, la confirmación puede tardar unos minutos."
     },
     "errors": {
       "customer_email_rejected": "El proveedor de pagos rechazó tu correo electrónico. Usá otro correo.",
