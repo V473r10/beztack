@@ -98,6 +98,16 @@ function InvitationStatus({ isExpired }: { isExpired: boolean }) {
   );
 }
 
+function InvitationExpiry({ expiresAt }: { expiresAt: Date | string }) {
+  const { t } = useTranslation();
+  const date = formatDate(expiresAt);
+  return isPast(expiresAt) ? (
+    <span className="text-destructive">{t("organizations.invitations.expiredOn", { date })}</span>
+  ) : (
+    <span>{t("organizations.invitations.expiresOn", { date })}</span>
+  );
+}
+
 type CancelButtonProps = {
   invitation: OrganizationInvitation;
   disabled: boolean;
@@ -152,11 +162,7 @@ function InvitationRows({ invitations, renderCancel }: InvitationViewProps) {
                   {t("organizations.invitations.columns.sent")}{" "}
                   {formatRelativeTime(invitation.createdAt, t)}
                 </span>
-                <span className={cn(isExpired && "text-destructive")}>
-                  {t("organizations.invitations.expiresOn", {
-                    date: formatDate(invitation.expiresAt),
-                  })}
-                </span>
+                <InvitationExpiry expiresAt={invitation.expiresAt} />
               </p>
             </div>
             {renderCancel?.(invitation)}
@@ -167,6 +173,7 @@ function InvitationRows({ invitations, renderCancel }: InvitationViewProps) {
   );
 }
 
+/** Below `lg` the sidebar leaves little width, so role and expiry go under the email. */
 function InvitationTable({ invitations, renderCancel }: InvitationViewProps) {
   const { t } = useTranslation();
   return (
@@ -174,7 +181,9 @@ function InvitationTable({ invitations, renderCancel }: InvitationViewProps) {
       <TableHeader>
         <TableRow>
           <TableHead className="pl-0">{t("organizations.invitations.columns.email")}</TableHead>
-          <TableHead>{t("organizations.invitations.columns.role")}</TableHead>
+          <TableHead className="hidden lg:table-cell">
+            {t("organizations.invitations.columns.role")}
+          </TableHead>
           <TableHead>{t("organizations.invitations.columns.status")}</TableHead>
           <TableHead className="hidden lg:table-cell">
             {t("organizations.invitations.columns.sent")}
@@ -194,18 +203,12 @@ function InvitationTable({ invitations, renderCancel }: InvitationViewProps) {
             <TableRow key={invitation.id}>
               <TableCell className="wrap-anywhere whitespace-normal pl-0 font-medium">
                 {invitation.email}
-                <p
-                  className={cn(
-                    "font-normal text-muted-foreground text-xs lg:hidden",
-                    isExpired && "text-destructive",
-                  )}
-                >
-                  {t("organizations.invitations.expiresOn", {
-                    date: formatDate(invitation.expiresAt),
-                  })}
-                </p>
+                <div className="mt-1 flex flex-wrap gap-x-3 font-normal text-muted-foreground text-xs lg:hidden">
+                  <InvitationRole role={invitation.role} />
+                  <InvitationExpiry expiresAt={invitation.expiresAt} />
+                </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden lg:table-cell">
                 <InvitationRole role={invitation.role} />
               </TableCell>
               <TableCell>

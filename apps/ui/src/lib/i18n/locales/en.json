@@ -1047,6 +1047,7 @@
       "expiresSoon": "Expires soon",
       "expiresIn": "Expires {{when}}",
       "expiresOn": "Expires {{date}}",
+      "expiredOn": "Expired {{date}}",
       "status": {
         "expired": "Expired",
         "pending": "Pending"

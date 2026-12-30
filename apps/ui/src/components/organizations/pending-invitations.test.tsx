@@ -96,6 +96,16 @@ describe("PendingInvitations", () => {
     expect(cancelButton("alan@example.com")).not.toBeNull();
   });
 
+  it.each([true, false])("says when an invitation expired (phone: %s)", async (isMobile) => {
+    mocks.isMobile = isMobile;
+    await renderInvitations([invitation("ada", -1)]);
+    expect(container.textContent).toMatch(/Expired \w{3} \d/);
+    expect(container.textContent).not.toMatch(/Expires \w{3} \d/);
+
+    await renderInvitations([invitation("ada", 3)]);
+    expect(container.textContent).toMatch(/Expires \w{3} \d/);
+  });
+
   it("offers no cancel without permission", async () => {
     await renderInvitations([invitation("ada", 3)], { canCancelInvitations: false });
 
