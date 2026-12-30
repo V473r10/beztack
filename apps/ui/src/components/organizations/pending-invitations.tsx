@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
-import { AlertCircle, Clock, Crown, Mail, Shield, User, X } from "lucide-react";
-import { useState } from "react";
+import { AlertCircle, Clock, Plus, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
@@ -24,9 +24,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useCancelInvitation, useOrganizationInvitations } from "@/hooks/use-organizations";
 import { type OrganizationInvitation, roleLabel } from "@/lib/organization-types";
 import { formatDate as formatProjectDate, formatRelativeFromNow } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { RoleIcon } from "./role-icon";
 
 // Time calculation constants
 const MILLISECONDS_PER_SECOND = 1000;
@@ -39,6 +42,8 @@ const DAYS_PER_WEEK = 7;
 type PendingInvitationsProps = {
   organizationId: string;
   canCancelInvitations?: boolean;
+  /** Given to those who may invite; the empty state offers it. */
+  onInviteMembers?: () => void;
 };
 
 // Simple date formatting utility
@@ -67,72 +72,222 @@ const formatRelativeTime = (date: Date | string, t: TFunction) => {
   return formatDate(date);
 };
 
+const isPast = (date: Date | string) => new Date(date) < new Date();
+
+function InvitationRole({ role }: { role: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <RoleIcon role={role} />
+      {roleLabel(t, role)}
+    </span>
+  );
+}
+
+/** The list only holds pending invitations, so one is either still open or expired. */
+function InvitationStatus({ isExpired }: { isExpired: boolean }) {
+  const { t } = useTranslation();
+  const Icon = isExpired ? AlertCircle : Clock;
+  return (
+    <Badge variant={isExpired ? "destructive" : "secondary"}>
+      <Icon aria-hidden="true" />
+      {isExpired
+        ? t("organizations.invitations.status.expired")
+        : t("organizations.invitations.status.pending")}
+    </Badge>
+  );
+}
+
+function InvitationExpiry({ expiresAt }: { expiresAt: Date | string }) {
+  const { t } = useTranslation();
+  const date = formatDate(expiresAt);
+  return isPast(expiresAt) ? (
+    <span className="text-destructive">{t("organizations.invitations.expiredOn", { date })}</span>
+  ) : (
+    <span>{t("organizations.invitations.expiresOn", { date })}</span>
+  );
+}
+
+type CancelButtonProps = {
+  invitation: OrganizationInvitation;
+  disabled: boolean;
+  onCancel: (invitation: OrganizationInvitation) => void;
+};
+
+/** Nothing for an expired invitation: there is nothing left to cancel. */
+function CancelButton({ invitation, disabled, onCancel }: CancelButtonProps) {
+  const { t } = useTranslation();
+
+  if (isPast(invitation.expiresAt)) {
+    return null;
+  }
+
+  return (
+    <Button
+      aria-label={t("organizations.invitations.cancelFor", { email: invitation.email })}
+      className="size-8"
+      disabled={disabled}
+      onClick={() => onCancel(invitation)}
+      size="icon"
+      variant="ghost"
+    >
+      <X aria-hidden="true" />
+    </Button>
+  );
+}
+
+type InvitationViewProps = {
+  invitations: OrganizationInvitation[];
+  /** Absent for those who may not cancel. */
+  renderCancel?: (invitation: OrganizationInvitation) => ReactNode;
+};
+
+/** Phones: one ruled row per invitation, with cancel always in view. */
+function InvitationRows({ invitations, renderCancel }: InvitationViewProps) {
+  const { t } = useTranslation();
+  return (
+    <ul>
+      {invitations.map((invitation) => {
+        const isExpired = isPast(invitation.expiresAt);
+        return (
+          <li className="flex items-start gap-3 border-t py-4 last:pb-0" key={invitation.id}>
+            <div className="min-w-0 flex-1 space-y-2 text-sm">
+              <p className="wrap-anywhere font-medium">{invitation.email}</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <InvitationRole role={invitation.role} />
+                <InvitationStatus isExpired={isExpired} />
+              </div>
+              <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+                <span>
+                  {t("organizations.invitations.columns.sent")}{" "}
+                  {formatRelativeTime(invitation.createdAt, t)}
+                </span>
+                <InvitationExpiry expiresAt={invitation.expiresAt} />
+              </p>
+            </div>
+            {renderCancel?.(invitation)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Below `lg` the sidebar leaves little width, so role and expiry go under the email. */
+function InvitationTable({ invitations, renderCancel }: InvitationViewProps) {
+  const { t } = useTranslation();
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="pl-0">{t("organizations.invitations.columns.email")}</TableHead>
+          <TableHead className="hidden lg:table-cell">
+            {t("organizations.invitations.columns.role")}
+          </TableHead>
+          <TableHead>{t("organizations.invitations.columns.status")}</TableHead>
+          <TableHead className="hidden lg:table-cell">
+            {t("organizations.invitations.columns.sent")}
+          </TableHead>
+          <TableHead className="hidden lg:table-cell">
+            {t("organizations.invitations.columns.expires")}
+          </TableHead>
+          {renderCancel && (
+            <TableHead className="w-px">{t("organizations.invitations.columns.actions")}</TableHead>
+          )}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {invitations.map((invitation) => {
+          const isExpired = isPast(invitation.expiresAt);
+          return (
+            <TableRow key={invitation.id}>
+              <TableCell className="wrap-anywhere whitespace-normal pl-0 font-medium">
+                {invitation.email}
+                <div className="mt-1 flex flex-wrap gap-x-3 font-normal text-muted-foreground text-xs lg:hidden">
+                  <InvitationRole role={invitation.role} />
+                  <InvitationExpiry expiresAt={invitation.expiresAt} />
+                </div>
+              </TableCell>
+              <TableCell className="hidden lg:table-cell">
+                <InvitationRole role={invitation.role} />
+              </TableCell>
+              <TableCell>
+                <InvitationStatus isExpired={isExpired} />
+              </TableCell>
+              <TableCell className="hidden text-muted-foreground text-sm lg:table-cell">
+                {formatRelativeTime(invitation.createdAt, t)}
+              </TableCell>
+              <TableCell className="hidden text-muted-foreground text-sm lg:table-cell">
+                <span className={cn(isExpired && "text-destructive")}>
+                  {formatDate(invitation.expiresAt)}
+                </span>
+              </TableCell>
+              {renderCancel && <TableCell>{renderCancel(invitation)}</TableCell>}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+function NoInvitations({ onInviteMembers }: { onInviteMembers?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <div className="space-y-1">
+        <h2 className="font-semibold">{t("organizations.invitations.emptyTitle")}</h2>
+        <p className="text-muted-foreground text-sm">
+          {t("organizations.invitations.emptyDescription")}
+        </p>
+      </div>
+      {onInviteMembers && (
+        <Button onClick={onInviteMembers}>
+          <Plus aria-hidden="true" />
+          {t("organizations.members.invite")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PendingInvitationsSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-64 max-w-full" />
+      </CardHeader>
+      <CardContent>
+        <ul>
+          {Array.from({ length: 3 }).map(() => (
+            <li
+              className="flex items-center justify-between gap-3 border-t py-4 last:pb-0"
+              key={`invitation-skeleton-${crypto.randomUUID()}`}
+            >
+              <Skeleton className="h-4 w-48 max-w-full" />
+              <Skeleton className="h-6 w-16" />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function PendingInvitations({
   organizationId,
   canCancelInvitations = false,
+  onInviteMembers,
 }: PendingInvitationsProps) {
   const { t } = useTranslation();
   const [invitationToCancel, setInvitationToCancel] = useState<OrganizationInvitation | null>(null);
 
   const { data: invitations = [], isLoading } = useOrganizationInvitations(organizationId);
   const cancelInvitation = useCancelInvitation();
+  const isMobile = useIsMobile();
 
   const pendingInvitations = invitations.filter((inv) => inv.status === "pending");
-
-  const getRoleIcon = (role: string) => {
-    switch (role) {
-      case "owner":
-        return <Crown className="h-4 w-4 text-yellow-500" />;
-      case "admin":
-        return <Shield className="h-4 w-4 text-blue-500" />;
-      default:
-        return <User className="h-4 w-4 text-gray-500" />;
-    }
-  };
-
-  const getStatusIcon = (status: string, expiresAt: Date | string) => {
-    const isExpired = new Date(expiresAt) < new Date();
-
-    if (isExpired) {
-      return <AlertCircle className="h-4 w-4 text-destructive" />;
-    }
-
-    switch (status) {
-      case "pending":
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      case "accepted":
-        return <Crown className="h-4 w-4 text-green-500" />;
-      case "rejected":
-        return <X className="h-4 w-4 text-red-500" />;
-      case "canceled":
-        return <X className="h-4 w-4 text-gray-500" />;
-      default:
-        return <Mail className="h-4 w-4" />;
-    }
-  };
-
-  const getStatusBadge = (status: string, expiresAt: Date | string) => {
-    const isExpired = new Date(expiresAt) < new Date();
-
-    if (isExpired) {
-      return <Badge variant="destructive">{t("organizations.invitations.status.expired")}</Badge>;
-    }
-
-    switch (status) {
-      case "pending":
-        return <Badge variant="secondary">{t("organizations.invitations.status.pending")}</Badge>;
-      case "accepted":
-        return <Badge variant="default">{t("organizations.invitations.status.accepted")}</Badge>;
-      case "rejected":
-        return (
-          <Badge variant="destructive">{t("organizations.invitations.status.rejected")}</Badge>
-        );
-      case "canceled":
-        return <Badge variant="outline">{t("organizations.invitations.status.cancelled")}</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
 
   const handleCancelInvitation = (invitation: OrganizationInvitation) => {
     setInvitationToCancel(invitation);
@@ -154,121 +309,38 @@ export function PendingInvitations({
   };
 
   if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="mb-2 h-6 w-48" />
-          <Skeleton className="h-4 w-64" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {Array.from({ length: 3 }).map(() => (
-              <div
-                className="flex items-center justify-between rounded border p-4"
-                key={`invitation-skeleton-${crypto.randomUUID()}`}
-              >
-                <div className="flex items-center space-x-3">
-                  <Skeleton className="h-4 w-4" />
-                  <Skeleton className="h-4 w-48" />
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Skeleton className="h-6 w-16" />
-                  <Skeleton className="h-8 w-16" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    );
+    return <PendingInvitationsSkeleton />;
   }
+
+  const InvitationsView = isMobile ? InvitationRows : InvitationTable;
+  const renderCancel = (invitation: OrganizationInvitation) => (
+    <CancelButton
+      disabled={cancelInvitation.isPending}
+      invitation={invitation}
+      onCancel={handleCancelInvitation}
+    />
+  );
+  const hasInvitations = pendingInvitations.length > 0;
 
   return (
     <>
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Mail className="h-5 w-5" />
-            <span>
-              {t("organizations.invitations.pendingTitle", { count: pendingInvitations.length })}
-            </span>
+          <CardTitle>
+            {t("organizations.invitations.pendingTitle", { count: pendingInvitations.length })}
           </CardTitle>
-          <CardDescription>{t("organizations.invitations.pendingDescription")}</CardDescription>
+          {hasInvitations && (
+            <CardDescription>{t("organizations.invitations.pendingDescription")}</CardDescription>
+          )}
         </CardHeader>
         <CardContent>
-          {pendingInvitations.length === 0 ? (
-            <div className="py-8 text-center">
-              <Mail className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-              <h3 className="mb-2 font-semibold text-lg">
-                {t("organizations.invitations.emptyTitle")}
-              </h3>
-              <p className="text-muted-foreground">
-                {t("organizations.invitations.emptyDescription")}
-              </p>
-            </div>
+          {hasInvitations ? (
+            <InvitationsView
+              invitations={pendingInvitations}
+              renderCancel={canCancelInvitations ? renderCancel : undefined}
+            />
           ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("organizations.invitations.columns.email")}</TableHead>
-                    <TableHead>{t("organizations.invitations.columns.role")}</TableHead>
-                    <TableHead>{t("organizations.invitations.columns.status")}</TableHead>
-                    <TableHead>{t("organizations.invitations.columns.sent")}</TableHead>
-                    <TableHead>{t("organizations.invitations.columns.expires")}</TableHead>
-                    {canCancelInvitations && (
-                      <TableHead className="w-[100px]">
-                        {t("organizations.invitations.columns.actions")}
-                      </TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {pendingInvitations.map((invitation) => {
-                    const isExpired = new Date(invitation.expiresAt) < new Date();
-                    return (
-                      <TableRow key={invitation.id}>
-                        <TableCell className="font-medium">{invitation.email}</TableCell>
-                        <TableCell>
-                          <div className="flex items-center space-x-2">
-                            {getRoleIcon(invitation.role)}
-                            <span>{roleLabel(t, invitation.role)}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center space-x-2">
-                            {getStatusIcon(invitation.status, invitation.expiresAt)}
-                            {getStatusBadge(invitation.status, invitation.expiresAt)}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground text-sm">
-                          {formatRelativeTime(invitation.createdAt, t)}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground text-sm">
-                          <span className={isExpired ? "text-destructive" : ""}>
-                            {formatDate(invitation.expiresAt)}
-                          </span>
-                        </TableCell>
-                        {canCancelInvitations && (
-                          <TableCell>
-                            {!isExpired && invitation.status === "pending" && (
-                              <Button
-                                disabled={cancelInvitation.isPending}
-                                onClick={() => handleCancelInvitation(invitation)}
-                                size="sm"
-                                variant="ghost"
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            )}
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+            <NoInvitations onInviteMembers={onInviteMembers} />
           )}
         </CardContent>
       </Card>

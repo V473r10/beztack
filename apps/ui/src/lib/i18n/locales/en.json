@@ -980,7 +980,6 @@
       "emptyTitle": "No Organizations Found",
       "emptyDescription": "You're not a member of any organizations yet. Create one or ask to be invited.",
       "active": "Active",
-      "members": "Members",
       "switching": "Switching...",
       "switchTo": "Switch To",
       "manage": "Manage {{name}}"
@@ -1003,13 +1002,13 @@
         "actions": "Actions"
       },
       "invitedUser": "Invited User",
-      "editRole": "Edit Role",
       "makeRole": "Make {{role}}",
       "remove": "Remove Member",
       "removeConfirm": "Are you sure you want to remove {{member}} from this organization? They will lose access to all organization resources.",
       "updateRoleTitle": "Update Member Role",
       "updateRoleConfirm": "Are you sure you want to change {{member}}'s role from {{from}} to {{to}}?",
-      "updateRole": "Update Role"
+      "updateRole": "Update Role",
+      "actionsFor": "Actions for {{member}}"
     },
     "settings": {
       "detailsTitle": "Organization Details",
@@ -1048,12 +1047,10 @@
       "expiresSoon": "Expires soon",
       "expiresIn": "Expires {{when}}",
       "expiresOn": "Expires {{date}}",
+      "expiredOn": "Expired {{date}}",
       "status": {
         "expired": "Expired",
-        "pending": "Pending",
-        "accepted": "Accepted",
-        "rejected": "Rejected",
-        "cancelled": "Cancelled"
+        "pending": "Pending"
       },
       "pendingTitle": "Pending Invitations ({{count}})",
       "pendingDescription": "Manage outstanding invitations to join this organization.",
@@ -1085,7 +1082,8 @@
       "keepInvitation": "Keep invitation",
       "userSectionTitle": "Organization Invitations",
       "userLoadError": "Your invitations could not be loaded.",
-      "userRetry": "Try again"
+      "userRetry": "Try again",
+      "cancelFor": "Cancel invitation for {{email}}"
     }
   },
   "commandPalette": {

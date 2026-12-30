@@ -86,6 +86,51 @@ export const receivedInvitation = {
   },
 };
 
+/**
+ * Invitations the organization sent, as `list-invitations` returns them: one still open, with an
+ * address wider than a phone, and one whose date passed before anyone answered it.
+ */
+export const sentInvitations = [
+  {
+    id: "invitation_sent_1",
+    organizationId: organization.id,
+    email: "another.person.with.a.very.long.address@department.example.com",
+    role: "admin",
+    status: "pending",
+    expiresAt: RENEWAL,
+    inviterId: adminUser.id,
+    createdAt: NOW,
+  },
+  {
+    id: "invitation_sent_2",
+    organizationId: organization.id,
+    email: "late@example.com",
+    role: "member",
+    status: "pending",
+    expiresAt: "2026-01-15T12:00:00.000Z",
+    inviterId: adminUser.id,
+    createdAt: "2026-01-08T12:00:00.000Z",
+  },
+];
+
+export const PENDING_INVITATION_ID = "invitation_preview_pending";
+export const EXPIRED_INVITATION_ID = "invitation_preview_expired";
+
+/** `GET /api/invitations/:id`, the public preview: no email address. */
+export const pendingInvitationPreview = {
+  id: PENDING_INVITATION_ID,
+  role: "admin",
+  status: "pending",
+  expiresAt: RENEWAL,
+  organization: { name: "Analytical Engine Research Cooperative of Manchester", logo: null },
+};
+
+export const expiredInvitationPreview = {
+  ...pendingInvitationPreview,
+  id: EXPIRED_INVITATION_ID,
+  expiresAt: "2026-01-15T12:00:00.000Z",
+};
+
 /** As many as better-auth generates. */
 export const backupCodes = Array.from({ length: 10 }, (_, index) => `aBcD${index}-XyZw${index}`);
 

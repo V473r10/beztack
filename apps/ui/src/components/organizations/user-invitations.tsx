@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { Building2, Check, Clock, Crown, Shield, User, X } from "lucide-react";
+import { Building2, Check, Clock, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,6 +23,7 @@ import {
 import { type OrganizationInvitation, roleLabel } from "@/lib/organization-types";
 import { formatDate as formatProjectDate, formatRelativeFromNow } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { RoleIcon } from "./role-icon";
 
 // Time calculation constants
 const MILLISECONDS_PER_SECOND = 1000;
@@ -62,8 +63,6 @@ const formatRelativeTime = (date: Date | string, t: TFunction) => {
   return t("organizations.invitations.expiresOn", { date: formatDate(date) });
 };
 
-const ROLE_ICONS: Record<string, typeof User> = { owner: Crown, admin: Shield };
-
 type InvitationRowProps = {
   invitation: OrganizationInvitation;
   isAnswering: boolean;
@@ -73,7 +72,6 @@ type InvitationRowProps = {
 
 function InvitationRow({ invitation, isAnswering, onAccept, onDecline }: InvitationRowProps) {
   const { t } = useTranslation();
-  const RoleIcon = ROLE_ICONS[invitation.role] ?? User;
   const name = invitation.organization?.name || t("organizations.invitations.organization");
 
   return (
@@ -95,7 +93,7 @@ function InvitationRow({ invitation, isAnswering, onAccept, onDecline }: Invitat
           <p className="flex flex-wrap items-center gap-x-1.5">
             {t("organizations.invitations.invitedAs")}
             <span className="inline-flex items-center gap-1 font-medium text-foreground">
-              <RoleIcon aria-hidden="true" className="size-4" />
+              <RoleIcon role={invitation.role} />
               {roleLabel(t, invitation.role)}
             </span>
           </p>

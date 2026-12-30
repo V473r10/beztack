@@ -1,8 +1,7 @@
-import { Building2, Crown, Settings, Users } from "lucide-react";
+import { Building2, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useActiveOrganization,
@@ -37,118 +36,92 @@ export function OrganizationList({
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
+      <ul>
         {Array.from({ length: 3 }).map(() => (
-          <Card key={`skeleton-${crypto.randomUUID()}`}>
-            <CardHeader>
-              <div className="flex items-center space-x-4">
-                <Skeleton className="h-12 w-12 rounded" />
-                <div className="space-y-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
+          <li
+            className="flex flex-col gap-3 border-t py-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+            key={`skeleton-${crypto.randomUUID()}`}
+          >
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-12 rounded-none" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3 w-24" />
               </div>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-4 w-16" />
-                <div className="flex space-x-2">
-                  <Skeleton className="h-8 w-20" />
-                  <Skeleton className="h-8 w-16" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+            <Skeleton className="h-8 w-28" />
+          </li>
         ))}
-      </div>
+      </ul>
     );
   }
 
   if (!organizations.length) {
     return (
-      <Card>
-        <CardContent className="flex flex-col items-center justify-center py-12">
-          <Building2 className="mb-4 h-12 w-12 text-muted-foreground" />
-          <CardTitle className="mb-2 text-lg">{t("organizations.list.emptyTitle")}</CardTitle>
-          <CardDescription className="mb-4 text-center">
-            {t("organizations.list.emptyDescription")}
-          </CardDescription>
-        </CardContent>
-      </Card>
+      <div className="space-y-1">
+        <p className="font-semibold">{t("organizations.list.emptyTitle")}</p>
+        <p className="text-muted-foreground text-sm">{t("organizations.list.emptyDescription")}</p>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <ul>
       {organizations.map((organization) => (
-        <Card key={organization.id}>
-          <CardHeader>
-            <div className="flex items-start justify-between">
-              <div className="flex items-center space-x-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted">
-                  {organization.logo ? (
-                    <img
-                      alt={organization.name}
-                      className="h-12 w-12 rounded-lg object-cover"
-                      height={48}
-                      src={organization.logo}
-                      width={48}
-                    />
-                  ) : (
-                    <Building2 className="h-6 w-6 text-muted-foreground" />
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <CardTitle className="text-lg">{organization.name}</CardTitle>
-                  <CardDescription>{`@${organization.slug}`}</CardDescription>
-                </div>
-              </div>
-              {activeOrganization?.id === organization.id && (
-                <Badge className="flex items-center space-x-1" variant="secondary">
-                  <Crown className="h-3 w-3" />
-                  <span>{t("organizations.list.active")}</span>
-                </Badge>
+        <li
+          className="flex flex-wrap items-center gap-3 border-t py-4 last:pb-0"
+          key={organization.id}
+        >
+          <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+            <div className="flex size-12 shrink-0 items-center justify-center bg-muted">
+              {organization.logo ? (
+                <img
+                  alt={organization.name}
+                  className="size-12 object-cover"
+                  height={48}
+                  src={organization.logo}
+                  width={48}
+                />
+              ) : (
+                <Building2 aria-hidden="true" className="size-6 text-muted-foreground" />
               )}
             </div>
-          </CardHeader>
+            <div className="min-w-0">
+              <p className="wrap-anywhere font-semibold text-lg">{organization.name}</p>
+              <p className="wrap-anywhere text-muted-foreground text-sm">{`@${organization.slug}`}</p>
+            </div>
+            {activeOrganization?.id === organization.id && (
+              <Badge variant="secondary">{t("organizations.list.active")}</Badge>
+            )}
+          </div>
           {showActions && (
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-4 text-muted-foreground text-sm">
-                  <div className="flex items-center space-x-1">
-                    <Users className="h-4 w-4" />
-                    <span>{t("organizations.list.members")}</span>
-                  </div>
-                </div>
-                <div className="flex space-x-2">
-                  {activeOrganization?.id !== organization.id && (
-                    <Button
-                      disabled={setActiveOrganization.isPending}
-                      onClick={() => handleSelectOrganization(organization)}
-                      size="sm"
-                      variant="outline"
-                    >
-                      {setActiveOrganization.isPending
-                        ? t("organizations.list.switching")
-                        : t("organizations.list.switchTo")}
-                    </Button>
-                  )}
-                  {onManageOrganization && (
-                    <Button
-                      aria-label={t("organizations.list.manage", { name: organization.name })}
-                      onClick={() => onManageOrganization(organization)}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      <Settings className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </CardContent>
+            <div className="ml-auto flex shrink-0 gap-2">
+              {activeOrganization?.id !== organization.id && (
+                <Button
+                  disabled={setActiveOrganization.isPending}
+                  onClick={() => handleSelectOrganization(organization)}
+                  size="sm"
+                  variant="outline"
+                >
+                  {setActiveOrganization.isPending
+                    ? t("organizations.list.switching")
+                    : t("organizations.list.switchTo")}
+                </Button>
+              )}
+              {onManageOrganization && (
+                <Button
+                  aria-label={t("organizations.list.manage", { name: organization.name })}
+                  onClick={() => onManageOrganization(organization)}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <Settings aria-hidden="true" />
+                </Button>
+              )}
+            </div>
           )}
-        </Card>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

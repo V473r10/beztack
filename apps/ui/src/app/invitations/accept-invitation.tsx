@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { type InvitationPreview, useInvitationPreview } from "@/hooks/use-invitation-preview";
 import { authClient } from "@/lib/auth-client";
 import { getSignInPath } from "@/lib/auth-redirect";
@@ -29,7 +29,8 @@ export default function AcceptInvitation() {
   if (isSessionPending || isLoading) {
     return (
       <Centered>
-        <Loader2 aria-label={t("invitation.loading")} className="h-8 w-8 animate-spin" />
+        <h1 className="sr-only">{t("invitation.loading")}</h1>
+        <Loader2 aria-hidden="true" className="size-8 animate-spin self-center" />
       </Centered>
     );
   }
@@ -49,8 +50,8 @@ export default function AcceptInvitation() {
 
   return (
     <Centered>
-      <Card className="w-full max-w-md">
-        <InvitationHeader invitation={invitation} />
+      <InvitationHeader invitation={invitation} />
+      <Card>
         <CardContent className="space-y-4">
           {session ? <InvitationActions invitation={invitation} /> : <SignInPrompt />}
         </CardContent>
@@ -61,7 +62,16 @@ export default function AcceptInvitation() {
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">{children}</div>
+    // The bottom padding is for the demo banner, which would cover the last button on a phone.
+    <div className="flex min-h-screen items-center justify-center px-4 pt-10 pb-24">
+      <div className="flex w-full max-w-md flex-col gap-8">{children}</div>
+    </div>
+  );
+}
+
+function Heading({ children }: { children: React.ReactNode }) {
+  return (
+    <h1 className="wrap-anywhere pb-1 font-black text-4xl leading-none lg:text-5xl">{children}</h1>
   );
 }
 
@@ -72,26 +82,26 @@ function InvitationHeader({ invitation }: { invitation: InvitationPreview }) {
     : invitation.role;
 
   return (
-    <CardHeader className="text-center">
-      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-        {invitation.organization.logo ? (
-          <img
-            alt=""
-            className="h-16 w-16 rounded-full object-cover"
-            height={64}
-            src={invitation.organization.logo}
-            width={64}
-          />
-        ) : (
-          <Building2 aria-hidden className="h-8 w-8" />
-        )}
-      </div>
-      <CardTitle>{t("invitation.title", { organization: invitation.organization.name })}</CardTitle>
-      <CardDescription>
+    <div className="space-y-4">
+      {invitation.organization.logo ? (
+        <img
+          alt=""
+          className="size-16 object-cover"
+          height={64}
+          src={invitation.organization.logo}
+          width={64}
+        />
+      ) : (
+        <div className="flex size-16 items-center justify-center bg-muted">
+          <Building2 aria-hidden="true" className="size-8" />
+        </div>
+      )}
+      <Heading>{t("invitation.title", { organization: invitation.organization.name })}</Heading>
+      <p className="text-lg text-muted-foreground">
         {t("invitation.role", { role })}{" "}
         {t("invitation.expires", { date: formatDate(invitation.expiresAt) })}
-      </CardDescription>
-    </CardHeader>
+      </p>
+    </div>
   );
 }
 
@@ -104,12 +114,12 @@ function SignInPrompt() {
 
   return (
     <>
-      <p className="text-center text-muted-foreground text-sm">{t("invitation.signInPrompt")}</p>
-      <div className="flex gap-2">
-        <Button asChild className="flex-1">
+      <p className="text-muted-foreground text-sm">{t("invitation.signInPrompt")}</p>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button asChild className="sm:flex-1">
           <Link to={signInPath}>{t("invitation.signIn")}</Link>
         </Button>
-        <Button asChild className="flex-1" variant="outline">
+        <Button asChild className="sm:flex-1" variant="outline">
           <Link to={signUpPath}>{t("invitation.signUp")}</Link>
         </Button>
       </div>
@@ -194,19 +204,24 @@ function InvitationActions({ invitation }: { invitation: InvitationPreview }) {
 
   return (
     <>
-      <div className="flex gap-2">
-        <Button className="flex-1" disabled={pending !== null} onClick={accept}>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button className="sm:flex-1" disabled={pending !== null} onClick={accept}>
           {pending === "accept" && <Loader2 aria-hidden className="mr-2 h-4 w-4 animate-spin" />}
           {t("invitation.accept")}
         </Button>
-        <Button className="flex-1" disabled={pending !== null} onClick={decline} variant="outline">
+        <Button
+          className="sm:flex-1"
+          disabled={pending !== null}
+          onClick={decline}
+          variant="outline"
+        >
           {t("invitation.decline")}
         </Button>
       </div>
       {failed && (
         <div className="space-y-2" role="alert">
-          <p className="text-center text-destructive text-sm">{t("invitation.actionFailed")}</p>
-          <p className="text-center text-muted-foreground text-sm">
+          <p className="text-destructive text-sm">{t("invitation.actionFailed")}</p>
+          <p className="text-muted-foreground text-sm">
             {t("invitation.wrongAccount")}{" "}
             <button className="underline" onClick={signOut} type="button">
               {t("invitation.signOut")}
@@ -222,17 +237,13 @@ function Unavailable({ message }: { message: string }) {
   const { t } = useTranslation();
   return (
     <Centered>
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>{t("invitation.unavailableTitle")}</CardTitle>
-          <CardDescription>{message}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild className="w-full">
-            <Link to="/">{t("invitation.goHome")}</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="space-y-4">
+        <Heading>{t("invitation.unavailableTitle")}</Heading>
+        <p className="text-lg text-muted-foreground">{message}</p>
+      </div>
+      <Button asChild className="w-full">
+        <Link to="/">{t("invitation.goHome")}</Link>
+      </Button>
     </Centered>
   );
 }

@@ -47,10 +47,30 @@ function preview(data: unknown) {
 
 const render = () => renderToStaticMarkup(<AcceptInvitation />);
 
+const headings = (html: string) => html.match(/<h1[\s>]/g)?.length ?? 0;
+
 describe("AcceptInvitation page", () => {
   beforeEach(() => {
     mocks.session = { data: null, isPending: false };
     preview(PENDING);
+  });
+
+  it("has one heading and a hidden spinner while it loads", () => {
+    mocks.preview = { data: undefined, isLoading: true, error: null };
+
+    const html = render();
+    expect(headings(html)).toBe(1);
+    expect(html).toContain('<h1 class="sr-only">invitation.loading</h1>');
+    expect(html).toMatch(/<svg[^>]*animate-spin[^>]*aria-hidden="true"/);
+  });
+
+  it.each([
+    ["signed out", null],
+    ["signed in", { user: { id: "user_1" } }],
+  ])("has one heading for a visitor who is %s", (_, data) => {
+    mocks.session = { data, isPending: false };
+
+    expect(headings(render())).toBe(1);
   });
 
   it("shows the organization, its logo, the role and the expiry", () => {
@@ -88,19 +108,24 @@ describe("AcceptInvitation page", () => {
 
     const html = render();
     expect(html).toContain(key);
+    expect(headings(html)).toBe(1);
     expect(html).not.toContain("invitation.accept");
   });
 
   it("explains an expired invitation", () => {
     preview({ ...PENDING, expiresAt: "2000-01-01T00:00:00.000Z" });
 
-    expect(render()).toContain("invitation.expired");
+    const html = render();
+    expect(html).toContain("invitation.expired");
+    expect(headings(html)).toBe(1);
   });
 
   it("explains an unknown invitation", () => {
     mocks.preview = { data: undefined, isLoading: false, error: new Error("404") };
 
-    expect(render()).toContain("invitation.notFound");
+    const html = render();
+    expect(html).toContain("invitation.notFound");
+    expect(headings(html)).toBe(1);
   });
 });
 
