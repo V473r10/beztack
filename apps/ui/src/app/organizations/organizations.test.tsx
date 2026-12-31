@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testI18n } from "@/test/translator";
 import OrganizationsPage from "./organizations";
@@ -52,7 +53,9 @@ async function renderPage(...organizations: ReturnType<typeof organization>[]) {
   await act(async () =>
     root.render(
       <I18nextProvider i18n={i18n}>
-        <OrganizationsPage />
+        <MemoryRouter>
+          <OrganizationsPage />
+        </MemoryRouter>
       </I18nextProvider>,
     ),
   );

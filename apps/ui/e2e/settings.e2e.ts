@@ -135,6 +135,14 @@ test("new backup codes on a small phone scroll and keep the way out in view", as
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("the close button of a dialog is named in Spanish", async ({ page }) => {
+  await openSettings(page, { language: "es" });
+  await openThemeDialog(page);
+
+  await page.getByRole("dialog").getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("the elements the tour points at are visible", async ({ page }) => {
   await openSettings(page);
   await expect(page.locator("#settings-two-factor-card")).toBeVisible();

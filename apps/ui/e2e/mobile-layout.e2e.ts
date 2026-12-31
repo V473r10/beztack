@@ -394,8 +394,13 @@ for (const language of LANGUAGES) {
         await route.reach?.(page);
 
         // A redirect means the page under audit is not the one asked for (for example a guard bounced us).
+        // `reach` may change the query, as the tabs of /organizations do, but not the page.
+        const asked = new URL(route.path, page.url());
         const { pathname, search } = new URL(page.url());
-        expect(`${pathname}${search}`, "route was redirected").toBe(route.path);
+        expect(pathname, "route was redirected").toBe(asked.pathname);
+        if (!route.reach) {
+          expect(search, "route was redirected").toBe(asked.search);
+        }
         await expect(page.locator("html")).toHaveAttribute("lang", language);
         // A dialog nobody asked for covers the page, so the audit would pass without looking at it.
         await expect(

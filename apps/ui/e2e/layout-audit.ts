@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 
 export type LayoutViolation = {
-  rule: "horizontal-scroll" | "past-viewport" | "wrapped-button" | "raw-i18n-key";
+  rule:
+    | "horizontal-scroll"
+    | "past-viewport"
+    | "wrapped-button"
+    | "raw-i18n-key"
+    | "under-demo-banner";
   detail: string;
 };
 
@@ -19,6 +24,8 @@ const MAX_LABEL_LENGTH = 60;
  * - wrapped-button: a button label breaks onto a second line (accordion triggers excepted).
  * - raw-i18n-key: visible text (or a label attribute) is an untranslated key such as
  *   `billing.page.title`. `keyNamespaces` are the top-level groups of `en.json`.
+ * - under-demo-banner: with the page scrolled to its end, the demo banner still covers an
+ *   interactive element. Skipped while a dialog is open: that one is above the banner.
  */
 export function auditLayout(
   page: Page,
@@ -159,6 +166,32 @@ export function auditLayout(
         for (const attribute of ["aria-label", "placeholder", "title"]) {
           collect(element.getAttribute(attribute) ?? "", `${attribute} of ${labelOf(element)}`);
         }
+      }
+
+      // 5. Controls the demo banner covers even at the end of the page.
+      const banner = document.querySelector("[data-slot=demo-banner]");
+      if (banner && !document.querySelector("[role=dialog], [role=alertdialog]")) {
+        const scrollY = window.scrollY;
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+        const cover = banner.getBoundingClientRect();
+        for (const element of document.querySelectorAll(interactiveSelector)) {
+          if (!isVisible(element) || element.closest("[inert], [aria-hidden=true]")) {
+            continue;
+          }
+          const rect = element.getBoundingClientRect();
+          const isCovered =
+            rect.bottom > cover.top + tolerance &&
+            rect.top < cover.bottom &&
+            rect.right > cover.left &&
+            rect.left < cover.right;
+          if (isCovered) {
+            violations.push({
+              rule: "under-demo-banner",
+              detail: `${labelOf(element)} ends ${Math.round(rect.bottom - cover.top)}px below the banner's top edge`,
+            });
+          }
+        }
+        window.scrollTo({ top: scrollY, behavior: "instant" });
       }
 
       return violations;

@@ -75,4 +75,14 @@ test.describe("layout audit self-check", () => {
     );
     expect(rules).toEqual([]);
   });
+
+  test("flags a button under the demo banner only when scrolling cannot free it", async ({
+    page,
+  }) => {
+    const banner = `<div data-slot="demo-banner" style="position:fixed;inset:auto 0 0;height:60px">Demo</div>`;
+    const covered = `<div style="height:1500px"></div><button>Last</button>${banner}`;
+    expect(await rulesFor(page, covered)).toEqual(["under-demo-banner"]);
+    const free = `<div style="padding-bottom:80px">${covered}</div>`;
+    expect(await rulesFor(page, free)).toEqual([]);
+  });
 });

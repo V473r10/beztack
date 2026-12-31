@@ -12,6 +12,7 @@ import type { Organization } from "@/lib/organization-types";
 
 type OrganizationListProps = {
   onSelectOrganization?: (organization: Organization) => void;
+  /** Called once the organization is the active one: every section of the page is about that one. */
   onManageOrganization?: (organization: Organization) => void;
   showActions?: boolean;
 };
@@ -23,7 +24,7 @@ export function OrganizationList({
 }: OrganizationListProps) {
   const { t } = useTranslation();
   const { data: organizations = [], isLoading } = useOrganizations();
-  const { data: activeOrganization } = useActiveOrganization();
+  const { data: activeOrganization, refetch: refetchActive } = useActiveOrganization();
   const setActiveOrganization = useSetActiveOrganization();
 
   const handleSelectOrganization = (organization: Organization) => {
@@ -32,6 +33,23 @@ export function OrganizationList({
     } else {
       setActiveOrganization.mutate(organization.id);
     }
+  };
+
+  const handleManageOrganization = async (organization: Organization) => {
+    if (activeOrganization?.id !== organization.id) {
+      try {
+        await setActiveOrganization.mutateAsync(organization.id);
+      } catch {
+        // Error handling is done in the mutation
+        return;
+      }
+      // Until the page has the new one, it would show the settings of the previous one.
+      const { data } = await refetchActive();
+      if (data?.id !== organization.id) {
+        return;
+      }
+    }
+    onManageOrganization?.(organization);
   };
 
   if (isLoading) {
@@ -111,7 +129,8 @@ export function OrganizationList({
               {onManageOrganization && (
                 <Button
                   aria-label={t("organizations.list.manage", { name: organization.name })}
-                  onClick={() => onManageOrganization(organization)}
+                  disabled={setActiveOrganization.isPending}
+                  onClick={() => handleManageOrganization(organization)}
                   size="sm"
                   variant="ghost"
                 >

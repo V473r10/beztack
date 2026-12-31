@@ -10,6 +10,7 @@ Each page fails the run when it has:
 - **past-viewport**: a visible interactive element sticks out of the viewport and no scrollable container of its own can bring it into view.
 - **wrapped-button**: a button label breaks onto a second line (accordion triggers are exempt).
 - **raw-i18n-key**: visible text or a label attribute shows an untranslated key such as `billing.page.title`.
+- **under-demo-banner**: with the page scrolled to its end, the demo banner still covers an interactive element.
 - **WCAG AA (axe)**: `@axe-core/playwright` finds a WCAG 2.2 A or AA violation (contrast, names of buttons and progress bars, valid ARIA). Axe runs twice per page, in the light and the dark theme, with CSS transitions turned off so it reads final colors (BZ-181).
 
 Each page must also have exactly one `<h1>`.
@@ -31,6 +32,10 @@ Each page must also have exactly one `<h1>`.
 `two-factor-settings.e2e.ts` turns two-factor on and off in Settings (BZ-200): Enter waits for the backup codes checkbox, a wrong password or code keeps the dialog open, and the switch is right after leaving the page and returning.
 
 `settings.e2e.ts` covers the rest of Settings (BZ-187): what fits in the first screen, the theme row and its dialog (what they download, keyboard use, reload), the way out of the new backup codes on a small phone, and the elements the tour points at.
+
+`tour.e2e.ts` runs the Settings tour on a phone and at 1280px: the tooltip never covers what it points at.
+
+`organization-switch.e2e.ts` presses the gear of an organization that is not the active one: it opens that one's settings.
 
 The run also fails when the page makes an `/api/*` request that has no fixture, when a guard redirects away from the audited route, or when a dialog covers the page and the route does not say `dialog: true`. Add the missing endpoint to `buildRoutes` in `mock-api.ts`. `layout-audit.e2e.ts` checks that the audit itself can fail.
 
