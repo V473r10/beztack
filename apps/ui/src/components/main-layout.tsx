@@ -1,4 +1,6 @@
 import { Outlet, useLocation } from "react-router";
+import { env } from "@/env";
+import { cn } from "@/lib/utils";
 import { AppSidebar } from "./app-sidebar";
 import { CommandPaletteProvider } from "./command-palette";
 import { SiteHeader } from "./site-header";
@@ -31,7 +33,8 @@ export const MainLayout = () => {
           <AppSidebar variant="inset" />
           <SidebarInset>
             <SiteHeader />
-            <div className="flex flex-1 flex-col">
+            {/* The demo banner is pinned to the bottom: leave room to scroll the last control free. */}
+            <div className={cn("flex flex-1 flex-col", env.VITE_DEMO_MODE && "pb-16")}>
               <div className="@container/main flex flex-1 flex-col gap-2">
                 <Outlet />
               </div>

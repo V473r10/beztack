@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { TOOLTIP_WIDTH, tooltipPosition, type TourSide } from "./tour-position";
 
 export type TourStep = {
   content: React.ReactNode;
@@ -21,7 +22,7 @@ export type TourStep = {
   width?: number;
   height?: number;
   onClickWithinArea?: () => void;
-  position?: "top" | "bottom" | "left" | "right";
+  position?: TourSide;
 };
 
 type TourContextType = {
@@ -47,9 +48,7 @@ type TourProviderProps = {
 
 const TourContext = createContext<TourContextType | null>(null);
 
-const PADDING = 16;
-const CONTENT_WIDTH = 300;
-const CONTENT_HEIGHT = 200;
+type ElementPosition = { top: number; left: number; width: number; height: number };
 
 // Animation constants
 const ANIMATION_DURATION = 0.8;
@@ -74,40 +73,14 @@ function getElementPosition(id: string) {
   };
 }
 
-function calculateContentPosition(
-  elementPos: { top: number; left: number; width: number; height: number },
-  position: "top" | "bottom" | "left" | "right" = "bottom",
-) {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-
-  let left = elementPos.left;
-  let top = elementPos.top;
-
-  if (position === "top") {
-    top = elementPos.top - CONTENT_HEIGHT - PADDING;
-    left = elementPos.left + elementPos.width / 2 - CONTENT_WIDTH / 2;
-  } else if (position === "bottom") {
-    top = elementPos.top + elementPos.height + PADDING;
-    left = elementPos.left + elementPos.width / 2 - CONTENT_WIDTH / 2;
-  } else if (position === "left") {
-    left = elementPos.left - CONTENT_WIDTH - PADDING;
-    top = elementPos.top + elementPos.height / 2 - CONTENT_HEIGHT / 2;
-  } else if (position === "right") {
-    left = elementPos.left + elementPos.width + PADDING;
-    top = elementPos.top + elementPos.height / 2 - CONTENT_HEIGHT / 2;
-  } else {
-    // Default to bottom position
-    top = elementPos.top + elementPos.height + PADDING;
-    left = elementPos.left + elementPos.width / 2 - CONTENT_WIDTH / 2;
-  }
-
-  return {
-    top: Math.max(PADDING, Math.min(top, viewportHeight - CONTENT_HEIGHT - PADDING)),
-    left: Math.max(PADDING, Math.min(left, viewportWidth - CONTENT_WIDTH - PADDING)),
-    width: CONTENT_WIDTH,
-    height: CONTENT_HEIGHT,
+function currentTooltipPosition(target: ElementPosition, side?: TourSide) {
+  const view = {
+    top: window.scrollY,
+    left: window.scrollX,
+    width: window.innerWidth,
+    height: window.innerHeight,
   };
+  return tooltipPosition(target, view, side);
 }
 
 export function TourProvider({
@@ -119,12 +92,7 @@ export function TourProvider({
   const { t } = useTranslation();
   const [steps, setSteps] = useState<TourStep[]>([]);
   const [currentStep, setCurrentStep] = useState(-1);
-  const [elementPosition, setElementPosition] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  } | null>(null);
+  const [elementPosition, setElementPosition] = useState<ElementPosition | null>(null);
   const [isCompleted, setIsCompleted] = useState(isTourCompleted);
 
   const updateElementPosition = useCallback(() => {
@@ -276,16 +244,15 @@ export function TourProvider({
               animate={{
                 opacity: 1,
                 y: 0,
-                top: calculateContentPosition(elementPosition, steps[currentStep]?.position).top,
-                left: calculateContentPosition(elementPosition, steps[currentStep]?.position).left,
+                ...currentTooltipPosition(elementPosition, steps[currentStep]?.position),
               }}
               className="relative z-[100] rounded-lg border bg-background p-4 shadow-lg"
+              data-slot="tour-tooltip"
               exit={{ opacity: 0, y: 10 }}
               initial={{ opacity: 0, y: 10, top: 50, right: 50 }}
               style={{
                 position: "absolute",
-                width: calculateContentPosition(elementPosition, steps[currentStep]?.position)
-                  .width,
+                width: TOOLTIP_WIDTH,
               }}
               transition={{
                 duration: ANIMATION_DURATION,

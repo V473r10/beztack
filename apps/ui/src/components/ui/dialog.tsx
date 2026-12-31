@@ -10,6 +10,7 @@ import {
 } from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 import type React from "react";
+import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ function DialogContent({
   children,
   ...props
 }: React.ComponentProps<typeof DialogContentPrimitive>) {
+  const { t } = useTranslation();
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -64,7 +66,7 @@ function DialogContent({
         {children}
         <DialogClosePrimitive className="absolute top-3 right-3 rounded-xs p-1 opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0">
           <XIcon />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">{t("common.close")}</span>
         </DialogClosePrimitive>
       </DialogContentPrimitive>
     </DialogPortal>

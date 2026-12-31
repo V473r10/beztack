@@ -149,8 +149,7 @@ export function Settings() {
       : twoFactorMutation.error;
 
   return (
-    // The bottom padding is for the demo banner, which would cover the last button on a phone.
-    <div className="container mx-auto space-y-6 px-4 pt-4 pb-20 md:pt-8">
+    <div className="container mx-auto space-y-6 px-4 py-4 md:py-8">
       <h1 className="wrap-anywhere pb-1 font-black text-4xl leading-none lg:text-5xl">
         {t("account.settings.title")}
       </h1>

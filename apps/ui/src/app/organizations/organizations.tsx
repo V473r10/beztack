@@ -1,6 +1,7 @@
 import { Building2, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import {
   CreateOrganizationDialog,
   InviteMemberDialog,
@@ -19,6 +20,8 @@ import {
 } from "@/hooks/use-organizations";
 import { authClient } from "@/lib/auth-client";
 import { type Organization, roleLabel } from "@/lib/organization-types";
+
+const TABS = ["overview", "members", "invitations", "settings"];
 
 type ActiveOrganizationCardProps = {
   organization: Organization;
@@ -96,7 +99,12 @@ export default function OrganizationsPage() {
   const { t } = useTranslation();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
-  const [activeTab, setActiveTab] = useState("overview");
+  // In the URL, not in state: switching organization mounts the page again (the route checks the
+  // new role), and the gear of another organization has to land on its settings.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab") ?? "";
+  const activeTab = TABS.includes(tabParam) ? tabParam : TABS[0];
+  const setActiveTab = (tab: string) => setSearchParams({ tab }, { replace: true });
   const { data: session } = authClient.useSession();
   const { data: organizations = [] } = useOrganizations();
   const { data: activeOrganization } = useActiveOrganization();
@@ -119,8 +127,7 @@ export default function OrganizationsPage() {
   };
 
   return (
-    // The bottom padding is for the demo banner, which would cover the last button on a phone.
-    <div className="space-y-6 p-4 pb-20 md:p-8 md:pb-20">
+    <div className="space-y-6 p-4 md:p-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
