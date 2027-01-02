@@ -1,3 +1,4 @@
+import { TIER_IDS } from "@beztack/db/plan-catalog";
 import type { PaymentProviderAdapter, Subscription } from "@beztack/payments";
 import { isCurrentSubscription } from "@beztack/payments/subscription";
 import { createError, defineEventHandler, readBody } from "h3";
@@ -18,8 +19,6 @@ import { assertUpgradeAvailable } from "@/server/utils/plan-change-payment-adapt
 import { organizationAccess } from "@/server/domain/organization-access";
 import { requireOrganizationBillingManagerAccess } from "@/server/utils/organization-access";
 import { organizationRequiredError } from "@/server/utils/organization-required";
-
-const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
 
 const planChangePreviewSchema = z.object({
   targetPricingCatalogPlanId: z.string().min(1).optional(),

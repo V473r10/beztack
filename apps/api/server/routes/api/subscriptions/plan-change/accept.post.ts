@@ -1,4 +1,5 @@
 import { db, organization as organizationTable, user as userTable } from "@beztack/db";
+import { TIER_IDS } from "@beztack/db/plan-catalog";
 import type { PaymentProviderAdapter, Subscription } from "@beztack/payments";
 import { isCurrentSubscription } from "@beztack/payments/subscription";
 import { eq } from "drizzle-orm";
@@ -33,8 +34,6 @@ function readAuthRole(auth: AuthenticatedUser): string | string[] | null {
   }
   return null;
 }
-
-const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
 
 const planChangeAcceptSchema = z.object({
   targetPricingCatalogPlanId: z.string().min(1).optional(),

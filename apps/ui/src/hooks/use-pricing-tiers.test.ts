@@ -1,3 +1,5 @@
+import { TIER_IDS } from "@beztack/db/plan-catalog";
+import { buildPricingTiers } from "@beztack/payments/react";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +28,19 @@ afterEach(() => {
 });
 
 describe("Pricing tiers the pricing page lists", () => {
+  // @beztack/payments keeps its own order: it cannot import the catalog, which depends on it.
+  it("rank every catalog tier when the products name no display order", () => {
+    const products = TIER_IDS.toReversed().map((tier) => ({
+      ...product(tier, 0),
+      metadata: { tier },
+    }));
+
+    const tiers = buildPricingTiers(products as Parameters<typeof buildPricingTiers>[0]);
+
+    expect(tiers.map((tier) => tier.id)).toEqual(TIER_IDS);
+    expect(new Set(tiers.map((tier) => tier.displayOrder)).size).toBe(TIER_IDS.length);
+  });
+
   it("come in catalog order with Free first, however the provider lists them", async () => {
     // Polar lists newest first: Ultimate before Basic, and the catalog-only Free last.
     vi.stubGlobal(

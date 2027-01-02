@@ -1,3 +1,5 @@
+import type { TierId } from "@beztack/db/plan-catalog";
+
 /**
  * Provider product object type (provider-agnostic)
  */
@@ -11,10 +13,8 @@ type PaymentProduct = {
   [key: string]: unknown;
 };
 
-/**
- * Membership tier levels based on VIT-17 strategy
- */
-export type MembershipTier = "free" | "basic" | "pro" | "ultimate";
+/** The Pricing catalog's tiers. */
+export type MembershipTier = TierId;
 
 /**
  * Membership tier configuration from Polar API

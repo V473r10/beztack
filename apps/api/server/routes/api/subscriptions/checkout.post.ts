@@ -3,6 +3,7 @@
  * Works with both Polar and Mercado Pago based on PAYMENT_PROVIDER config
  */
 
+import { TIER_IDS } from "@beztack/db/plan-catalog";
 import type { PaymentProviderAdapter } from "@beztack/payments";
 import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
@@ -24,8 +25,6 @@ import { getAppAdminEmails, organizationAccess } from "@/server/domain/organizat
 import { requireOrganizationBillingManagerAccess } from "@/server/utils/organization-access";
 import { organizationRequiredError } from "@/server/utils/organization-required";
 import { ensureProviderCustomer } from "@/server/utils/provider-customer";
-
-const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
 
 /**
  * Keys that are not listed are dropped, not rejected: clients already in use

@@ -12,6 +12,10 @@ The repo uses the canonical triage label vocabulary (`needs-triage`, `needs-info
 
 Agent skills are not kept in this repo. They live only in Facundo's Home repo, at `/home/v473r10/Dev/Home/skills/<name>/SKILL.md` (for example `tdd`, `code-review`, `triage`, `to-spec`, `to-tickets`). Read them from there. Do not add skill copies here.
 
+### Coding standards
+
+Review rules live in `CODING_STANDARDS.md`. Every code review reads it, and a reviewer subagent gets its path in the brief.
+
 ### Domain docs
 
 Single-context layout: use root `GLOSSARY.md` and root `docs/adr/` when present. See `docs/agents/domain.md`.
@@ -45,7 +49,9 @@ A UI test that clicks, types or submits runs in jsdom: `// @vitest-environment j
 
 `pnpm install` also installs the pre-commit hook (`vp staged`, which formats and lints staged files); `pnpm exec vp check --fix` does the same by hand.
 
-The `*.db.test.ts` files run only when `TEST_DATABASE_URL` names a local Postgres database whose name ends in `_test`; they drop and rebuild its schema.
+Run the API's `*.db.test.ts` files with `pnpm test:db` from the root, after any change to queries, schema or routes: it starts a temporary Postgres for them. Without `TEST_DATABASE_URL`, `pnpm test` reports them as skipped.
+
+Build every project with `pnpm build:ci`: it supplies the env values the API and UI builds need (`scripts/build.env`).
 
 A UI change that calls a new API route adds its fixture in `apps/ui/e2e/mock-api.ts`: the mobile layout job (Playwright) answers 404 for a route without one.
 

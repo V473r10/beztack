@@ -12,12 +12,16 @@ export async function writeFiles(root: string, files: Record<string, string>): P
   }
 }
 
-/** Copies the Template as it is in this repository, without what Git ignores. */
+/** Copies the Template as it is in this repository, new files included, without what Git ignores. */
 export function copyTemplate(root: string, paths: string[]): void {
-  const listed = execFileSync("git", ["ls-files", "-z", ...paths], {
-    cwd: REPOSITORY,
-    encoding: "utf8",
-  });
+  const listed = execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...paths],
+    {
+      cwd: REPOSITORY,
+      encoding: "utf8",
+    },
+  );
   for (const path of listed.split("\0").filter(Boolean)) {
     if (existsSync(join(REPOSITORY, path))) {
       cpSync(join(REPOSITORY, path), join(root, path));
