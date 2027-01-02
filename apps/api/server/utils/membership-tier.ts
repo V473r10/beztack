@@ -9,7 +9,7 @@ import type { MembershipTier } from "./membership";
 export function mapTier(value: string | undefined): MembershipTier {
   const normalized = value?.trim().toLowerCase() ?? "";
 
-  if (normalized.includes("enterprise") || normalized.includes("ultimate")) {
+  if (normalized.includes("ultimate")) {
     return "ultimate";
   }
 

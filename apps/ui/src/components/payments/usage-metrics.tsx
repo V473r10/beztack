@@ -246,7 +246,7 @@ export function UsageMetrics({
         ) : null}
 
         {tierConfig.id === "ultimate" ? (
-          <p className="text-muted-foreground text-sm">{t("billing.usage.enterpriseUnlimited")}</p>
+          <p className="text-muted-foreground text-sm">{t("billing.usage.ultimateUnlimited")}</p>
         ) : null}
       </CardContent>
     </Card>

@@ -196,6 +196,10 @@ function applyProductToTier(
   product: Product,
 ): void {
   const tierId = parseTierIdFromProduct(product);
+  // An unknown tier reads as Free, but its price and features are not Free's.
+  if (tierId === "free" && product.price.amount > 0) {
+    return;
+  }
   const tierConfig = tiers[tierId];
 
   applyProductDisplayFallback(tierConfig, product);
@@ -206,7 +210,7 @@ function applyProductToTier(
 export function parseTierIdFromName(raw: string | undefined): MembershipTier {
   const name = raw?.toLowerCase() ?? "";
 
-  if (name.includes("ultimate") || name.includes("enterprise")) {
+  if (name.includes("ultimate")) {
     return "ultimate";
   }
   if (name.includes("pro")) {

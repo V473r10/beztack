@@ -83,6 +83,18 @@ describe("BillingDashboard in Spanish", () => {
     expect(html).not.toContain("% usado");
   });
 
+  it.each([
+    ["en", "Ultimate plan includes unlimited usage across all metrics"],
+    ["es", "El plan Ultimate incluye uso ilimitado en todas las métricas"],
+  ] as const)("names Ultimate in its unlimited usage note in %s", (language, note) => {
+    const html = renderInLanguage(
+      language,
+      <UsageMetrics tierConfig={{ ...TIER_CONFIG, id: "ultimate", name: "Ultimate" }} />,
+    );
+
+    expect(html).toContain(note);
+  });
+
   it("shows the Files storage usage against the Storage quota", () => {
     const html = renderInLanguage(
       "en",

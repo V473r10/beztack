@@ -735,15 +735,15 @@ export function MembershipProvider({ children }: MembershipProviderProps) {
 
   const getPlanChangeType = useCallback(
     (targetTierId: string, targetBillingCadence?: "monthly" | "yearly"): PlanChangeType => {
-      const tierHierarchy: Record<string, number> = {
+      const tierHierarchy: Record<MembershipTier, number> = {
         free: 0,
         basic: 1,
         pro: 2,
         ultimate: 3,
       };
 
-      const currentLevel = tierHierarchy[currentTier] ?? 0;
-      const targetLevel = tierHierarchy[targetTierId] ?? 0;
+      const currentLevel = tierHierarchy[currentTier];
+      const targetLevel = tierHierarchy[targetTierId as MembershipTier] ?? 0;
 
       if (targetLevel > currentLevel) {
         return "upgrade";

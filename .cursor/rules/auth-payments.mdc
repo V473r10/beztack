@@ -45,10 +45,7 @@ export const auth = betterAuth({
 - Handle subscription lifecycle events
 
 ## Membership Tiers
-- **Free**: Basic auth, 1GB storage, 1K API calls
-- **Pro**: 2FA, passkeys, 10GB storage, 10K API calls ($29/mo)
-- **Team**: Organizations, teams, 100GB storage, 50K API calls ($99/mo)
-- **Enterprise**: Custom limits, priority support, custom features
+Free, Basic, Pro and Ultimate. Their features, limits and prices live in the Pricing catalog, seeded from [packages/db/src/plan-catalog.ts](mdc:packages/db/src/plan-catalog.ts); never repeat them in code.
 
 ## Payment Components
 - Use components from [apps/ui/src/components/payments/](mdc:apps/ui/src/components/payments/)
