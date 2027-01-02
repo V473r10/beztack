@@ -4,6 +4,7 @@
   "license": "MIT",
   "scripts": {
     "build": "nx run-many -t build",
+    "build:ci": "node --env-file=scripts/build.env node_modules/nx/bin/nx.js run-many -t build",
     "build:packages": "pnpm --filter @beztack/env --filter @beztack/auth --filter @beztack/payments --filter @beztack/files run build && pnpm --filter @beztack/mercadopago run build && pnpm --filter @beztack/payments-polar run build",
     "prepare": "vp config --hooks --no-agent",
     "postinstall": "pnpm run build:packages",
@@ -14,6 +15,7 @@
     "check": "vp check",
     "typecheck": "nx run-many -t typecheck",
     "test": "nx run-many -t test",
+    "test:db": "bash scripts/test-db.sh",
     "db:generate": "pnpm --filter @beztack/db db:generate",
     "db:migrate": "pnpm --filter @beztack/db db:migrate",
     "db:push": "pnpm --filter @beztack/db db:push",

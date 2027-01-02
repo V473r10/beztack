@@ -17,7 +17,7 @@ const tierIcons = {
   basic: Users,
   pro: Crown,
   ultimate: Building2,
-};
+} satisfies Record<MembershipTier, unknown>;
 
 /** One brand color per tier, so the four read apart in both modes; text on celeste and sun is navy. */
 const tierColors = {
@@ -25,9 +25,7 @@ const tierColors = {
   basic: "border-transparent bg-celeste text-navy",
   pro: "border-transparent bg-sun text-navy",
   ultimate: "border-rule bg-tile text-tile-foreground",
-};
-
-const tierKeys = ["free", "basic", "pro", "ultimate"] as const;
+} satisfies Record<MembershipTier, string>;
 
 export function MembershipBadge({
   tier,
@@ -39,7 +37,7 @@ export function MembershipBadge({
   const { t } = useTranslation();
   const Icon = tierIcons[tier];
 
-  if (!tierKeys.includes(tier)) {
+  if (!(tier in tierIcons)) {
     return null;
   }
 
