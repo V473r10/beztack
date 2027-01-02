@@ -547,7 +547,7 @@
       "hintExceeded": "Mejorá tu plan para recuperar todas las funciones",
       "hintNear": "Considerá mejorar tu plan para evitar interrupciones del servicio",
       "upgradePlan": "Mejorar plan",
-      "ultimateUnlimited": "El plan Ultimate incluye uso ilimitado en todas las métricas",
+      "unlimitedOnPlan": "Sin límite en el plan {{plan}}: {{metrics}}",
       "notMeasured": "Sin medir"
     },
     "upgradeDialog": {

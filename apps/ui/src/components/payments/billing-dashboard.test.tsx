@@ -84,15 +84,27 @@ describe("BillingDashboard in Spanish", () => {
   });
 
   it.each([
-    ["en", "Ultimate plan includes unlimited usage across all metrics"],
-    ["es", "El plan Ultimate incluye uso ilimitado en todas las métricas"],
-  ] as const)("names Ultimate in its unlimited usage note in %s", (language, note) => {
+    ["en", "Unlimited on the Ultimate plan: Team members, Projects"],
+    ["es", "Sin límite en el plan Ultimate: Miembros del equipo, Proyectos"],
+  ] as const)("names only what the Ultimate plan does not limit, in %s", (language, note) => {
+    const limits = { users: -1, projects: -1, storageBytes: 1000 * 1024 ** 3, apiCalls: 1_000_000 };
     const html = renderInLanguage(
       language,
-      <UsageMetrics tierConfig={{ ...TIER_CONFIG, id: "ultimate", name: "Ultimate" }} />,
+      <UsageMetrics tierConfig={{ ...TIER_CONFIG, id: "ultimate", name: "Ultimate", limits }} />,
     );
 
-    expect(html).toContain(note);
+    expect(html).toContain(`${note}</p>`);
+  });
+
+  it("claims nothing unlimited when the Ultimate plan limits everything", () => {
+    const html = renderInLanguage(
+      "en",
+      <UsageMetrics
+        tierConfig={{ ...TIER_CONFIG, id: "ultimate", name: "Ultimate", limits: { users: 500 } }}
+      />,
+    );
+
+    expect(html).not.toContain("Unlimited");
   });
 
   it("shows the Files storage usage against the Storage quota", () => {
