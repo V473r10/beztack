@@ -7,7 +7,7 @@ import { majorToMinor } from "@beztack/payments/money";
 
 const GIB = 1024 ** 3;
 
-/** The tiers Beztack knows, lowest first. A plan of any other tier grants no Membership. */
+/** The only tiers Beztack knows, lowest first. */
 export const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
 
 export type TierId = (typeof TIER_IDS)[number];

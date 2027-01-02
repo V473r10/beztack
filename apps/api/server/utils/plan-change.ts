@@ -1,4 +1,5 @@
 import { prorateMinorUnits } from "@beztack/payments/money";
+import { knownTier } from "./membership-tier";
 import type { SaleBlocker } from "./plan-sale";
 
 export type PlanChangeBillingCadence = "monthly" | "yearly";
@@ -832,10 +833,15 @@ export async function previewPlanChange(
     const catalogPlans = await input.store.listActiveVisiblePricingCatalogPlans(
       input.paymentProvider,
     );
+    const targetPlan = resolveTargetPlan(catalogPlans, input.target);
+    // Accepting it would be refused: an override takes only the catalog's tiers.
+    if (!knownTier(targetPlan.canonicalTierId)) {
+      fail("invalid_target", `Unsupported Pricing catalog tier: ${targetPlan.canonicalTierId}`);
+    }
     return {
       kind: "admin-tier-override-preview",
       membershipTarget: input.membershipTarget,
-      targetPlan: resolveTargetPlan(catalogPlans, input.target),
+      targetPlan,
       effectiveTiming: "immediately",
       paymentDue: null,
     };

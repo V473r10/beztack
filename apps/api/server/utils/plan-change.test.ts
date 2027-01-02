@@ -931,6 +931,28 @@ describe("previewPlanChange", () => {
     expect(preview).not.toHaveProperty("firstPayment");
   });
 
+  it("rejects an Admin tier override preview for a plan of an unknown tier", async () => {
+    const store = createStore({
+      currentSubscription: null,
+      plans: [PRO_MONTHLY_PLAN, catalogPlan({ id: "plan_ent", canonicalTierId: "enterprise" })],
+    });
+
+    await expect(
+      previewPlanChange({
+        actor: APP_ADMIN_ACTOR,
+        membershipTarget: MEMBERSHIP_TARGET,
+        paymentProvider: PAYMENT_PROVIDER,
+        paymentIntegrationId: PAYMENT_INTEGRATION_ID,
+        target: { tierId: "enterprise", billingCadence: "monthly" },
+        store,
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_target",
+      statusCode: 400,
+      message: "Unsupported Pricing catalog tier: enterprise",
+    });
+  });
+
   it("rejects an Admin tier override preview for a target outside the Pricing catalog", async () => {
     const store = createStore({ currentSubscription: null, plans: [catalogPlan()] });
 
