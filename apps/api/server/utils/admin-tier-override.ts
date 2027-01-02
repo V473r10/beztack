@@ -5,6 +5,7 @@ import {
   member as memberTable,
   plan as planTable,
 } from "@beztack/db";
+import { TIER_IDS, type TierId } from "@beztack/db/plan-catalog";
 import { and, eq } from "drizzle-orm";
 import { isAppAdminActor } from "../domain/organization-access/implementation";
 import { classifyBillingCadence } from "./plan-change";
@@ -12,7 +13,7 @@ import { recalculateOwnerOverage } from "./storage-overage-triggers";
 
 export type AdminTierOverrideTargetType = "user" | "organization";
 export type AdminTierOverrideBillingCadence = "monthly" | "yearly";
-export type AdminTierOverrideTier = "free" | "basic" | "pro" | "ultimate" | "enterprise";
+export type AdminTierOverrideTier = TierId;
 
 export type AdminTierOverrideTarget = {
   type: AdminTierOverrideTargetType;
@@ -111,21 +112,19 @@ export class AdminTierOverrideError extends Error {
   }
 }
 
-const VALID_TIERS = new Set<AdminTierOverrideTier>([
-  "free",
-  "basic",
-  "pro",
-  "ultimate",
-  "enterprise",
-]);
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 
-function parseTier(value: string): AdminTierOverrideTier {
+function findTier(value: string): AdminTierOverrideTier | undefined {
   const normalized = value.trim().toLowerCase();
-  if (VALID_TIERS.has(normalized as AdminTierOverrideTier)) {
-    return normalized as AdminTierOverrideTier;
+  return TIER_IDS.find((tier) => tier === normalized);
+}
+
+function parseTier(value: string): AdminTierOverrideTier {
+  const tier = findTier(value);
+  if (tier) {
+    return tier;
   }
 
   throw new AdminTierOverrideError(HTTP_BAD_REQUEST, `Unsupported Pricing catalog tier: ${value}`);
@@ -212,8 +211,8 @@ function resolveOverrideSelection(options: {
   }
 
   const matchingPlans = options.plans.filter((plan) => {
-    const planTier = parseTier(plan.canonicalTierId);
-    if (planTier !== tier) {
+    // A plan of an unknown tier matches none; it must not block the others.
+    if (findTier(plan.canonicalTierId) !== tier) {
       return false;
     }
     return resolvePlanCadence(plan) === billingCadence;

@@ -7,8 +7,13 @@ import { majorToMinor } from "@beztack/payments/money";
 
 const GIB = 1024 ** 3;
 
+/** The only tiers Beztack knows, lowest first. */
+export const TIER_IDS = ["free", "basic", "pro", "ultimate"] as const;
+
+export type TierId = (typeof TIER_IDS)[number];
+
 export type BaseTier = {
-  canonicalTierId: string;
+  canonicalTierId: TierId;
   displayName: string;
   description: string;
   features: string[];
@@ -112,14 +117,14 @@ export const BASE_TIERS: BaseTier[] = [
  *   units), converted to that currency's minor units by `buildSeedPlans`.
  *   Adjust these demo amounts to your currency.
  */
-const POLAR_PRICING: Record<string, { monthly: number; yearly: number }> = {
+const POLAR_PRICING: Record<TierId, { monthly: number; yearly: number }> = {
   free: { monthly: 0, yearly: 0 },
   basic: { monthly: 900, yearly: 9000 }, // $9/mo, $90/yr
   pro: { monthly: 2900, yearly: 29_000 }, // $29/mo, $290/yr
   ultimate: { monthly: 9900, yearly: 99_000 }, // $99/mo, $990/yr
 };
 
-const MP_PRICING: Record<string, { monthly: number }> = {
+const MP_PRICING: Record<TierId, { monthly: number }> = {
   free: { monthly: 0 },
   basic: { monthly: 4500 },
   pro: { monthly: 8000 },
@@ -143,7 +148,7 @@ export function buildSeedPlans(provider: string, mercadoPagoCurrency: string): S
   const plans: SeedPlan[] = [];
 
   for (const tier of BASE_TIERS) {
-    const prices = pricing[tier.canonicalTierId] ?? { monthly: 0 };
+    const prices = pricing[tier.canonicalTierId];
     // Polar amounts are already minor units; Mercado Pago amounts are whole currency units.
     const toMinor = (amount: number) =>
       isMP ? majorToMinor(amount, currency, { rounding: "half-away-from-zero" }) : amount;

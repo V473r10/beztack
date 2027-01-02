@@ -194,6 +194,10 @@ export function UsageMetrics({
     format: (value: number) => formatLimit(key, value),
   }));
 
+  const unlimitedLabels = usageData
+    .filter((item) => item.limit === UNLIMITED_LIMIT)
+    .map((item) => item.label);
+
   const meteredUsage = usageData.flatMap((item) =>
     item.limit !== UNLIMITED_LIMIT && item.current !== null
       ? [{ current: item.current, limit: item.limit }]
@@ -245,8 +249,13 @@ export function UsageMetrics({
           <LimitBanner isOver={hasOverLimitUsage} onUpgrade={onUpgrade} />
         ) : null}
 
-        {tierConfig.id === "ultimate" ? (
-          <p className="text-muted-foreground text-sm">{t("billing.usage.enterpriseUnlimited")}</p>
+        {tierConfig.id === "ultimate" && unlimitedLabels.length > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {t("billing.usage.unlimitedOnPlan", {
+              plan: tierName(t, tierConfig.id, tierConfig.name),
+              metrics: unlimitedLabels.join(", "),
+            })}
+          </p>
         ) : null}
       </CardContent>
     </Card>

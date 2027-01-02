@@ -1,4 +1,5 @@
 import { db, organization as orgTable, user as userTable } from "@beztack/db";
+import type { TierId } from "@beztack/db/plan-catalog";
 import type { Session, User } from "better-auth/types";
 import { eq } from "drizzle-orm";
 import type { EventHandlerRequest, H3Event } from "h3";
@@ -21,7 +22,7 @@ export type Benefit = {
   details?: Record<string, unknown>;
 };
 
-export type MembershipTier = "free" | "basic" | "pro" | "ultimate" | "enterprise";
+export type MembershipTier = TierId;
 
 export type MembershipBillingCadence = "monthly" | "yearly";
 
@@ -498,16 +499,12 @@ export function hasAccessToTier(userTier: MembershipTier, requiredTier: Membersh
     basic: 1,
     pro: 2,
     ultimate: 3,
-    enterprise: 3,
   };
 
   return tierHierarchy[userTier] >= tierHierarchy[requiredTier];
 }
 
 export const requirePro = (event: H3Event<EventHandlerRequest>) => requireMembership(event, "pro");
-
-export const requireEnterprise = (event: H3Event<EventHandlerRequest>) =>
-  requireMembership(event, "ultimate");
 
 export function hasBenefit(membership: MembershipInfo, benefitType: string): boolean {
   return membership.benefits.some((benefit) => benefit.type === benefitType);

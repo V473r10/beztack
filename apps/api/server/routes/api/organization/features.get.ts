@@ -1,11 +1,9 @@
+import { BASE_TIERS } from "@beztack/db/plan-catalog";
 import { createError, defineEventHandler, getQuery } from "h3";
-import {
-  getMembershipInfo,
-  hasAccessToTier,
-  type MembershipTier,
-  requireAuth,
-} from "@/server/utils/membership";
+import { getMembershipInfo, hasAccessToTier, requireAuth } from "@/server/utils/membership";
 import { assertOrganizationMember } from "@/server/utils/organization-access";
+import { STORAGE_BYTES_LIMIT, STORAGE_GRACE_DAYS_LIMIT } from "@/server/utils/storage-quota";
+import { findTierPlan } from "@/server/utils/tier-plan";
 
 export default defineEventHandler(async (event) => {
   // Require authentication
@@ -29,62 +27,18 @@ export default defineEventHandler(async (event) => {
     // Get membership info for the organization
     const membership = await getMembershipInfo(user.user.id, organizationId);
 
-    // Define features available for each tier. Typed as a partial map over
-    // every tier so indexing by `basic`/`ultimate` type-checks; the `|| free`
-    // fallback below preserves the existing runtime behaviour for tiers that
-    // are not explicitly listed here.
-    const features: Record<"free", string[]> & Partial<Record<MembershipTier, string[]>> = {
-      free: ["basic_dashboard", "up_to_5_users", "community_support"],
-      pro: [
-        "basic_dashboard",
-        "advanced_analytics",
-        "up_to_50_users",
-        "priority_support",
-        "custom_integrations",
-        "export_data",
-      ],
-      enterprise: [
-        "basic_dashboard",
-        "advanced_analytics",
-        "unlimited_users",
-        "dedicated_support",
-        "custom_integrations",
-        "export_data",
-        "white_label",
-        "sla_guarantee",
-        "advanced_security",
-        "audit_logs",
-      ],
-    };
+    // The tier's row in the Pricing catalog, or its default when the database has none.
+    const plan =
+      (await findTierPlan(membership.tier, membership.billingCadence)) ??
+      BASE_TIERS.find((tier) => tier.canonicalTierId === membership.tier);
 
-    // Get available features based on membership tier
-    const availableFeatures: string[] = features[membership.tier] || features.free;
-
-    // Feature limits based on tier (same partial-map typing as `features`).
-    // Storage is not one of them: the Storage quota comes from the Pricing
-    // catalog alone, through GET /api/files/storage (ADR 0010).
-    type TierLimits = {
-      users: number;
-      projects: number;
-      api_calls_per_month: number;
-    };
-    const limits: Record<"free", TierLimits> & Partial<Record<MembershipTier, TierLimits>> = {
-      free: {
-        users: 5,
-        projects: 3,
-        api_calls_per_month: 1000,
-      },
-      pro: {
-        users: 50,
-        projects: 25,
-        api_calls_per_month: 50_000,
-      },
-      enterprise: {
-        users: -1, // unlimited
-        projects: -1,
-        api_calls_per_month: 1_000_000,
-      },
-    };
+    // Storage is not one of these limits: the Storage quota is answered by
+    // GET /api/files/storage alone (ADR 0010).
+    const {
+      [STORAGE_BYTES_LIMIT]: _storageBytes,
+      [STORAGE_GRACE_DAYS_LIMIT]: _storageGraceDays,
+      ...limits
+    } = plan?.limits ?? {};
 
     return {
       success: true,
@@ -97,12 +51,12 @@ export default defineEventHandler(async (event) => {
           benefits: membership.benefits,
         },
         features: {
-          available: availableFeatures,
-          limits: limits[membership.tier] || limits.free,
+          available: plan?.features ?? [],
+          limits,
         },
         access: {
           canAccessPro: hasAccessToTier(membership.tier, "pro"),
-          canAccessEnterprise: hasAccessToTier(membership.tier, "enterprise"),
+          canAccessUltimate: hasAccessToTier(membership.tier, "ultimate"),
         },
       },
     };

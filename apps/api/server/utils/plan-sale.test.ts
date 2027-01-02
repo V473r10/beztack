@@ -36,6 +36,7 @@ describe("planSaleBlocker", () => {
   it.each<[SaleBlocker, Partial<LocalPlan>]>([
     ["other_provider", { provider: "mercadopago" }],
     ["tier_grants_nothing", { canonicalTierId: "custom" }],
+    ["tier_grants_nothing", { canonicalTierId: "enterprise" }],
     ["tier_grants_nothing", { canonicalTierId: "free" }],
     ["inactive", { status: "inactive" }],
     ["hidden", { visible: false }],
@@ -64,13 +65,16 @@ describe("planSaleBlocker", () => {
 });
 
 describe("tiers", () => {
-  it.each(["basic", "Pro", "ultimate", "enterprise"])("%s grants a Membership", (tier) => {
+  it.each(["basic", "Pro", "ultimate"])("%s grants a Membership", (tier) => {
     expect(grantsMembership(tier)).toBe(true);
   });
 
-  it.each(["free", "custom", "gold", "", undefined, 3])("%s grants nothing", (tier) => {
-    expect(grantsMembership(tier)).toBe(false);
-  });
+  it.each(["free", "custom", "enterprise", "gold", "", undefined, 3])(
+    "%s grants nothing",
+    (tier) => {
+      expect(grantsMembership(tier)).toBe(false);
+    },
+  );
 
   it("knows a tier the project added to its catalog", () => {
     const [free] = BASE_TIERS;

@@ -1,27 +1,13 @@
-import { BASE_TIERS } from "@beztack/db/plan-catalog";
+import { BASE_TIERS, TIER_IDS } from "@beztack/db/plan-catalog";
 import type { MembershipTier } from "./membership";
 
 /**
- * The Membership a plan's tier (or a product's name) gives. Anything unknown is
- * Free, and checkout sells no Free plan: a project that adds a tier to
- * `plan-catalog.ts` must map it here to sell it.
+ * The Membership a plan's tier (or a product's name) gives: the highest tier it
+ * names. Anything unknown is Free, and checkout sells no Free plan.
  */
 export function mapTier(value: string | undefined): MembershipTier {
-  const normalized = value?.trim().toLowerCase() ?? "";
-
-  if (normalized.includes("enterprise") || normalized.includes("ultimate")) {
-    return "ultimate";
-  }
-
-  if (normalized.includes("pro")) {
-    return "pro";
-  }
-
-  if (normalized.includes("basic")) {
-    return "basic";
-  }
-
-  return "free";
+  const normalized = value?.toLowerCase() ?? "";
+  return TIER_IDS.toReversed().find((tier) => normalized.includes(tier)) ?? "free";
 }
 
 /** Whether paying for this tier gives more than Free: the only tiers that can be sold. */

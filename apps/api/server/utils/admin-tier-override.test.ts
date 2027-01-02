@@ -275,6 +275,62 @@ describe("applyAdminTierOverride", () => {
 
     expect(triggers.recalculateOwnerOverage.mock.calls).toEqual([[{ type: "user", id: "user_1" }]]);
   });
+
+  it.each([{ planId: "enterprise" }, { productId: "prod_enterprise" }])(
+    "rejects the unknown tier enterprise, selected with %j",
+    async (selection) => {
+      const { overrides, store } = createStore({
+        plans: [
+          catalogPlan({
+            id: "polar_enterprise_month",
+            providerPlanId: "prod_enterprise",
+            canonicalTierId: "enterprise",
+          }),
+        ],
+      });
+
+      await expect(
+        applyAdminTierOverride({
+          actor: { email: "admin@example.com", id: "admin_1", role: "sudo" },
+          appAdminEmails: ["admin@example.com"],
+          billingPeriod: "monthly",
+          ...selection,
+          provider: "polar",
+          sourceAction: "checkout",
+          store,
+          subscriptionMode: "user",
+          userId: "user_1",
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        statusMessage: "Unsupported Pricing catalog tier: enterprise",
+      });
+      expect(overrides.size).toBe(0);
+    },
+  );
+
+  it("applies a known tier while the Pricing catalog also has a plan of an unknown one", async () => {
+    const { store } = createStore({
+      plans: [
+        catalogPlan({ id: "polar_enterprise_month", canonicalTierId: "enterprise" }),
+        catalogPlan(),
+      ],
+    });
+
+    const result = await applyAdminTierOverride({
+      actor: { email: "admin@example.com", id: "admin_1", role: "sudo" },
+      appAdminEmails: ["admin@example.com"],
+      billingPeriod: "monthly",
+      planId: "pro",
+      provider: "polar",
+      sourceAction: "checkout",
+      store,
+      subscriptionMode: "user",
+      userId: "user_1",
+    });
+
+    expect(result.override.tier).toBe("pro");
+  });
 });
 
 describe("clearAdminTierOverride", () => {

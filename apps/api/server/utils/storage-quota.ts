@@ -141,39 +141,12 @@ export function tierContributor(dependencies: TierContributorDependencies): Stor
   };
 }
 
-const INTERVAL_BY_CADENCE = { monthly: "month", yearly: "year" } as const;
-
-type CatalogRow = {
-  id: string;
-  interval: string | null;
-  status: string | null;
-  limits: Record<string, number> | null;
-};
-
-/**
- * The catalog row whose limits apply to a tier, among this provider's rows
- * for it: the Membership's Billing cadence first (the monthly row when it has
- * none), then an active row over an archived one.
- */
-function pickTierRow(rows: CatalogRow[], billingCadence: BillingCadence): CatalogRow | null {
-  const interval = billingCadence ? INTERVAL_BY_CADENCE[billingCadence] : "month";
-  const rank = (row: CatalogRow) => [row.interval === interval, row.status === "active"];
-  return (
-    rows.toSorted((left, right) => {
-      const [leftCadence, leftActive] = rank(left);
-      const [rightCadence, rightActive] = rank(right);
-      return Number(rightCadence) - Number(leftCadence) || Number(rightActive) - Number(leftActive);
-    })[0] ?? null
-  );
-}
-
 /** Membership from `getMembershipInfo`, limits from this provider's catalog rows. */
 async function productionContributors(): Promise<StorageContributor[]> {
-  const [{ db, plan: planTable }, { and, eq }, { env }, { getMembershipInfo }] = await Promise.all([
-    import("@beztack/db"),
-    import("drizzle-orm"),
+  const [{ env }, { getMembershipInfo }, { findTierPlan }] = await Promise.all([
     import("@/env"),
     import("./membership"),
+    import("./tier-plan"),
   ]);
 
   return [
@@ -183,21 +156,7 @@ async function productionContributors(): Promise<StorageContributor[]> {
         const { tier, billingCadence } = await getMembershipInfo(userId, organizationId);
         return { tier, billingCadence };
       },
-      async tierPlanOf(tier, billingCadence) {
-        const rows = await db
-          .select({
-            id: planTable.id,
-            interval: planTable.interval,
-            status: planTable.status,
-            limits: planTable.limits,
-          })
-          .from(planTable)
-          .where(
-            and(eq(planTable.provider, env.PAYMENT_PROVIDER), eq(planTable.canonicalTierId, tier)),
-          );
-        const row = pickTierRow(rows, billingCadence);
-        return row ? { id: row.id, limits: row.limits } : null;
-      },
+      tierPlanOf: findTierPlan,
     }),
   ];
 }

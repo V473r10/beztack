@@ -547,7 +547,7 @@
       "hintExceeded": "Upgrade your plan to restore full functionality",
       "hintNear": "Consider upgrading to avoid service interruption",
       "upgradePlan": "Upgrade Plan",
-      "enterpriseUnlimited": "Enterprise plan includes unlimited usage across all metrics",
+      "unlimitedOnPlan": "Unlimited on the {{plan}} plan: {{metrics}}",
       "notMeasured": "Not measured"
     },
     "upgradeDialog": {
